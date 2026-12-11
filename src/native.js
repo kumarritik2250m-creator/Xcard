@@ -9,7 +9,7 @@ import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
