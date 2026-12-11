@@ -8,15 +8,16 @@ import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
+import {getFunctions,httpsCallable} from 'firebase/functions';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey,makeRecoveryKey,wrapVaultKey,unwrapVaultKey} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey,wrapVaultKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
 if(Capacitor.isNativePlatform()){
 const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
-let auth=null,db=null;
-if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
+let auth=null,db=null,functions=null;
+if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa);functions=getFunctions(fa)}
 const A=()=>window.XApp;
 const st=document.createElement('style');
 st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}`;
@@ -78,30 +79,51 @@ const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.di
 function ask(title){
   return new Promise(res=>{
     const isUnlock=title==='Enter your Xcard passphrase';
-    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">'+(isUnlock?'Forgot passphrase? Use Recovery Key':'Cancel')+'</button>');
+    const o=ov('<h2>'+title+'</h2><p>Your XCard vault is encrypted. Use your passphrase to unlock it.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">'+(isUnlock?'Forgot passphrase? Email me a reset link':'Cancel')+'</button>');
     o.querySelector('#xk').onclick=()=>{const v=o.querySelector('#xp').value;o.remove();res(v)};
-    o.querySelector('#xc').onclick=()=>{o.remove();res(isUnlock?'__RECOVERY__':null)};
+    o.querySelector('#xc').onclick=()=>{o.remove();res(isUnlock?'__EMAIL_RECOVERY__':null)};
   });
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
-let recoverySalt=null,recoveryWrap=null,passphraseSalt=null,passphraseWrap=null;
-async function askRecovery(){
- return new Promise(res=>{
-  const o=ov('<h2>Recover your Xcard vault</h2><p>Enter the Recovery Key you saved during vault setup. It is different from your Google password.</p><input id="xrk" type="text" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off"><button id="xru">Unlock vault</button><button class="g" id="xrc">Cancel</button>');
-  o.querySelector('#xru').onclick=()=>{const v=o.querySelector('#xrk').value.trim().toUpperCase();o.remove();res(v)};
-  o.querySelector('#xrc').onclick=()=>{o.remove();res(null)};
- });
+let passphraseSalt=null,passphraseWrap=null;
+let escrowRegistered=false;
+async function requestEmailPassphraseReset(){
+ if(!functions||!user()){A().toast('Sign in to request a reset link');return false}
+ try{
+  const call=httpsCallable(functions,'requestVaultReset');
+  await call({});
+  A().toast('Reset link sent to your verified account email');
+  return true;
+ }catch(e){A().toast(e.message||'Could not send reset email');return false}
 }
-async function showNewRecoveryKey(key){
- const code=makeRecoveryKey(),salt=newSalt(),wrapping=await makeKey(code.replace(/-/g,''),salt);
- recoverySalt=salt;recoveryWrap=await wrapVaultKey(key,wrapping);
- return new Promise(res=>{
-  const o=ov('<h2>Save your Recovery Key</h2><p>This key is shown only once. Save it in a password manager or write it down. Anyone with it can unlock your Xcard vault.</p><input id="xrkshow" readonly value="'+code+'"><button id="xcopy">Copy Recovery Key</button><button id="xsaved">I have saved it</button>');
-  o.querySelector('#xcopy').onclick=async()=>{try{await navigator.clipboard.writeText(code);A().toast('Recovery Key copied')}catch(e){A().toast('Copy failed; write it down manually')}};
-  o.querySelector('#xsaved').onclick=()=>{o.remove();res(true)};
- });
+async function registerVaultKeyEscrow(){
+ if(escrowRegistered||!functions||!user()||!vkey)return false;
+ try{
+  await httpsCallable(functions,'registerVaultEscrow')({key:await exportKey(vkey)});
+  escrowRegistered=true;return true;
+ }catch(e){console.warn('XCard email recovery escrow setup failed',e);return false}
 }
-async function ensureRecoveryForKey(key){if(!recoveryWrap)await showNewRecoveryKey(key);}
+async function handleEmailVaultReset(){
+ const params=new URLSearchParams(window.location.search),token=params.get('xcardReset');
+ if(!token||!functions)return false;
+ try{
+  const result=await httpsCallable(functions,'completeVaultReset')({token});
+  const snap=await getDoc(appDataDoc());
+  if(!snap.exists())throw new Error('Vault backup not found');
+  const data=snap.data(),key=await importKey(result.data.key);
+  if(!await verifyKey(key,data.check))throw new Error('Recovery verification failed');
+  vkey=key;vsalt=data.salt;vcheck=data.check;
+  const next=await askNewPassphrase();if(!next)return false;
+  await setPassphraseWrapper(key,next);
+  recoverySalt=null;recoveryWrap=null;
+  await saveBiometricKey(key);
+  await saveLocalState(A().get());
+  await syncWholeApp();
+  window.history.replaceState({},document.title,window.location.pathname);
+  A().toast('Vault passphrase reset successfully');
+  return true;
+ }catch(e){console.warn('XCard email recovery failed',e);A().toast(e.message||'Reset link is invalid or expired');return false}
+}
 async function setPassphraseWrapper(key,pass){passphraseSalt=newSalt();const wrapping=await makeKey(pass,passphraseSalt);passphraseWrap=await wrapVaultKey(key,wrapping);}
 async function askNewPassphrase(){for(;;){const p=await ask('Set a new Xcard passphrase');if(!p)return null;if(p.length<12){A().toast('Use at least 12 characters');continue}const p2=await ask('Confirm your new passphrase');if(p2!==p){A().toast('Passphrases did not match');continue}return p;}}
 
@@ -114,7 +136,7 @@ async function saveLocalState(state){
  const snapshot=JSON.parse(JSON.stringify(state)),key=vkey,salt=vsalt,check=vcheck;
  localWrite=localWrite.then(async()=>{
   const payload=await sealWith(key,snapshot);
-  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload,recoverySalt,recoveryWrap,passphraseSalt,passphraseWrap}));
+  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload,passphraseSalt,passphraseWrap}));
  });
  try{await localWrite;return true}catch(e){console.warn('XCard local encrypted save failed',e);return false}
 }
@@ -165,17 +187,17 @@ async function loadBiometricKey(){
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
-    vsalt=data.salt;vcheck=data.check;recoverySalt=data.recoverySalt||null;recoveryWrap=data.recoveryWrap||null;passphraseSalt=data.passphraseSalt||null;passphraseWrap=data.passphraseWrap||null;
+    vsalt=data.salt;vcheck=data.check;passphraseSalt=data.passphraseSalt||null;passphraseWrap=data.passphraseWrap||null;
     // Signed-in users unlock the saved device key with biometrics/device PIN.
     const cached=await loadBiometricKey();
-    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;await ensureRecoveryForKey(cached);return true}
+    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;return true}
     const legacyName='xcard.vk.'+(user()?user().uid:'');
     const legacyRaw=localStorage.getItem(legacyName);
     if(legacyRaw){
       try{
         const legacy=await importLegacyKey(legacyRaw);
         if(await verifyKey(legacy,vcheck)){
-          vkey=legacy;await ensureRecoveryForKey(legacy);await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
+          vkey=legacy;await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
         }
       }catch(e){console.warn('Legacy key migration failed',e)}
     }
@@ -227,7 +249,7 @@ async function syncWholeApp(){
  if(!cloud||!db||!user()||!vkey)return false;
  try{
   const st=JSON.parse(JSON.stringify(A().get()));
-  await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),recoverySalt,recoveryWrap,passphraseSalt,passphraseWrap,updatedAt:serverTimestamp()});
+  await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),passphraseSalt,passphraseWrap,updatedAt:serverTimestamp()});
   return true;
  }catch(e){console.warn('XCard app data sync failed',e);return false}
 }
@@ -341,7 +363,7 @@ window.XN={
   },
   async signOut(){
  try{if(user())await SecureStorage.remove(secureKeyName())}catch(e){console.warn('Could not clear device vault key',e)}
- vkey=null;vsalt=null;vcheck=null;recoverySalt=null;recoveryWrap=null;passphraseSalt=null;passphraseWrap=null;
+ vkey=null;vsalt=null;vcheck=null;passphraseSalt=null;passphraseWrap=null;escrowRegistered=false;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
  localStorage.removeItem('xcard.auth.uid');
