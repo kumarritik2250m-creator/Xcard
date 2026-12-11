@@ -10,7 +10,7 @@ import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCr
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {getFunctions,httpsCallable} from 'firebase/functions';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey,wrapVaultKey} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey,wrapVaultKey,unwrapVaultKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
