@@ -70,11 +70,31 @@ function ask(title){
   });
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
+const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
+let cloudSyncBusy=false,cloudSyncTimer=null;
+async function syncTransactionsCloud(){
+ if(!cloud||!db||!user()||!A().get().cloudSync||cloudSyncBusy)return false;
+ cloudSyncBusy=true;
+ try{
+  const local=A().get().transactions||[];
+  const ref=transactionsDoc(),remote=await getDoc(ref);
+  const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
+  await setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true});
+  if(merged.length!==local.length||merged.some((t,i)=>t.id!==local[i]?.id)){
+   const state=A().get();state.transactions=merged;A().set(state);
+  }
+  return true;
+ }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
+ finally{cloudSyncBusy=false}
+}
+function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>syncTransactionsCloud(),1200)}
 
 // ---- public API used by the app
 window.XN={
   canScan:true,cloud,user,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
+  async setCloudSync(enabled){const state=A().get();state.cloudSync=!!enabled;A().set(state);if(enabled){if(!cloud||!user()){A().toast('Sign in with Google to enable cloud sync');state.cloudSync=false;A().set(state);return false}return await syncTransactionsCloud()}return true},
+  async syncCloudNow(){return await syncTransactionsCloud()},
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
@@ -83,10 +103,10 @@ window.XN={
       const state=await XcardNotificationReader.status();
       if(!state.enabled)return 0;
       const batch=await XcardNotificationReader.drain();
-      const found=(batch.items||[]).map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{packageName:n.packageName,postTime:n.postTime,source:'notification'})).filter(Boolean);
+      const found=(batch.items||[]).map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{packageName:n.packageName,postTime:n.postTime,source:'notification',sourceApp:n.packageName})).filter(Boolean);
       if(!found.length)return 0;
-      const current=A().get();current.transactions=mergeTransactions(current.transactions||[],found);A().set(current);
-      return found.length;
+      const current=A().get();const before=(current.transactions||[]).length;current.transactions=mergeTransactions(current.transactions||[],found);A().set(current);
+      return current.transactions.length-before;
     }catch(e){return 0}
   },
   async scanText(){
@@ -135,6 +155,8 @@ async function start(){
   if(!u)u=await login();
   const s=A().get();
   if((s.name==='Xcard User'||!s.name)&&u.displayName){s.name=u.displayName;A().set(s)}
+  if(s.cloudSync)await syncTransactionsCloud();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
+setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);
 }
