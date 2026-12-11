@@ -287,7 +287,7 @@ var I={
 var KEY='xcard.v1';
 function seed(){
   return {
-    cur:'INR', hide:false, idx:0,
+    cur:'INR', hide:false, idx:0, transactions:[],
     cards:[
       {id:'s1',brand:'Mastercard',type:'Debit',last4:'8152',num:'5231725217698152',exp:'09/29',name:'SAMPLE USER',colour:'blue',bal:184210.5,frozen:false,sample:true},
       {id:'s2',brand:'Visa',type:'Debit',last4:'2093',num:'4716990422102093',exp:'03/28',name:'SAMPLE USER',colour:'pearl',bal:58320,frozen:false,sample:true},
@@ -300,7 +300,7 @@ function seed(){
   };
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
-var S=load()||seed();S.name=S.name||'Xcard User';var rev={},bidx=0;
+var S=load()||seed();S.name=S.name||'Xcard User';S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
@@ -342,22 +342,16 @@ function mini(c,i){
 }
 
 /* ---------- screens ---------- */
-var TX=[
- ['Z','Zomato','Food · Visa 2093',-649,'Today'],
- ['U','Uber','Transport · MC 8152',-312,'Today'],
- ['A','Amazon India','Shopping · RuPay 4410',-2499,'Today'],
- ['N','Netflix','Subscriptions · Visa 2093',-649,'Yesterday'],
- ['S','Salary credit','HDFC Bank ••4821',85000,'Yesterday'],
- ['B','BigBasket','Groceries · MC 8152',-1840,'Yesterday']
-];
 function txHTML(q){
   q=(q||'').toLowerCase();
-  var rows=TX.filter(function(t){return !q||(t[1]+t[2]).toLowerCase().indexOf(q)>-1});
-  if(!rows.length)return '<div class="none">No transactions match “'+esc(q)+'”.</div>';
+  var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note].join(' ').toLowerCase().indexOf(q)>-1});
+  if(!rows.length)return '<div class="none">No transactions yet. Add one manually or enable payment notifications.</div>';
   var out='',last='';
   rows.forEach(function(t){
-    if(t[4]!==last){last=t[4];out+='<div class="day"><span>'+t[4]+'</span></div>'}
-    out+='<div class="tx"><div class="ic">'+t[0]+'</div><div class="m"><b>'+esc(t[1])+'</b><small>'+esc(t[2])+'</small></div><div class="v'+(t[3]>0?' in':'')+'">'+(t[3]>0?'+':'−')+money(Math.abs(t[3]))+'</div></div>';
+    var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+    if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
+    var incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
+    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
   });
   return out;
 }
@@ -365,8 +359,9 @@ function homeHTML(){
   var cur=['INR','USD','EUR'].map(function(c){
     return '<button class="'+(S.cur===c?'on':'')+'" data-act="cur" data-c="'+c+'"><span class="flag '+c+'">'+(c==='INR'?'':c==='USD'?'$':'€')+'</span><span>'+c+'<small>'+money(total(),c)+'</small></span></button>';
   }).join('');
-  var spend=[['Transfers','#2f4fe8',4200],['Food','#f2a93b',649],['Transport','#6b4fd8',312],['Groceries','#19b6a2',1840],['Subs','#e2483d',649]];
-  var tot=spend.reduce(function(a,s){return a+s[2]},0);
+  var expenses=(S.transactions||[]).filter(function(t){return t.direction==='expense'&&t.status!=='failed'&&t.status!=='reversed'});
+  var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
+  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
    +'<div class="pad"><button class="prof" data-act="go" data-v="profile"><span class="av">'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span><span class="pn"><small>Welcome back</small><b>'+esc(S.name)+'</b></span>'+I.chev+'</button><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label><button class="ibtn" data-act="toast" data-m="No new chats" aria-label="Messages">'+I.chat+'</button><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button></div>'
    +'<div class="cur">'+cur+'</div>'
@@ -377,9 +372,8 @@ function homeHTML(){
    +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
-   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span class="tag">Sample data</span></div>'
-   +'<div class="spend"><small>Spent this week</small><div class="amt">'+money(tot)+'</div><div class="seg">'+spend.map(function(s){return '<i style="flex:'+s[2]+';background:'+s[1]+'"></i>'}).join('')+'</div>'
-   +'<div class="legend">'+spend.map(function(s){return '<span style="--c:'+s[1]+'">'+s[0]+'<b>'+money(s[2])+'</b></span>'}).join('')+'</div></div>'
+   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><button class="tag" data-act="addTx">+ Add</button></div>'
+   +'<div class="spend"><small>Income · Expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoHTML(){
@@ -472,7 +466,7 @@ function profileHTML(){
    +acctHTML()+'<div class="sec"><span>Settings</span></div><div class="list">'
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="clearSample"><span>Remove sample data<small>Clears the demo cards and banks</small></span>'+I.chev+'</button></div>'
+   +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button></div>'
    +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Cards and accounts are saved in this browser on this device. The CVC is never saved. Anyone who can open this browser can see saved details, so use a device lock.</span></div></div>';
 }
 function navHTML(){
@@ -735,6 +729,30 @@ function copy(t){
   try{navigator.clipboard.writeText(t).then(function(){toast('Copied')},function(){toast('Copy not available here')})}catch(e){toast('Copy not available here')}
 }
 
+function manualTxForm(){
+  var m=openModal('<h3>Add transaction</h3><p class="sub">Enter an income or expense. Amounts are stored in INR.</p>'
+   +'<div class="form"><div class="typ" id="tx-dir"><button class="on" data-dir="expense">Expense</button><button data-dir="income">Income</button></div>'
+   +'<label class="fld"><small>Amount (₹)</small><input id="tx-amount" inputmode="decimal" placeholder="0.00"></label>'
+   +'<label class="fld"><small>Person or merchant</small><input id="tx-name" maxlength="80" placeholder="e.g. Grocery shop"></label>'
+   +'<label class="fld"><small>Category</small><select id="tx-category" class="fld"><option>Other</option><option>Food</option><option>Shopping</option><option>Transport</option><option>Bills</option><option>Transfer</option><option>Salary</option><option>Health</option></select></label>'
+   +'<label class="fld"><small>Payment method</small><select id="tx-method" class="fld"><option>UPI</option><option>Cash</option><option>Card</option><option>Bank transfer</option><option>Other</option></select></label>'
+   +'<label class="fld"><small>Date</small><input id="tx-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'
+   +'<label class="fld"><small>Reference / UTR (optional)</small><input id="tx-ref" maxlength="80" placeholder="UTR or reference number"></label>'
+   +'<label class="fld"><small>Note (optional)</small><input id="tx-note" maxlength="180" placeholder="Add a note"></label></div>'
+   +'<button class="cta ready" id="tx-save">Save transaction</button>');
+  var direction='expense';
+  m.querySelectorAll('#tx-dir button').forEach(function(b){b.onclick=function(){direction=b.dataset.dir;m.querySelectorAll('#tx-dir button').forEach(function(x){x.classList.toggle('on',x===b)})}});
+  $('#tx-save',m).onclick=function(){
+    var amount=Number($('#tx-amount',m).value),date=$('#tx-date',m).value;
+    if(!Number.isFinite(amount)||amount<=0||!date){toast('Enter a valid amount and date');return}
+    var reference=$('#tx-ref',m).value.trim();
+    if(reference&&(S.transactions||[]).some(function(x){return x.reference&&x.reference.toLowerCase()===reference.toLowerCase()})){toast('This reference already exists');return}
+    var timestamp=new Date(date+'T12:00:00').getTime();
+    S.transactions=S.transactions||[];
+    S.transactions.push({id:'manual:'+Date.now(),amount:amount,direction:direction,counterparty:$('#tx-name',m).value.trim(),category:$('#tx-category',m).value,paymentMethod:$('#tx-method',m).value,reference:reference,note:$('#tx-note',m).value.trim(),source:'manual',sourceApp:'Manual',status:'confirmed',confidence:'user-entered',timestamp:timestamp});
+    save();closeModal();render();toast('Transaction saved');
+  };
+}
 /* ---------- render ---------- */
 function render(){
   var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():addHTML();
@@ -792,10 +810,10 @@ app.addEventListener('click',function(e){
     case 'doneNew':closeOverlay();view='home';render();break;
     case 'bankSheet':bankForm();break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
-    case 'clearSample':
-      S.cards=S.cards.filter(function(c){return !c.sample});S.banks=S.banks.filter(function(b){return !b.sample});
-      if(S.banks.length&&!S.banks.some(function(b){return b.primary}))S.banks[0].primary=true;
-      S.idx=0;save();render();toast('Sample data removed');break;
+    case 'addTx':manualTxForm();break;
+    case 'paymentSetup':
+      if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
+      else toast('Notification tracking is available in the Android app');break;
     case 'cardMenu':cardMenu();break;
     case 'freeze':var c=S.cards[S.idx];c.frozen=!c.frozen;save();closeModal();render();toast(c.frozen?'Card frozen':'Card unfrozen');break;
     case 'askRemove':closeModal();askRemove('card',S.cards[S.idx].id);break;
@@ -822,7 +840,7 @@ app.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
 
-window.XApp={get:function(){return S},set:function(o){S=o;save();render()},toast:toast,parseCard:parseCard};
+window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();render()},toast:toast,parseCard:parseCard,refresh:function(){save();render()}};
 render();
 })();
 </script>
