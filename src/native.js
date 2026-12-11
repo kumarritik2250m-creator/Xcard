@@ -41,6 +41,12 @@ function showLock(){
   lockEl=ov(LOGO+'<h2>Xcard is locked</h2><p>Use your fingerprint, face or phone PIN to continue.</p><button id="xu">Unlock</button>');
   lockEl.querySelector('#xu').onclick=tryUnlock;
 }
+// Android back button: close sheet, go back a screen, exit from Home
+App.addListener('backButton',()=>{
+  if(lockEl){App.exitApp();return}
+  if(document.querySelector('.xo'))return;
+  if(!(A().back&&A().back()))App.exitApp();
+});
 // Lock only after 2 minutes away from the app, or 2 minutes without touching it
 const LOCK_MS=120000;let leftAt=0,idleT=null;
 function armIdle(){clearTimeout(idleT);if(A().get().lock&&!lockEl)idleT=setTimeout(()=>{if(!busy&&A().get().lock&&!lockEl){showLock();tryUnlock()}},LOCK_MS)}

@@ -909,7 +909,7 @@ app.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
 
-window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();render()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()},reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}view='home';render()},toast:toast,parseCard:parseCard,refresh:function(){save();render()}};
+window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();render()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()},reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()}};
 render();
 })();
 </script>
