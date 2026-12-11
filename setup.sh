@@ -66,7 +66,49 @@ if "hideXCardSystemBars" not in src:
 PY
 
 # Install the approved monochrome X CARDS launcher icon on every Android density.
-printf '%s' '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' | base64 -d > /tmp/xcard-icon.png
+python3 - <<'PY'
+import struct, zlib
+W=H=512
+pixels=bytearray([0,0,0])*(W*H)
+def put(x,y,c=(255,255,255)):
+    if 0<=x<W and 0<=y<H:
+        i=(y*W+x)*3; pixels[i:i+3]=bytes(c)
+def line(x0,y0,x1,y1,width):
+    import math
+    dx=x1-x0;dy=y1-y0;steps=max(abs(dx),abs(dy),1)
+    r=width/2
+    for k in range(steps+1):
+        x=x0+dx*k/steps;y=y0+dy*k/steps
+        for yy in range(int(y-r),int(y+r)+1):
+            for xx in range(int(x-r),int(x+r)+1):
+                if (xx-x)**2+(yy-y)**2<=r*r: put(xx,yy)
+# Large, bold X mark
+line(120,105,390,365,78)
+line(392,105,120,365,78)
+# small curved-like slash under the X
+line(105,382,410,295,12)
+# Compact 5x7 bitmap lettering for CARDS
+glyph={
+'C':["01110","10001","10000","10000","10000","10001","01110"],
+'A':["01110","10001","10001","11111","10001","10001","10001"],
+'R':["11110","10001","10001","11110","10100","10010","10001"],
+'D':["11110","10001","10001","10001","10001","10001","11110"],
+'S':["01111","10000","10000","01110","00001","00001","11110"]}
+scale=6; gap=12; word="CARDS"
+wordw=len(word)*5*scale+(len(word)-1)*gap
+x0=(W-wordw)//2;y0=420
+for ch in word:
+    for yy,row in enumerate(glyph[ch]):
+        for xx,v in enumerate(row):
+            if v=="1":
+                for sy in range(scale):
+                    for sx in range(scale):put(x0+xx*scale+sx,y0+yy*scale+sy)
+    x0+=5*scale+gap
+raw=b''.join(b'\\x00'+bytes(pixels[y*W*3:(y+1)*W*3]) for y in range(H))
+def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
+png=b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
+open('/tmp/xcard-icon.png','wb').write(png)
+PY
 file /tmp/xcard-icon.png
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   RES="android/app/src/main/res/mipmap-${density}"
