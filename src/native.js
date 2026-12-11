@@ -80,14 +80,14 @@ async function syncTransactionsCloud(){
   const ref=transactionsDoc(),remote=await getDoc(ref);
   const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
   await setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true});
-  if(merged.length!==local.length||merged.some((t,i)=>t.id!==local[i]?.id)){
+  if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
   return true;
  }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
  finally{cloudSyncBusy=false}
 }
-function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>syncTransactionsCloud(),1200)}
+function queueCloudSync(){if(cloudSyncBusy)return;if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>syncTransactionsCloud(),1200)}
 
 // ---- public API used by the app
 window.XN={
@@ -95,6 +95,7 @@ window.XN={
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){const state=A().get();state.cloudSync=!!enabled;A().set(state);if(enabled){if(!cloud||!user()){A().toast('Sign in with Google to enable cloud sync');state.cloudSync=false;A().set(state);return false}return await syncTransactionsCloud()}return true},
   async syncCloudNow(){return await syncTransactionsCloud()},
+  queueCloudSync,
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
