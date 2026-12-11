@@ -287,14 +287,14 @@ var I={
 var KEY='xcard.v1';
 function seed(){
   return {
-    cur:'INR', hide:false, idx:0, transactions:[],
+    cur:'INR', hide:false, idx:0, transactions:[], cloudSync:false,
     cards:[],
     banks:[]
   };
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(window.XN&&window.XN.setCloudSync&&S.cloudSync)window.XN.queueCloudSync&&window.XN.queueCloudSync();}
 
 var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
 var RATES={INR:1,USD:0.0119,EUR:0.0110};
@@ -459,8 +459,9 @@ function profileHTML(){
    +acctHTML()+'<div class="sec"><span>Settings</span></div><div class="list">'
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Cards and accounts are saved in this browser on this device. The CVC is never saved. Anyone who can open this browser can see saved details, so use a device lock.</span></div></div>';
+   +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="cloudSync"><span>Automatic transaction cloud sync<small>'+(S.cloudSync?'Enabled · sync across signed-in devices':'Off · save transactions to your Google account')+'</small></span><span class="tg'+(S.cloudSync?' on':'')+'"></span></button></div>'
+   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Notification access reads payment details visible in selected app notifications. Automatic cloud sync stores transaction details in your signed-in Firebase account; it is not end-to-end encrypted. Your bank balance is not verified by XCard.</span></div></div>';
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
@@ -820,6 +821,9 @@ app.addEventListener('click',function(e){
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
+    case 'cloudSync':
+      if(window.XN&&XN.setCloudSync)XN.setCloudSync(!S.cloudSync).then(function(ok){if(ok){render();toast(S.cloudSync?'Automatic transaction cloud sync enabled':'Cloud sync disabled')}else{S.cloudSync=false;save();render()}});
+      else toast('Cloud sync is available in the Android app');break;
     case 'cardMenu':cardMenu();break;
     case 'freeze':var c=S.cards[S.idx];c.frozen=!c.frozen;save();closeModal();render();toast(c.frozen?'Card frozen':'Card unfrozen');break;
     case 'askRemove':closeModal();askRemove('card',S.cards[S.idx].id);break;
