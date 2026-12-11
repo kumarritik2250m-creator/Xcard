@@ -3,6 +3,7 @@ import {App} from '@capacitor/app';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
+import {SecureStorage} from '@aparajita/capacitor-secure-storage';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
@@ -120,18 +121,43 @@ async function syncTransactionsCloud(){
 // ---- automatic cloud sync: the complete app state is encrypted on-device before upload
 let vkey=null,vsalt=null,vcheck=null;
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
+const secureKeyName=()=> 'xcard.vault.key.'+(user()?user().uid:'');
+async function saveBiometricKey(k){
+  if(!Capacitor.isNativePlatform()||!user())return false;
+  try{await SecureStorage.set(secureKeyName(),await exportKey(k));return true}
+  catch(e){console.warn('XCard secure key storage failed',e);return false}
+}
+async function loadBiometricKey(){
+  if(!Capacitor.isNativePlatform()||!user())return null;
+  try{
+    await BiometricAuth.authenticate({reason:'Unlock your XCard vault',cancelTitle:'Use passphrase',allowDeviceCredential:true,androidTitle:'Unlock XCard',androidSubtitle:'Use fingerprint, face or phone PIN'});
+    const raw=await SecureStorage.get(secureKeyName());
+    if(typeof raw!=='string'||!raw)return null;
+    return await importKey(raw);
+  }catch(e){return null}
+}
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
     vsalt=data.salt;vcheck=data.check;
+    // Signed-in users unlock the saved device key with biometrics/device PIN.
+    const cached=await loadBiometricKey();
+    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;return true}
     const legacyName='xcard.vk.'+(user()?user().uid:'');
     const legacyRaw=localStorage.getItem(legacyName);
-    if(legacyRaw){try{const legacy=await importLegacyKey(legacyRaw);if(await verifyKey(legacy,vcheck)){localStorage.removeItem(legacyName);vkey=legacy;return true}}catch(e){localStorage.removeItem(legacyName)}}
+    if(legacyRaw){
+      try{
+        const legacy=await importLegacyKey(legacyRaw);
+        if(await verifyKey(legacy,vcheck)){
+          vkey=legacy;await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
+        }
+      }catch(e){console.warn('Legacy key migration failed',e)}
+    }
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
       if(!p)return false;
       const k=await makeKey(p,vsalt);
-      if(await verifyKey(k,vcheck)){vkey=k;return true}
+      if(await verifyKey(k,vcheck)){vkey=k;await saveBiometricKey(k);return true}
       A().toast('Wrong passphrase, try again');
     }
   }
@@ -142,6 +168,7 @@ async function ensureKey(data){
     const p2=await ask('Confirm your passphrase');
     if(p2!==p){A().toast('Passphrases did not match');continue}
     vsalt=newSalt();const k=await makeKey(p,vsalt);vcheck=await sealWith(k,{ok:1});vkey=k;
+    await saveBiometricKey(k);
     return true;
   }
 }
@@ -262,6 +289,7 @@ window.XN={
     }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
   },
   async signOut(){
+ try{if(user())await SecureStorage.remove(secureKeyName())}catch(e){console.warn('Could not clear device vault key',e)}
  vkey=null;vsalt=null;vcheck=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
