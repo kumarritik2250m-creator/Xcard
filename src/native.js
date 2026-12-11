@@ -85,6 +85,17 @@ const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
 let cloudSyncBusy=false,cloudSyncTimer=null;
+let localWrite=Promise.resolve();
+async function saveLocalState(state){
+ if(!vkey||!vsalt||!vcheck)return false;
+ const snapshot=JSON.parse(JSON.stringify(state));
+ localWrite=localWrite.then(async()=>{
+  const payload=await sealWith(vkey,snapshot);
+  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:vsalt,check:vcheck,payload}));
+ });
+ try{await localWrite;return true}catch(e){console.warn('XCard local encrypted save failed',e);return false}
+}
+
 async function syncTransactionsCloud(){
  if(!cloud||!db||!user()||!vkey||cloudSyncBusy)return false;
  cloudSyncBusy=true;
@@ -142,37 +153,45 @@ async function syncWholeApp(){
 function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
 async function loadWholeApp(){
  const snap=await getDoc(appDataDoc());
- const data=snap.exists()?snap.data():null;
- const ok=await ensureKey(data&&data.salt?data:null);
+ const cloudData=snap.exists()?snap.data():null;
+ const localData=window.__XCARD_LOCAL_ENVELOPE||null;
+ const keyData=cloudData&&cloudData.salt?cloudData:(localData||null);
+ const ok=await ensureKey(keyData);
  if(!ok)return false;
- if(data&&A().replaceFromCloud){
-  try{
-   let st;
-   if(data.version===2&&data.payload){
-    st=await openWith(vkey,data.payload);
-   }else if(data.state){
-    // One-time migration from the previous split state/secrets cloud format.
-    st=data.state;
-    if(data.secrets){
-     const sec=await openWith(vkey,data.secrets);
+ try{
+  let st=null,loadedCloud=false;
+  if(cloudData){
+   if(cloudData.version===2&&cloudData.payload){st=await openWith(vkey,cloudData.payload);loadedCloud=true}
+   else if(cloudData.state){
+    st=cloudData.state;
+    if(cloudData.secrets){
+     const sec=await openWith(vkey,cloudData.secrets);
      (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
      (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
     }
-   }else{
-    throw new Error('Unsupported cloud backup format');
-   }
-   A().replaceFromCloud(st);
-   if(data.version!==2)await syncWholeApp();
-   return true;
-  }catch(e){console.warn('XCard could not decrypt cloud data',e);A().toast('Cloud data could not be decrypted. Check your passphrase.');return false}
+    loadedCloud=true;
+   }else throw new Error('Unsupported cloud backup format');
+  }else if(localData&&localData.payload){
+   st=await openWith(vkey,localData.payload);
+  }else{
+   st=window.__XCARD_PENDING_STATE||A().get();
+  }
+  if(!st)st=A().get();
+  if(A().replaceFromCloud)A().replaceFromCloud(st);
+  await saveLocalState(A().get());
+  if(!loadedCloud)await syncWholeApp();
+  else if(cloudData.version!==2)await syncWholeApp();
+  return loadedCloud;
+ }catch(e){
+  console.warn('XCard could not decrypt saved data',e);
+  A().toast('Saved data could not be decrypted. Check your passphrase.');
+  return false;
  }
- await syncWholeApp();
- return false;
 }
 
 // ---- public API used by the app
 window.XN={
-  canScan:true,cloud,user,
+  canScan:true,cloud,user,saveLocalState,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
