@@ -92,7 +92,7 @@ async function askRecovery(){
  });
 }
 async function showNewRecoveryKey(key){
- const code=makeRecoveryKey(),salt=newSalt(),wrapping=await makeKey(code,salt);
+ const code=makeRecoveryKey(),salt=newSalt(),wrapping=await makeKey(code.replace(/-/g,''),salt);
  recoverySalt=salt;recoveryWrap=await wrapVaultKey(key,wrapping);
  return new Promise(res=>{
   const o=ov('<h2>Save your Recovery Key</h2><p>This key is shown only once. Save it in a password manager or write it down. Anyone with it can unlock your Xcard vault.</p><input id="xrkshow" readonly value="'+code+'"><button id="xcopy">Copy Recovery Key</button><button id="xsaved">I have saved it</button>');
