@@ -7,7 +7,7 @@ import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import org.json.JSONArray;
-import org.json.JSONObject;
+import org.json.JSONObject;\nimport java.util.Locale;
 
 public class XcardNotificationListener extends NotificationListenerService {
  private static final String PREFS = "xcard_payment_notifications";
@@ -30,7 +30,7 @@ public class XcardNotificationListener extends NotificationListenerService {
   }
  }
 
- private static boolean supportedPackage(String pkg) {
+ private static boolean paymentLike(String title, String body) {\n  String text = (title + " " + body).toLowerCase(Locale.ROOT);\n  boolean keyword = text.matches("(?s).*(paid|payment|debited|credited|received|sent|transferred|upi|utr|rrn|transaction successful|payment failed|payment pending).*");\n  boolean amount = text.contains("₹") || text.contains("inr") || text.matches("(?s).*\\\\brs\\\\.?\\\\s*[0-9,]+(?:\\\\.[0-9]{1,2})?.*");\n  return keyword && amount;\n }\n\n private static boolean supportedPackage(String pkg) {
   String p = pkg.toLowerCase();
   return p.contains("nbu.paisa") || p.contains("googlepay") || p.contains("gpay")
    || p.contains("phonepe") || p.contains("one97.paytm") || p.contains("paytm")
@@ -65,7 +65,7 @@ public class XcardNotificationListener extends NotificationListenerService {
   }
   String title = tc == null ? "" : tc.toString();
   String body = bc == null ? "" : bc.toString();
-  if (title.trim().isEmpty() && body.trim().isEmpty()) return;
+  if (title.trim().isEmpty() && body.trim().isEmpty()) return;\n  if (!paymentLike(title, body)) return;
   try {
    JSONObject item = new JSONObject();
    item.put("packageName", pkg);
