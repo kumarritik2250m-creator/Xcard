@@ -51,7 +51,7 @@ function login(){
     o.querySelector('#xg').onclick=async()=>{
       hold();
       try{
-        const r=await FirebaseAuthentication.signInWithGoogle();
+        const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
         const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
         o.remove();res(c.user);
       }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e)}
