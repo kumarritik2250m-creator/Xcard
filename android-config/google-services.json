@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "169680085322-stkt6198kk8cvsdvi6r0a4pf7soejm2a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.xcard.app",
+            "certificate_hash": "ef0863ebb52ab7c1722d0341660c4f6c61b87a21"
+          }
+        },
+        {
           "client_id": "169680085322-jqtnd9iu7481tlnu1t6vs3d6heq4n0oc.apps.googleusercontent.com",
           "client_type": 3
         }
