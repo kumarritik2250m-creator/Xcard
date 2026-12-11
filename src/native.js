@@ -8,7 +8,7 @@ import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
@@ -94,13 +94,65 @@ async function syncTransactionsCloud(){
  }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
  finally{cloudSyncBusy=false}
 }
+// ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
+let vkey=null,vsalt=null,vcheck=null;
+const KC=()=>'xcard.vk.'+(user()?user().uid:'');
+async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
+async function ensureKey(data){
+  if(vkey)return true;
+  if(data&&data.salt&&data.check){
+    vsalt=data.salt;vcheck=data.check;
+    const raw=localStorage.getItem(KC());
+    if(raw){try{const k=await importKey(raw);if(await verifyKey(k,vcheck)){vkey=k;return true}}catch(e){}localStorage.removeItem(KC())}
+    for(;;){
+      const p=await ask('Enter your Xcard passphrase');
+      if(!p)return false;
+      const k=await makeKey(p,vsalt);
+      if(await verifyKey(k,vcheck)){vkey=k;localStorage.setItem(KC(),await exportKey(k));return true}
+      A().toast('Wrong passphrase, try again');
+    }
+  }
+  for(;;){
+    const p=await ask('Create a passphrase');
+    if(!p)return false;
+    if(p.length<8){A().toast('Use at least 8 characters');continue}
+    const p2=await ask('Confirm your passphrase');
+    if(p2!==p){A().toast('Passphrases did not match');continue}
+    vsalt=newSalt();const k=await makeKey(p,vsalt);vcheck=await sealWith(k,{ok:1});vkey=k;
+    localStorage.setItem(KC(),await exportKey(k));return true;
+  }
+}
 async function syncWholeApp(){
- if(!cloud||!db||!user())return false;
- try{await setDoc(appDataDoc(),{state:A().get(),updatedAt:serverTimestamp()},{merge:true});return true}
- catch(e){console.warn('XCard app data sync failed',e);return false}
+ if(!cloud||!db||!user()||!vkey)return false;
+ try{
+  const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
+  (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
+  (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
+  await setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()});
+  return true;
+ }catch(e){console.warn('XCard app data sync failed',e);return false}
 }
 function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
-async function loadWholeApp(){const snap=await getDoc(appDataDoc());if(snap.exists()&&snap.data().state&&A().replaceFromCloud){A().replaceFromCloud(snap.data().state);return true}await syncWholeApp();return false}
+async function loadWholeApp(){
+ const snap=await getDoc(appDataDoc());
+ const data=snap.exists()?snap.data():null;
+ const ok=await ensureKey(data&&data.salt?data:null);
+ if(data&&data.state&&A().replaceFromCloud){
+  const st=data.state;
+  if(ok&&data.secrets){
+   try{
+    const sec=await openWith(vkey,data.secrets);
+    (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
+    (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
+   }catch(e){console.warn('XCard could not open secrets',e)}
+  }
+  A().replaceFromCloud(st);
+  if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
+  return true;
+ }
+ if(ok)await syncWholeApp();
+ return false;
+}
 
 // ---- public API used by the app
 window.XN={
@@ -170,6 +222,7 @@ window.XN={
     }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
   },
   async signOut(){
+ vkey=null;vsalt=null;vcheck=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
  localStorage.removeItem('xcard.auth.uid');

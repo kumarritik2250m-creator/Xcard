@@ -15,3 +15,21 @@ export async function open(d,pass){
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},await kdf(pass,unb64(d.salt)),unb64(d.data));
   return JSON.parse(dec.decode(pt));
 }
+
+// ---- keyed helpers: derive the key once, then encrypt many times (used by automatic cloud sync)
+export const newSalt=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
+export async function makeKey(pass,saltB64){
+  const km=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:250000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+}
+export async function sealWith(key,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(obj)));
+  return {iv:b64(iv),data:b64(ct)};
+}
+export async function openWith(key,d){
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},key,unb64(d.data));
+  return JSON.parse(dec.decode(pt));
+}
+export async function exportKey(key){return b64(await crypto.subtle.exportKey('raw',key))}
+export const importKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
