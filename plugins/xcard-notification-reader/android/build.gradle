@@ -2,4 +2,4 @@ ext { androidxCoreVersion = project.hasProperty('androidxCoreVersion') ? rootPro
 buildscript { repositories { google(); mavenCentral() }; dependencies { classpath 'com.android.tools.build:gradle:8.7.2' } }
 apply plugin: 'com.android.library'
 android { namespace 'com.xcard.notificationreader'; compileSdk project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35; defaultConfig { minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 23 } }
-dependencies { implementation project(':capacitor-android'); implementation "androidx.core:core:${'${androidxCoreVersion}'}" }
+dependencies { implementation project(':capacitor-android'); implementation "androidx.core:core:$androidxCoreVersion" }
