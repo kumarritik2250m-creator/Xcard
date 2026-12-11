@@ -54,14 +54,14 @@ function mailer() {
   });
 }
 
-exports.registerVaultEscrow = onCall({secrets: [ESCROW_SECRET], enforceAppCheck: true}, async (request) => {
+exports.registerVaultEscrow = onCall({secrets: [ESCROW_SECRET]}, async (request) => {
   const uid = requireUser(request);
   const box = sealKey(request.data && request.data.key);
   await db.doc(`users/${uid}/private/vaultRecovery`).set({box, updatedAt: Timestamp.now()}, {merge: true});
   return {ok: true};
 });
 
-exports.requestVaultReset = onCall({secrets: [SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, APP_URL], enforceAppCheck: true}, async (request) => {
+exports.requestVaultReset = onCall({secrets: [SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, APP_URL]}, async (request) => {
   const uid = requireUser(request);
   const user = await getAuth().getUser(uid);
   if (!user.email || user.emailVerified !== true) throw new HttpsError("failed-precondition", "A verified account email is required.");
