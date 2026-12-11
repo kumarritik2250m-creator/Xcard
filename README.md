@@ -36,3 +36,5 @@ Code badalne ke baad: `npm run sync`.
 - The passphrase is not stored by XCard. Keep it in a secure password manager; losing it means encrypted app backups cannot be decrypted.
 - Existing saved data is migrated only after the vault is unlocked. Do not uninstall the app or clear app data until a successful encrypted backup has been confirmed.
 - The current build is a debug/testing build, not a production release. Release signing, Android Keystore-backed key protection, Firebase rules deployment, and device migration testing are still required before distribution.
+
+- CI runs the vault encryption tests and payment-engine tests on pull requests; the Android debug APK build is a separate validation step.
