@@ -9,11 +9,13 @@ import org.json.JSONObject;
 public class XcardNotificationListener extends NotificationListenerService {
  private static final JSONArray QUEUE = new JSONArray();
 
- public static synchronized JSONArray drainQueue() {
-  JSONArray out = new JSONArray();
-  for (int i = 0; i < QUEUE.length(); i++) out.put(QUEUE.opt(i));
-  while (QUEUE.length() > 0) QUEUE.remove(0);
-  return out;
+ public static JSONArray drainQueue() {
+  synchronized(QUEUE) {
+   JSONArray out = new JSONArray();
+   for (int i = 0; i < QUEUE.length(); i++) out.put(QUEUE.opt(i));
+   while (QUEUE.length() > 0) QUEUE.remove(0);
+   return out;
+  }
  }
 
  @Override public void onNotificationPosted(StatusBarNotification sbn) {
