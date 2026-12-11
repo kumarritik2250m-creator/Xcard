@@ -26,7 +26,7 @@ test('wrong passphrase cannot derive a key that decrypts payload',async()=>{
 test('recovery key wraps and restores the existing vault key',async()=>{
   const vault=await makeVaultKey();
   const recovery=makeRecoveryKey();
-  assert.match(recovery,/^[A-F0-9]{8}(-[A-F0-9]{8}){2}$/);
+  assert.match(recovery,/^[A-F0-9]{8}(-[A-F0-9]{8}){5}$/);
   const salt=newSalt();
   const wrapping=await makeKey(recovery.replace(/-/g,''),salt);
   const envelope=await wrapVaultKey(vault,wrapping);
