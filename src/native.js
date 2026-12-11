@@ -213,15 +213,14 @@ async function loadWholeApp(){
  const localData=readLocalEnvelope();
  let cloudData=null;
  // Unlock from this device's encrypted copy first. Never wait for network to show local data.
- let keyData=localData;
+ let keyData=localData,cloudChecked=false;
  if(!keyData&&hasCloudUser()){
-  try{const snap=await getDoc(appDataDoc());cloudData=snap.exists()?snap.data():null;keyData=cloudData&&cloudData.salt?cloudData:null}
+  try{const snap=await getDoc(appDataDoc());cloudChecked=true;cloudData=snap.exists()?snap.data():null;keyData=cloudData&&cloudData.salt?cloudData:null}
   catch(e){console.warn('XCard cloud is unavailable; no local vault copy found',e)}
  }
- if(!keyData){
-  if(window.__XCARD_PENDING_STATE){
-   A().toast('Connect to the internet once to set up this XCard vault.');
-  }
+ // A new vault may be created only after an authenticated cloud check; an existing local vault never needs network.
+ if(!keyData&&!cloudChecked){
+  if(window.__XCARD_PENDING_STATE)A().toast('Connect to the internet once to set up this XCard vault.');
   return false;
  }
  const ok=await ensureKey(keyData);
@@ -234,15 +233,17 @@ async function loadWholeApp(){
    catch(e){console.info('XCard starting in offline mode',e)}
   }
   if(cloudData){
-   if(cloudData.version===2&&cloudData.payload)remoteState=await openWith(vkey,cloudData.payload);
-   else if(cloudData.state){
-    remoteState=cloudData.state;
-    if(cloudData.secrets){
-     const sec=await openWith(vkey,cloudData.secrets);
-     (remoteState.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
-     (remoteState.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
-    }
-   }else if(!localState)throw new Error('Unsupported cloud backup format');
+   try{
+    if(cloudData.version===2&&cloudData.payload)remoteState=await openWith(vkey,cloudData.payload);
+    else if(cloudData.state){
+     remoteState=cloudData.state;
+     if(cloudData.secrets){
+      const sec=await openWith(vkey,cloudData.secrets);
+      (remoteState.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
+      (remoteState.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
+     }
+    }else if(!localState)throw new Error('Unsupported cloud backup format');
+   }catch(remoteError){if(!localState)throw remoteError;console.warn('Using this device vault; cloud copy could not be opened',remoteError);remoteState=null}
   }
   let st=localState&&remoteState?mergeOfflineState(localState,remoteState):(localState||remoteState||window.__XCARD_PENDING_STATE||A().get());
   if(!st)st=A().get();
