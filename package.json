@@ -8,7 +8,8 @@
     "build": "vite build",
     "sync": "npm run build && cap sync android",
     "open": "cap open android",
-    "test:payment": "node --test tests/payment-engine.test.js"
+    "test:payment": "node --test tests/payment-engine.test.js",
+    "test:security": "node --test tests/vault.test.js"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "10.0.0",
