@@ -351,7 +351,8 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
+    var statusLabel=t.status==='detected'?' · Verify':t.status==='pending'?' · Pending':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'';
+    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+statusLabel+(Number.isFinite(Number(t.availableBalance))?' · Balance '+money(Number(t.availableBalance),'INR'):'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
   });
   return out;
 }
@@ -361,7 +362,7 @@ function homeHTML(){
   }).join('');
   var expenses=(S.transactions||[]).filter(function(t){return t.direction==='expense'&&t.status!=='failed'&&t.status!=='reversed'});
   var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
-  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
+  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected'||t.status==='pending')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
    +'<div class="pad"><div class="homebar"><img class="brandmark" src="/xcard-logo.svg" alt="X Cards"><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+(window.XN&&XN.user()&&XN.user().photoURL?'<img src="'+esc(XN.user().photoURL)+'" alt="">':'<span>'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span>')+'</button></div></div><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
    +'<div class="cur">'+cur+'</div>'
