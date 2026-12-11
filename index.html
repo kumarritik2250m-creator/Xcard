@@ -294,7 +294,7 @@ function seed(){
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(window.XN&&window.XN.setCloudSync&&S.cloudSync)window.XN.queueCloudSync&&window.XN.queueCloudSync();}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(window.XN&&S.cloudSync&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
 var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
 var RATES={INR:1,USD:0.0119,EUR:0.0110};
@@ -344,7 +344,7 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
+    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
   });
   return out;
 }
@@ -817,6 +817,7 @@ app.addEventListener('click',function(e){
     case 'bankSheet':bankForm();break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
     case 'addTx':manualTxForm();break;
+    case 'confirmTx':var item=(S.transactions||[]).find(function(x){return x.id===t.dataset.id});if(item){item.status='confirmed';item.verifiedAt=Date.now();save();render();toast('Transaction confirmed')}break;
     case 'importSms':importSmsForm();break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
