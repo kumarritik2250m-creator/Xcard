@@ -129,10 +129,14 @@ async function saveBiometricKey(k){
 }
 async function loadBiometricKey(){
   if(!Capacitor.isNativePlatform()||!user())return null;
+  // Check that a device key exists BEFORE showing biometrics. This prevents
+  // new users / signed-out users from seeing a biometric prompt followed by
+  // a passphrase prompt when there is nothing to unlock.
+  let raw=null;
+  try{raw=await SecureStorage.get(secureKeyName())}catch(e){return null}
+  if(typeof raw!=='string'||!raw)return null;
   try{
     await BiometricAuth.authenticate({reason:'Unlock your XCard vault',cancelTitle:'Use passphrase',allowDeviceCredential:true,androidTitle:'Unlock XCard',androidSubtitle:'Use fingerprint, face or phone PIN'});
-    const raw=await SecureStorage.get(secureKeyName());
-    if(typeof raw!=='string'||!raw)return null;
     return await importKey(raw);
   }catch(e){return null}
 }
