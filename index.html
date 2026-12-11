@@ -219,7 +219,7 @@ svg{display:block}
 .prof .pn{flex:1;min-width:0}.prof small{display:block;font-size:11px;color:#ffffff99;font-weight:600}.prof b{font-size:16px;font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prof svg{stroke:#fff}
 .av{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#5b7bff,#1f3fd1);color:#fff;display:grid;place-items:center;font-weight:800;font-size:17px;flex:none}
-.av.big{width:84px;height:84px;font-size:34px;margin:0 auto}
+.av.big{width:42px;height:42px;font-size:17px;margin:0 auto}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 20px 0}
 .stats div{background:#fff;border-radius:18px;padding:14px;box-shadow:0 1px 0 var(--line);text-align:center}.stats b{display:block;font-size:24px}.stats small{color:var(--muted);font-size:12px;font-weight:600}
 .cpb{height:30px;min-width:30px;padding:0 9px;border-radius:99px;background:var(--paper-2);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--blue);flex:none}
@@ -288,19 +288,12 @@ var KEY='xcard.v1';
 function seed(){
   return {
     cur:'INR', hide:false, idx:0, transactions:[],
-    cards:[
-      {id:'s1',brand:'Mastercard',type:'Debit',last4:'8152',num:'5231725217698152',exp:'09/29',name:'SAMPLE USER',colour:'blue',bal:184210.5,frozen:false,sample:true},
-      {id:'s2',brand:'Visa',type:'Debit',last4:'2093',num:'4716990422102093',exp:'03/28',name:'SAMPLE USER',colour:'pearl',bal:58320,frozen:false,sample:true},
-      {id:'s3',brand:'RuPay',type:'Credit',last4:'4410',num:'6521550012344410',exp:'12/30',name:'SAMPLE USER',colour:'ink',bal:120000,frozen:false,sample:true}
-    ],
-    banks:[
-      {id:'b1',bank:'HDFC Bank',holder:'Sample User',last4:'4821',acc:'50100123454821',ifsc:'HDFC0001234',kind:'Savings',primary:true,sample:true},
-      {id:'b2',bank:'State Bank of India',holder:'Sample User',last4:'9035',acc:'31245678909035',ifsc:'SBIN0004567',kind:'Savings',primary:false,sample:true}
-    ]
+    cards:[],
+    banks:[]
   };
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
-var S=load()||seed();S.name=S.name||'Xcard User';S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;
+var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
