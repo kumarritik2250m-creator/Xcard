@@ -9,6 +9,8 @@ import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCr
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open} from './vault.js';
+import {XcardNotificationReader} from '@xcard/notification-reader';
+import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
 if(Capacitor.isNativePlatform()){
 const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
@@ -40,7 +42,7 @@ function showLock(){
 }
 App.addListener('appStateChange',({isActive})=>{
   if(busy||!A().get().lock)return;
-  if(!isActive)showLock();else if(lockEl)tryUnlock();
+  if(!isActive)showLock();else {if(lockEl)tryUnlock();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
 });
 if(A().get().lock)showLock();   // cover the screen immediately on launch
 
@@ -72,6 +74,19 @@ const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 // ---- public API used by the app
 window.XN={
   canScan:true,cloud,user,
+  async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
+  async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
+  async syncPaymentNotifications(){
+    try{
+      const state=await XcardNotificationReader.status();
+      if(!state.enabled)return 0;
+      const batch=await XcardNotificationReader.drain();
+      const found=(batch.items||[]).map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{packageName:n.packageName,postTime:n.postTime,source:'notification'})).filter(Boolean);
+      if(!found.length)return 0;
+      const current=A().get();current.transactions=mergeTransactions(current.transactions||[],found);A().set(current);
+      return found.length;
+    }catch(e){return 0}
+  },
   async scanText(){
     hold();
     try{
@@ -117,6 +132,7 @@ async function start(){
   if(!u)u=await login();
   const s=A().get();
   if((s.name==='Xcard User'||!s.name)&&u.displayName){s.name=u.displayName;A().set(s)}
+  await window.XN.syncPaymentNotifications();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 }
