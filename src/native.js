@@ -187,7 +187,8 @@ async function start(){
   localStorage.setItem('xcard.auth.uid',u.uid);
   const hasCloudState=await loadWholeApp();
   const s=A().get();
-  if(u.displayName&&(!s.name||s.name==='Xcard User')){s.name=u.displayName;A().set(s)}
+  const googleName=u.displayName||(u.email?u.email.split('@')[0]:'');
+  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
   await syncTransactionsCloud();
   if(!hasCloudState)await syncWholeApp();
 }
