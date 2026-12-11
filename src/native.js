@@ -77,9 +77,10 @@ function login(){
 const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
 function ask(title){
   return new Promise(res=>{
-    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
+    const isUnlock=title==='Enter your Xcard passphrase';
+    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">'+(isUnlock?'Forgot passphrase? Use Recovery Key':'Cancel')+'</button>');
     o.querySelector('#xk').onclick=()=>{const v=o.querySelector('#xp').value;o.remove();res(v)};
-    o.querySelector('#xc').onclick=()=>{o.remove();res(null)};
+    o.querySelector('#xc').onclick=()=>{o.remove();res(isUnlock?'__RECOVERY__':null)};
   });
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
@@ -180,7 +181,7 @@ async function ensureKey(data){
     }
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
-      if(!p){
+      if(!p||p==='__RECOVERY__'){
         if(recoverySalt&&recoveryWrap){
           const code=await askRecovery();if(!code)return false;
           try{
