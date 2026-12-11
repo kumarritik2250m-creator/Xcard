@@ -1,0 +1,29 @@
+name: Build Xcard APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install, build web, add Android
+        run: ./setup.sh
+      - name: Firebase config and fixed signing key
+        run: |
+          cp android-config/google-services.json android/app/google-services.json
+          mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
+      - name: Build APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Show SHA-1 for Firebase
+        run: |
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep -E "SHA1|SHA256" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xcard-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

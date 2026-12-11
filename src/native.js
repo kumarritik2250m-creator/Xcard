@@ -1,0 +1,122 @@
+import {Capacitor} from '@capacitor/core';
+import {App} from '@capacitor/app';
+import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
+import {TextRecognition} from '@capacitor-mlkit/text-recognition';
+import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
+import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
+import {initializeApp} from 'firebase/app';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
+import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
+import {firebaseConfig} from './firebase-config.js';
+import {seal,open} from './vault.js';
+
+if(Capacitor.isNativePlatform()){
+const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
+let auth=null,db=null;
+if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
+const A=()=>window.XApp;
+const st=document.createElement('style');
+st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}`;
+document.head.appendChild(st);
+const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
+const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
+
+// ---- timing guards so system dialogs (camera, fingerprint) don't re-lock the app
+let busy=false;const hold=()=>{busy=true};const release=()=>setTimeout(()=>{busy=false},1500);
+
+// ---- app lock (fingerprint / face / device PIN)
+let lockEl=null;
+async function tryUnlock(){
+  hold();
+  try{
+    await BiometricAuth.authenticate({reason:'Unlock Xcard',cancelTitle:'Cancel',allowDeviceCredential:true,androidTitle:'Unlock Xcard',androidSubtitle:'Confirm it is you'});
+    if(lockEl){lockEl.remove();lockEl=null}
+  }catch(e){}finally{release()}
+}
+function showLock(){
+  if(lockEl)return;
+  lockEl=ov(LOGO+'<h2>Xcard is locked</h2><p>Use your fingerprint, face or phone PIN to continue.</p><button id="xu">Unlock</button>');
+  lockEl.querySelector('#xu').onclick=tryUnlock;
+}
+App.addListener('appStateChange',({isActive})=>{
+  if(busy||!A().get().lock)return;
+  if(!isActive)showLock();else if(lockEl)tryUnlock();
+});
+if(A().get().lock)showLock();   // cover the screen immediately on launch
+
+// ---- Google login via Firebase
+function login(){
+  return new Promise(res=>{
+    const o=ov(LOGO+'<h2>Welcome to Xcard</h2><p>Sign in with Google to keep your cards and banks backed up.</p><button id="xg">Continue with Google</button><p id="xe" style="color:#ff8a80"></p>');
+    o.querySelector('#xg').onclick=async()=>{
+      hold();
+      try{
+        const r=await FirebaseAuthentication.signInWithGoogle();
+        const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
+        o.remove();res(c.user);
+      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e)}
+      finally{release()}
+    };
+  });
+}
+const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,uid:u.uid}:null};
+function ask(title){
+  return new Promise(res=>{
+    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (8+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
+    o.querySelector('#xk').onclick=()=>{const v=o.querySelector('#xp').value;o.remove();res(v)};
+    o.querySelector('#xc').onclick=()=>{o.remove();res(null)};
+  });
+}
+const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
+
+// ---- public API used by the app
+window.XN={
+  canScan:true,cloud,user,
+  async scanText(){
+    hold();
+    try{
+      const ph=await Camera.getPhoto({quality:90,resultType:CameraResultType.Uri,source:CameraSource.Camera,correctOrientation:true});
+      let p=ph.path||ph.webPath;if(!/^(file|content):\/\//.test(p))p='file://'+p;
+      return (await TextRecognition.processImage({path:p})).text;   // on-device ML Kit
+    }catch(e){if(/cancel/i.test((e&&e.message)||''))throw {cancelled:true};throw e}
+    finally{release()}
+  },
+  async setLock(on){
+    hold();
+    try{
+      const info=await BiometricAuth.checkBiometry();
+      if(!info.isAvailable){A().toast('Set up a fingerprint, face or screen lock on your phone first');return false}
+      await BiometricAuth.authenticate({reason:on?'Turn on app lock':'Turn off app lock',cancelTitle:'Cancel',allowDeviceCredential:true,androidTitle:'Xcard',androidSubtitle:'Confirm it is you'});
+      return true;
+    }catch(e){return false}finally{release()}
+  },
+  async backup(state){
+    const pass=await ask('Backup passphrase');
+    if(pass===null)return 'Cancelled';
+    if(pass.length<8)return 'Passphrase must be at least 8 characters';
+    try{await setDoc(vaultDoc(),{...await seal(state,pass),updatedAt:serverTimestamp()});return 'Backup saved to the cloud'}
+    catch(e){return 'Backup failed: '+(e.message||e)}
+  },
+  async restore(){
+    const pass=await ask('Backup passphrase');
+    if(!pass)return null;
+    try{
+      const s=await getDoc(vaultDoc());
+      if(!s.exists()){A().toast('No backup found for this account');return null}
+      return await open(s.data(),pass);
+    }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
+  },
+  async signOut(){await FirebaseAuthentication.signOut();await signOut(auth);await login()}
+};
+
+// ---- startup
+async function start(){
+  if(lockEl)await tryUnlock();
+  if(!cloud)return;
+  let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
+  if(!u)u=await login();
+  const s=A().get();
+  if((s.name==='Xcard User'||!s.name)&&u.displayName){s.name=u.displayName;A().set(s)}
+}
+document.readyState==='complete'?start():window.addEventListener('load',start);
+}
