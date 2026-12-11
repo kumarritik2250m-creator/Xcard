@@ -74,7 +74,8 @@ function login(){
     };
   });
 }
-const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
+const user=()=>{const u=auth&&auth.currentUser;if(u)return {email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid};const uid=localStorage.getItem('xcard.auth.uid');return uid?{uid,offline:true}:null};
+const hasCloudUser=()=>!!(cloud&&auth&&auth.currentUser&&db);
 function ask(title){
   return new Promise(res=>{
     const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
@@ -98,7 +99,7 @@ async function saveLocalState(state){
 }
 
 async function syncTransactionsCloud(){
- if(!cloud||!db||!user()||!vkey||cloudSyncBusy)return false;
+ if(!hasCloudUser()||!vkey||cloudSyncBusy)return false;
  cloudSyncBusy=true;
  try{
   const local=A().get().transactions||[];
@@ -177,7 +178,7 @@ async function ensureKey(data){
   }
 }
 async function syncWholeApp(){
- if(!cloud||!db||!user()||!vkey)return false;
+ if(!hasCloudUser()||!vkey)return false;
  try{
   const st=JSON.parse(JSON.stringify(A().get()));
   await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),updatedAt:serverTimestamp()});
@@ -185,39 +186,75 @@ async function syncWholeApp(){
  }catch(e){console.warn('XCard app data sync failed',e);return false}
 }
 function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
+function readLocalEnvelope(){
+ try{
+  const raw=localStorage.getItem('xcard.v1');
+  if(!raw)return window.__XCARD_LOCAL_ENVELOPE||null;
+  const data=JSON.parse(raw);
+  return data&&data.__xcardEncrypted===2?data:null;
+ }catch(e){console.warn('XCard local envelope read failed',e);return null}
+}
+function mergeOfflineState(localState,remoteState){
+ const merged=Object.assign({},remoteState||{},localState||{});
+ ['cards','banks'].forEach(k=>{
+  const map=new Map();
+  (remoteState&&Array.isArray(remoteState[k])?remoteState[k]:[]).forEach(x=>{if(x&&x.id)map.set(String(x.id),x)});
+  (localState&&Array.isArray(localState[k])?localState[k]:[]).forEach(x=>{if(x&&x.id)map.set(String(x.id),x)});
+  merged[k]=Array.from(map.values());
+ });
+ merged.transactions=mergeTransactions(
+  remoteState&&Array.isArray(remoteState.transactions)?remoteState.transactions:[],
+  localState&&Array.isArray(localState.transactions)?localState.transactions:[]
+ );
+ return merged;
+}
 async function loadWholeApp(){
  vaultReady=false;
- const snap=await getDoc(appDataDoc());
- const cloudData=snap.exists()?snap.data():null;
- const localData=window.__XCARD_LOCAL_ENVELOPE||null;
- const keyData=cloudData&&cloudData.salt?cloudData:(localData||null);
+ const localData=readLocalEnvelope();
+ let cloudData=null;
+ // Unlock from this device's encrypted copy first. Never wait for network to show local data.
+ let keyData=localData;
+ if(!keyData&&hasCloudUser()){
+  try{const snap=await getDoc(appDataDoc());cloudData=snap.exists()?snap.data():null;keyData=cloudData&&cloudData.salt?cloudData:null}
+  catch(e){console.warn('XCard cloud is unavailable; no local vault copy found',e)}
+ }
+ if(!keyData){
+  if(window.__XCARD_PENDING_STATE){
+   A().toast('Connect to the internet once to set up this XCard vault.');
+  }
+  return false;
+ }
  const ok=await ensureKey(keyData);
  if(!ok)return false;
  try{
-  let st=null,loadedCloud=false;
+  let localState=null,remoteState=null;
+  if(localData&&localData.payload)localState=await openWith(vkey,localData.payload);
+  if(!cloudData&&hasCloudUser()){
+   try{const snap=await getDoc(appDataDoc());cloudData=snap.exists()?snap.data():null}
+   catch(e){console.info('XCard starting in offline mode',e)}
+  }
   if(cloudData){
-   if(cloudData.version===2&&cloudData.payload){st=await openWith(vkey,cloudData.payload);loadedCloud=true}
+   if(cloudData.version===2&&cloudData.payload)remoteState=await openWith(vkey,cloudData.payload);
    else if(cloudData.state){
-    st=cloudData.state;
+    remoteState=cloudData.state;
     if(cloudData.secrets){
      const sec=await openWith(vkey,cloudData.secrets);
-     (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
-     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
+     (remoteState.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
+     (remoteState.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
     }
-    loadedCloud=true;
-   }else throw new Error('Unsupported cloud backup format');
-  }else if(localData&&localData.payload){
-   st=await openWith(vkey,localData.payload);
-  }else{
-   st=window.__XCARD_PENDING_STATE||A().get();
+   }else if(!localState)throw new Error('Unsupported cloud backup format');
   }
+  let st=localState&&remoteState?mergeOfflineState(localState,remoteState):(localState||remoteState||window.__XCARD_PENDING_STATE||A().get());
   if(!st)st=A().get();
   if(A().replaceFromCloud)A().replaceFromCloud(st);
-  await saveLocalState(A().get());
-  if(!loadedCloud)await syncWholeApp();
-  else if(cloudData.version!==2)await syncWholeApp();
+  const saved=await saveLocalState(A().get());
+  if(!saved)throw new Error('Could not save the encrypted local vault');
   vaultReady=true;
-  return loadedCloud;
+  // Cloud sync is best-effort and must never block offline startup.
+  if(hasCloudUser()){
+   syncWholeApp().then(()=>syncTransactionsCloud()).catch(e=>console.warn('XCard background sync failed',e));
+  }
+  return !!remoteState;
  }catch(e){
   console.warn('XCard could not decrypt saved data',e);
   A().toast('Saved data could not be decrypted. Check your passphrase.');
@@ -324,20 +361,33 @@ async function finishStartup(){
   const googleName=u&&(u.name||(u.email?u.email.split('@')[0]:''));
   if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
   await window.XN.syncPaymentNotifications();
-  await syncTransactionsCloud();
-  await syncWholeApp();
+  if(hasCloudUser()){
+    await syncTransactionsCloud();
+    await syncWholeApp();
+  }
 }
 async function start(){
   if(lockEl)await tryUnlock();
-  if(!cloud)return;
   await window.XN.requestStartupPermissions();
-  let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
-  if(!u)u=await login();
-  const previousUid=localStorage.getItem('xcard.auth.uid');
-  if(previousUid&&previousUid!==u.uid&&A().reset)A().reset();
-  localStorage.setItem('xcard.auth.uid',u.uid);
+  let u=null;
+  if(cloud&&auth){
+   try{u=await new Promise(resolve=>{
+    let done=false;const finish=x=>{if(done)return;done=true;un();resolve(x)};
+    const un=onAuthStateChanged(auth,x=>finish(x));
+    setTimeout(()=>finish(auth.currentUser||null),1800);
+   })}catch(e){console.warn('Firebase auth unavailable; trying local vault',e)}
+  }
+  const cachedUid=localStorage.getItem('xcard.auth.uid');
+  if(!u&&!cachedUid&&navigator.onLine&&cloud){try{u=await login()}catch(e){console.warn('Online sign-in unavailable',e)}}
+  if(u){
+   if(cachedUid&&cachedUid!==u.uid&&A().reset)A().reset();
+   localStorage.setItem('xcard.auth.uid',u.uid);
+  }else if(!cachedUid){
+   const env=readLocalEnvelope();
+   if(!env){A().toast('Connect to the internet and sign in once to set up XCard.');return}
+  }
   await loadWholeApp();
-  if(!vaultReady){showVaultLock();return;}
+  if(!vaultReady){showVaultLock();return}
   await finishStartup();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
