@@ -43,3 +43,18 @@ test('incorrect recovery key cannot unwrap the vault key',async()=>{
   const wrong=await makeKey('wrong-recovery-key',salt);
   await assert.rejects(()=>unwrapVaultKey(envelope,wrong));
 });
+
+test('recovery unlock can replace the passphrase wrapper without changing vault data',async()=>{
+  const vault=await makeVaultKey();
+  const recoverySalt=newSalt();
+  const recoveryKey=makeRecoveryKey();
+  const recoveryWrapping=await makeKey(recoveryKey.replace(/-/g,''),recoverySalt);
+  const recoveryEnvelope=await wrapVaultKey(vault,recoveryWrapping);
+  const recovered=await unwrapVaultKey(recoveryEnvelope,await makeKey(recoveryKey.replace(/-/g,''),recoverySalt));
+  const payload=await sealWith(vault,{bank:{account:'encrypted'}});
+  const newPassphraseSalt=newSalt();
+  const newPassphraseWrapping=await makeKey('a-new-long-passphrase',newPassphraseSalt);
+  const passphraseEnvelope=await wrapVaultKey(recovered,newPassphraseWrapping);
+  const reopened=await unwrapVaultKey(passphraseEnvelope,await makeKey('a-new-long-passphrase',newPassphraseSalt));
+  assert.deepEqual(await openWith(reopened,payload),{bank:{account:'encrypted'}});
+});
