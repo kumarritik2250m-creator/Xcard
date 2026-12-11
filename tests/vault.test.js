@@ -20,3 +20,14 @@ test('wrong passphrase cannot derive a key that decrypts payload',async()=>{
   const wrong=await makeKey('incorrect-passphrase',salt);
   await assert.rejects(()=>openWith(wrong,encrypted));
 });
+
+
+test('random vault key can be wrapped and recovered with recovery wrapping key',async()=>{
+  const vault=await (await import('../src/vault.js')).makeVaultKey();
+  const salt=newSalt();
+  const wrapping=await makeKey('a-long-recovery-secret',salt);
+  const envelope=await (await import('../src/vault.js')).wrapVaultKey(vault,wrapping);
+  const restored=await (await import('../src/vault.js')).unwrapVaultKey(envelope,wrapping);
+  const payload=await sealWith(vault,{secret:'xcard-recovery-test'});
+  assert.deepEqual(await openWith(restored,payload),{secret:'xcard-recovery-test'});
+});
