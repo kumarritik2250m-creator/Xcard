@@ -5,15 +5,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
     function validAppData() {
-      return request.resource.data.keys().hasOnly(['version', 'salt', 'check', 'payload', 'recoverySalt', 'recoveryWrap', 'passphraseSalt', 'passphraseWrap', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['version', 'salt', 'check', 'payload', 'updatedAt'])
         && request.resource.data.version == 2
         && request.resource.data.salt is string
         && request.resource.data.check is map
-        && request.resource.data.payload is map
-        && (!('recoverySalt' in request.resource.data) || request.resource.data.recoverySalt is string)
-        && (!('recoveryWrap' in request.resource.data) || request.resource.data.recoveryWrap is map)
-        && (!('passphraseSalt' in request.resource.data) || request.resource.data.passphraseSalt is string)
-        && (!('passphraseWrap' in request.resource.data) || request.resource.data.passphraseWrap is map);
+        && request.resource.data.payload is map;
     }
     function validTransactions() {
       return request.resource.data.keys().hasOnly(['version', 'payload', 'updatedAt'])
