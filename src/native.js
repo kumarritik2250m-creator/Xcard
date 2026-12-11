@@ -88,10 +88,10 @@ let cloudSyncBusy=false,cloudSyncTimer=null;
 let localWrite=Promise.resolve();
 async function saveLocalState(state){
  if(!vkey||!vsalt||!vcheck)return false;
- const snapshot=JSON.parse(JSON.stringify(state));
+ const snapshot=JSON.parse(JSON.stringify(state)),key=vkey,salt=vsalt,check=vcheck;
  localWrite=localWrite.then(async()=>{
-  const payload=await sealWith(vkey,snapshot);
-  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:vsalt,check:vcheck,payload}));
+  const payload=await sealWith(key,snapshot);
+  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload}));
  });
  try{await localWrite;return true}catch(e){console.warn('XCard local encrypted save failed',e);return false}
 }
@@ -117,7 +117,7 @@ async function syncTransactionsCloud(){
  }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
  finally{cloudSyncBusy=false}
 }
-// ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
+// ---- automatic cloud sync: the complete app state is encrypted on-device before upload
 let vkey=null,vsalt=null,vcheck=null;
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
 async function ensureKey(data){
