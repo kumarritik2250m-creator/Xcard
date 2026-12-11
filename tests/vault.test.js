@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newSalt,makeKey,sealWith,openWith} from '../src/vault.js';
+import {newSalt,makeKey,sealWith,openWith,makeVaultKey,makeRecoveryKey,wrapVaultKey,unwrapVaultKey} from '../src/vault.js';
 
 test('AES-GCM cloud payload round-trips',async()=>{
   const salt=newSalt();
@@ -22,12 +22,24 @@ test('wrong passphrase cannot derive a key that decrypts payload',async()=>{
 });
 
 
-test('random vault key can be wrapped and recovered with recovery wrapping key',async()=>{
-  const vault=await (await import('../src/vault.js')).makeVaultKey();
+
+test('recovery key wraps and restores the existing vault key',async()=>{
+  const vault=await makeVaultKey();
+  const recovery=makeRecoveryKey();
+  assert.match(recovery,/^[A-F0-9]{8}(-[A-F0-9]{8}){2}$/);
   const salt=newSalt();
-  const wrapping=await makeKey('a-long-recovery-secret',salt);
-  const envelope=await (await import('../src/vault.js')).wrapVaultKey(vault,wrapping);
-  const restored=await (await import('../src/vault.js')).unwrapVaultKey(envelope,wrapping);
-  const payload=await sealWith(vault,{secret:'xcard-recovery-test'});
-  assert.deepEqual(await openWith(restored,payload),{secret:'xcard-recovery-test'});
+  const wrapping=await makeKey(recovery.replace(/-/g,''),salt);
+  const envelope=await wrapVaultKey(vault,wrapping);
+  const restored=await unwrapVaultKey(envelope,wrapping);
+  const payload=await sealWith(vault,{cards:['private-card-data']});
+  assert.deepEqual(await openWith(restored,payload),{cards:['private-card-data']});
+});
+
+test('incorrect recovery key cannot unwrap the vault key',async()=>{
+  const vault=await makeVaultKey();
+  const salt=newSalt();
+  const correct=await makeKey('correct-recovery-key',salt);
+  const envelope=await wrapVaultKey(vault,correct);
+  const wrong=await makeKey('wrong-recovery-key',salt);
+  await assert.rejects(()=>unwrapVaultKey(envelope,wrong));
 });
