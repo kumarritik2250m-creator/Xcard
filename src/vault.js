@@ -35,22 +35,3 @@ export async function openWith(key,d){
 export const exportKey=key=>crypto.subtle.exportKey('raw',key).then(b64);
 export const importKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
 export const importLegacyKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
-
-
-// ---- recovery wrapping: a random vault key can be unlocked by either passphrase or recovery key.
-export async function makeVaultKey(){
-  return crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
-}
-export function makeRecoveryKey(){
-  const bytes=crypto.getRandomValues(new Uint8Array(24));
-  const hex=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
-  return hex.match(/.{1,8}/g).join('-');
-}
-export async function wrapVaultKey(vaultKey,wrappingKey){
-  return sealWith(wrappingKey,{key:await exportKey(vaultKey),kind:'xcard-vault-key-v1'});
-}
-export async function unwrapVaultKey(envelope,wrappingKey){
-  const data=await openWith(wrappingKey,envelope);
-  if(!data||data.kind!=='xcard-vault-key-v1'||typeof data.key!=='string')throw new Error('Invalid recovery envelope');
-  return importKey(data.key);
-}
