@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,7 +14,11 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - name: Install, build web, add Android
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run security and payment tests
+        run: npm run test:security && npm run test:payment
+      - name: Build web and add Android
         run: ./setup.sh
       - name: Firebase config and fixed signing key
         run: |
