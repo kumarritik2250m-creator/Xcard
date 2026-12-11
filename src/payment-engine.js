@@ -12,7 +12,7 @@ export function parsePaymentNotice(n={}) {
  if(!incoming&&!outgoing)return null;
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const id=ref?("utr:"+ref.toLowerCase()):["notice",pkg,amount,incoming?"in":"out",Math.floor(timestamp/120000),merchant.toLowerCase()].join(":");
- return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:source,source:"notification",status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
@@ -29,5 +29,5 @@ export function summarize(rows=[]) {return rows.reduce((a,t)=>{if(t.status==="fa
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase();
  if(meta.source==="notification" && !knownApps.test(pkg)) return null;
- return parsePaymentNotice({packageName:pkg,title:String(text||""),text:"",postTime:meta.postTime});
+ return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:String(text||""),text:"",postTime:meta.postTime,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }
