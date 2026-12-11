@@ -1,22 +1,22 @@
-const knownApps=/nbu\\.paisa|googlepay|gpay|phonepe|one97\\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\\.mms|miui\\.mms/i;
-const amountPatterns=[/(?:rs\\.?|inr|₹)\\s?([\\d,]+(?:\\.\\d{1,2})?)/i,/([\\d,]+(?:\\.\\d{1,2})?)\\s?(?:rs\\.?|inr|₹)/i];
-const balancePatterns=[/(?:available|avail|current|closing|ledger|account)\\s+balance\\s*(?:is|:|-)?\\s*(?:rs\\.?|inr|₹)?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i,/(?:bal|balance)\\s*[:=-]\\s*(?:rs\\.?|inr|₹)?\\s*([\\d,]+(?:\\.\\d{1,2})?)/i];
-const refPattern=/(?:utr|rrn|upi\\s*ref(?:erence)?|txn\\s*id|transaction\\s*id|ref(?:erence)?\\s*no)\\s*[:#-]?\\s*([a-z0-9]{8,})/i;
+const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\.mms|miui\.mms/i;
+const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
+const balancePatterns=[/(?:available|avail|current|closing|ledger|account)\s+balance\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i,/(?:bal|balance)\s*[:=-]\s*(?:rs\.?|inr|₹)?\s*([\d,]+(?:\.\d{1,2})?)/i];
+const refPattern=/(?:utr|rrn|upi\s*ref(?:erence)?|txn\s*id|transaction\s*id|ref(?:erence)?\s*no)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 const numberValue=s=>{const n=Number(String(s||"").replace(/,/g,""));return Number.isFinite(n)?n:null};
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
 export function parsePaymentNotice(n={}) {
- const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=(title+" "+body).replace(/\\s+/g," ").trim();
- if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|failed|declined|pending|₹|inr|rs\\.?)/i.test(all))return null;
+ const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=(title+" "+body).replace(/\s+/g," ").trim();
+ if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|failed|declined|pending|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=numberValue(m[1]);if(amount!==null&&amount>0)break;amount=null}}if(!amount)return null;
- const failed=/\\b(failed|failure|declined|unsuccessful|reversed)\\b/i.test(all),pending=/\\b(pending|processing|initiated|in progress)\\b/i.test(all);
- const incoming=/\\b(received|credited|refund|got paid)\\b/i.test(all),outgoing=/\\b(paid|debited|sent|transferred)\\b/i.test(all)||((failed||pending)&&!incoming);
+ const failed=/\b(failed|failure|declined|unsuccessful|reversed)\b/i.test(all),pending=/\b(pending|processing|initiated|in progress)\b/i.test(all);
+ const incoming=/\b(received|credited|refund|got paid)\b/i.test(all),outgoing=/\b(paid|debited|sent|transferred)\b/i.test(all)||((failed||pending)&&!incoming);
  if(incoming===outgoing)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
  let availableBalance=null;for(const re of balancePatterns){const m=all.match(re);if(m){availableBalance=numberValue(m[1]);if(availableBalance!==null)break}}
  const source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
- const merchant=(body||title).replace(/(?:rs\\.?|inr|₹)\\s?[\\d,]+(?:\\.\\d{1,2})?/ig,"").replace(/(?:available|avail|current|closing|ledger|account)?\\s*balance\\s*(?:is|:|-)?\\s*(?:rs\\.?|inr|₹)?\\s*[\\d,]+(?:\\.\\d{1,2})?/ig,"").trim().slice(0,90);
+ const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").replace(/(?:available|avail|current|closing|ledger|account)?\s*balance\s*(?:is|:|-)?\s*(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90);
  const id=ref?("utr:"+ref.toLowerCase()):["notice",pkg,amount,incoming?"in":"out",Math.floor(timestamp/30000),merchant.toLowerCase()].join(":");
  return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:failed?"failed":pending?"pending":"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,availableBalance,balanceSource:availableBalance===null?"":String(n.sourceApp||source),note:failed?"Payment failed":pending?"Payment pending":"Detected from a payment notification"};
 }
