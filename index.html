@@ -234,6 +234,8 @@ svg{display:block}
 :focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:12px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:360px){.slide,.p{width:224px;height:320px}.rail{padding-left:calc(50% - 112px);padding-right:calc(50% - 112px)}}
+
+.homebar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px}.brandmark{width:58px;height:58px;object-fit:contain;border-radius:14px;background:#000}.homebar-actions{display:flex;align-items:center;gap:10px}.profile-mini{width:44px;height:44px;border-radius:50%;background:#ffffff20;color:#fff;display:grid;place-items:center;overflow:hidden;font-weight:800}.profile-mini img{width:100%;height:100%;object-fit:cover}.cloud-state{font-size:10px;font-weight:800;letter-spacing:.08em;color:#16834a;background:#e5f8ed;padding:7px 10px;border-radius:99px;flex:none}.signout-wrap{margin:32px 20px 28px;padding:12px;background:#fff;border:1px solid #f1d9d9;border-radius:20px;display:flex;justify-content:center}.signout-btn{height:48px;min-width:160px;padding:0 28px;border-radius:99px;background:#e53935;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px #e5393525}.signout-btn:active{background:#c62828}
 </style>
 
 </head><body><div id="app"></div>
@@ -356,7 +358,7 @@ function homeHTML(){
   var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
   var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
-   +'<div class="pad"><button class="prof" data-act="go" data-v="profile"><span class="av">'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span><span class="pn"><small>Welcome back</small><b>'+esc(S.name)+'</b></span>'+I.chev+'</button><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label><button class="ibtn" data-act="toast" data-m="No new chats" aria-label="Messages">'+I.chat+'</button><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button></div>'
+   +'<div class="pad"><div class="homebar"><img class="brandmark" src="/assets/xcard-logo.png" alt="X Cards"><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+(window.XN&&XN.user()&&XN.user().photoURL?'<img src="'+esc(XN.user().photoURL)+'" alt="">':'<span>'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span>')+'</button></div></div><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label><button class="ibtn" data-act="toast" data-m="No new chats" aria-label="Messages">'+I.chat+'</button><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button></div>'
    +'<div class="cur">'+cur+'</div>'
    +'<div class="bal">'+money(total())+'</div>'
    +'<div class="minis">'+S.cards.map(mini).join('')+'<button class="mini plus" data-act="addCard" aria-label="Add card">'+I.plus+'</button></div>'
@@ -449,7 +451,7 @@ function acctHTML(){
   return '<div class="sec"><span>Account and security</span></div><div class="list">'
    +(XN.cloud?'<div class="set"><span>'+(u?esc(u.email||u.name||'Signed in'):'Not signed in')+'<small>Signed in with Google</small></span></div>':'<div class="set"><span>Firebase not set up<small>Add your keys in src/firebase-config.js</small></span></div>')
    +'<button class="set" data-act="toggleLock"><span>App lock<small>Fingerprint, face or phone PIN to open Xcard</small></span><span class="tg'+(S.lock?' on':'')+'"></span></button>'
-   +(XN.cloud?'<button class="set" data-act="backup"><span>Back up to cloud<small>Encrypted with your passphrase</small></span>'+I.chev+'</button><button class="set" data-act="restore"><span>Restore from cloud<small>Replaces the data on this phone</small></span>'+I.chev+'</button><button class="set" data-act="signout"><span>Sign out</span>'+I.chev+'</button>':'')+'</div>';
+   +(XN.cloud?'<div class="set"><span>Automatic Firebase backup<small>Cards, bank details and transactions save to this Google account</small></span><span class="cloud-state">ON</span></div>':'')+'</div>';
 }
 function profileHTML(){
   var ini=esc(S.name.charAt(0).toUpperCase()||'X');
@@ -460,8 +462,8 @@ function profileHTML(){
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="cloudSync"><span>Automatic transaction cloud sync<small>'+(S.cloudSync?'Enabled · sync across signed-in devices':'Off · save transactions to your Google account')+'</small></span><span class="tg'+(S.cloudSync?' on':'')+'"></span></button></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Notification access reads payment details visible in selected app notifications. Automatic cloud sync stores transaction details in your signed-in Firebase account; it is not end-to-end encrypted. Your bank balance is not verified by XCard.</span></div></div>';
+   +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+(XN.cloud?'ON':'OFF')+'</span></div></div>'
+   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Firebase access is account-restricted; data is not end-to-end encrypted. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
