@@ -20,7 +20,7 @@ export async function open(d,pass){
 export const newSalt=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
 export async function makeKey(pass,saltB64){
   const km=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:250000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:250000,hash:'SHA-256'},km,{name:'AES-GCM',length:256},true,['encrypt','decrypt']);
 }
 export async function sealWith(key,obj){
   const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -32,4 +32,6 @@ export async function openWith(key,d){
   return JSON.parse(dec.decode(pt));
 }
 
-export const importLegacyKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},false,['encrypt','decrypt']);
+export const exportKey=key=>crypto.subtle.exportKey('raw',key).then(b64);
+export const importKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
+export const importLegacyKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
