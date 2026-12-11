@@ -248,6 +248,7 @@ window.XN={
     }catch(e){console.warn('Notification permission check',e)}
   },
   async syncPaymentNotifications(){
+    if(!vaultReady)return 0;
     try{
       const state=await XcardNotificationReader.status();
       if(!state.enabled)return 0;
@@ -322,6 +323,7 @@ async function finishStartup(){
   const u=user();
   const googleName=u&&(u.name||(u.email?u.email.split('@')[0]:''));
   if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
+  await window.XN.syncPaymentNotifications();
   await syncTransactionsCloud();
   await syncWholeApp();
 }
@@ -329,7 +331,6 @@ async function start(){
   if(lockEl)await tryUnlock();
   if(!cloud)return;
   await window.XN.requestStartupPermissions();
-  await window.XN.syncPaymentNotifications();
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u)u=await login();
   const previousUid=localStorage.getItem('xcard.auth.uid');
