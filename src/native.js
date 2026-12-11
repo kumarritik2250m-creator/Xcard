@@ -76,7 +76,7 @@ function login(){
 const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
 function ask(title){
   return new Promise(res=>{
-    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (8+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
+    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
     o.querySelector('#xk').onclick=()=>{const v=o.querySelector('#xp').value;o.remove();res(v)};
     o.querySelector('#xc').onclick=()=>{o.remove();res(null)};
   });
@@ -84,7 +84,7 @@ function ask(title){
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
-let cloudSyncBusy=false,cloudSyncTimer=null;
+let cloudSyncBusy=false,cloudSyncTimer=null,vaultReady=false;
 let localWrite=Promise.resolve();
 async function saveLocalState(state){
  if(!vkey||!vsalt||!vcheck)return false;
@@ -155,6 +155,7 @@ async function syncWholeApp(){
 }
 function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
 async function loadWholeApp(){
+ vaultReady=false;
  const snap=await getDoc(appDataDoc());
  const cloudData=snap.exists()?snap.data():null;
  const localData=window.__XCARD_LOCAL_ENVELOPE||null;
@@ -184,6 +185,7 @@ async function loadWholeApp(){
   await saveLocalState(A().get());
   if(!loadedCloud)await syncWholeApp();
   else if(cloudData.version!==2)await syncWholeApp();
+  vaultReady=true;
   return loadedCloud;
  }catch(e){
   console.warn('XCard could not decrypt saved data',e);
@@ -272,6 +274,25 @@ window.XN={
 };
 
 // ---- startup
+function showVaultLock(){
+  if(vaultLockEl)return;
+  vaultLockEl=ov(LOGO+'<h2>Your vault is locked</h2><p>Unlock XCard with your passphrase to view saved cards, bank details and transactions. Your saved data will not be shown until it is unlocked.</p><button id="xvr">Unlock vault</button>');
+  vaultLockEl.querySelector('#xvr').onclick=async()=>{
+    const el=vaultLockEl;vaultLockEl=null;el.remove();
+    await loadWholeApp();
+    if(!vaultReady)showVaultLock();
+    else await finishStartup();
+  };
+}
+let vaultLockEl=null;
+async function finishStartup(){
+  const s=A().get();
+  const u=user();
+  const googleName=u&&(u.name||(u.email?u.email.split('@')[0]:''));
+  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
+  await syncTransactionsCloud();
+  await syncWholeApp();
+}
 async function start(){
   if(lockEl)await tryUnlock();
   if(!cloud)return;
@@ -282,12 +303,9 @@ async function start(){
   const previousUid=localStorage.getItem('xcard.auth.uid');
   if(previousUid&&previousUid!==u.uid&&A().reset)A().reset();
   localStorage.setItem('xcard.auth.uid',u.uid);
-  const hasCloudState=await loadWholeApp();
-  const s=A().get();
-  const googleName=u.displayName||(u.email?u.email.split('@')[0]:'');
-  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
-  await syncTransactionsCloud();
-  if(!hasCloudState)await syncWholeApp();
+  await loadWholeApp();
+  if(!vaultReady){showVaultLock();return;}
+  await finishStartup();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);
