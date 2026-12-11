@@ -60,13 +60,28 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           echo "=== ACTUAL APK SIGNER ==="
           "$APKSIGNER" verify --print-certs "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
-          ACTUAL_SHA1=$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest/ {print toupper($2); exit}' | tr -d ':')
-          EXPECTED_SHA1=$(keytool -list -v -keystore ci/debug.keystore -alias androiddebugkey -storepass android | awk -F': ' '/SHA1: / {print toupper($2); exit}' | tr -d ':')
+          ACTUAL_SHA1=$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest:/ {print toupper($NF); exit}' | tr -d ':[:space:]')
+          EXPECTED_SHA1=$(keytool -list -v -keystore ci/debug.keystore -alias androiddebugkey -storepass android | awk -F': ' '/SHA1: / {print toupper($NF); exit}' | tr -d ':[:space:]')
           echo "APK signer SHA1: $ACTUAL_SHA1"
           echo "Expected Firebase SHA1: $EXPECTED_SHA1"
-          test -n "$ACTUAL_SHA1" && test "$ACTUAL_SHA1" = "$EXPECTED_SHA1"
+          if [ -z "$ACTUAL_SHA1" ] || [ -z "$EXPECTED_SHA1" ]; then
+            echo "Could not extract APK or keystore SHA-1 fingerprint."
+            exit 1
+          fi
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "APK signing certificate does not match the Firebase Android OAuth fingerprint."
+            exit 1
+          fi
+          echo "SHA-1 verification passed."
           echo "=== GENERATED GOOGLE SERVICES RESOURCES ==="
-          find android/app/build/generated/res/google-services -name values.xml -type f -print -exec grep -E 'default_web_client_id|google_app_id' {} \; | tee -a "$GITHUB_STEP_SUMMARY"
+          RESOURCE_FILE=$(find android/app/build/generated/res/google-services -name values.xml -type f | head -n 1)
+          if [ -z "$RESOURCE_FILE" ]; then
+            echo "Google Services generated values.xml was not found."
+            exit 1
+          fi
+          grep -E 'default_web_client_id|google_app_id' "$RESOURCE_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q 'default_web_client_id' "$RESOURCE_FILE"
+          grep -q 'google_app_id' "$RESOURCE_FILE"
           echo "=== APPLICATION ID ==="
           grep -R 'applicationId' android/app/build.gradle* | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Show SHA-1 for Firebase
