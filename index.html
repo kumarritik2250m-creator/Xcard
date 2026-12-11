@@ -236,6 +236,8 @@ svg{display:block}
 @media(max-width:360px){.slide,.p{width:224px;height:320px}.rail{padding-left:calc(50% - 112px);padding-right:calc(50% - 112px)}}
 
 .homebar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px}.brandmark{width:58px;height:58px;object-fit:contain;border-radius:14px;background:#000}.homebar-actions{display:flex;align-items:center;gap:10px}.profile-mini{width:44px;height:44px;border-radius:50%;background:#ffffff20;color:#fff;display:grid;place-items:center;overflow:hidden;font-weight:800}.profile-mini img{width:100%;height:100%;object-fit:cover}.cloud-state{font-size:10px;font-weight:800;letter-spacing:.08em;color:#16834a;background:#e5f8ed;padding:7px 10px;border-radius:99px;flex:none}.signout-wrap{margin:32px 20px 28px;padding:12px;background:#fff;border:1px solid #f1d9d9;border-radius:20px;display:flex;justify-content:center}.signout-btn{height:48px;min-width:160px;padding:0 28px;border-radius:99px;background:#e53935;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px #e5393525}.signout-btn:active{background:#c62828}
+
+.google-avatar{overflow:hidden;display:grid;place-items:center}.google-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 </style>
 
 </head><body><div id="app"></div>
@@ -454,9 +456,12 @@ function acctHTML(){
    +(XN.cloud?'<div class="set"><span>Automatic Firebase backup<small>Cards, bank details and transactions save to this Google account</small></span><span class="cloud-state">ON</span></div>':'')+'</div>';
 }
 function profileHTML(){
-  var ini=esc(S.name.charAt(0).toUpperCase()||'X');
+  var u=window.XN&&XN.user?XN.user():null;
+  var displayName=(u&&u.name)||S.name||'Xcard User';
+  var ini=esc(displayName.charAt(0).toUpperCase()||'X');
+  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="Google profile photo" referrerpolicy="no-referrer">':ini;
   return '<div class="screen more" id="scr"><div class="chead" style="padding-top:max(18px,env(safe-area-inset-top))"><button class="rb" style="background:#fff;box-shadow:0 1px 0 var(--line)" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><span class="sp"></span></div>'
-   +'<div class="pad" style="text-align:center;margin-top:6px"><div class="av big" id="avbig">'+ini+'</div><label class="fld" style="margin-top:18px;text-align:left"><small>Your name</small><input id="pname" value="'+esc(S.name)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div>'
+   +'<div class="pad" style="text-align:center;margin-top:6px"><div class="av big google-avatar" id="avbig">'+avatar+'</div><label class="fld" style="margin-top:18px;text-align:left"><small>Your name</small><input id="pname" value="'+esc(displayName)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div>'
    +'<div class="stats"><div><b>'+S.cards.length+'</b><small>Cards</small></div><div><b>'+S.banks.length+'</b><small>Bank accounts</small></div></div>'
    +acctHTML()+'<div class="sec"><span>Settings</span></div><div class="list">'
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
@@ -770,6 +775,14 @@ function render(){
   if(mk)app.appendChild(mk);
   if(view==='home'){
     $('#q').addEventListener('input',function(e){search=e.target.value;$('#txlist').innerHTML=txHTML(search)});
+  }
+  if(view==='profile'){
+    var pn=$('#pname');
+    if(pn)pn.addEventListener('input',function(){
+      S.name=pn.value.trim()||'Xcard User';
+      var av=$('#avbig');if(av&&!av.querySelector('img'))av.textContent=S.name.charAt(0).toUpperCase()||'X';
+      save();
+    });
   }
   if(view==='cards'||view==='bank'){
     var isB=view==='bank',N=isB?S.banks.length:S.cards.length;
