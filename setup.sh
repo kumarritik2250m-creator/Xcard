@@ -103,16 +103,16 @@ for ch in word:
                     for sx in range(scale): put(x0+xx*scale+sx,y0+yy*scale+sy)
     x0+=5*scale+gap
 def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
-raw=b''.join(b'\\x00'+bytes(px[y*W*4:(y+1)*W*4]) for y in range(H))
-png=b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
+raw=b''.join(b'\x00'+bytes(px[y*W*4:(y+1)*W*4]) for y in range(H))
+png=b'\x89PNG\\r\\n\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
 open('/tmp/xcard-foreground.png','wb').write(png)
 # Legacy launcher icon: black canvas with foreground artwork composited at center.
 rgb=bytearray(W*H*3)
 for i in range(W*H):
     a=px[i*4+3]/255
     for k in range(3): rgb[i*3+k]=int(px[i*4+k]*a)
-rawrgb=b''.join(b'\\x00'+bytes(rgb[y*W*3:(y+1)*W*3]) for y in range(H))
-legacy=b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rawrgb,9))+chunk(b'IEND',b'')
+rawrgb=b''.join(b'\x00'+bytes(rgb[y*W*3:(y+1)*W*3]) for y in range(H))
+legacy=b'\x89PNG\\r\\n\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rawrgb,9))+chunk(b'IEND',b'')
 open('/tmp/xcard-legacy.png','wb').write(legacy)
 PY
 file /tmp/xcard-foreground.png /tmp/xcard-legacy.png
