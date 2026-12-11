@@ -495,7 +495,7 @@ function profileHTML(){
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
    +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+(XN.cloud?'ON':'OFF')+'</span></div></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Firebase access is account-restricted; data is not end-to-end encrypted. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
+   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Cloud backups of cards, bank details and transactions are encrypted on this device before upload. Your passphrase is not stored by XCard. If you forget it, encrypted cloud backups cannot be recovered. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
