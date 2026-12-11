@@ -8,7 +8,7 @@ import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open,newSalt,makeKey,sealWith,openWith} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
@@ -124,6 +124,9 @@ async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
     vsalt=data.salt;vcheck=data.check;
+    const legacyName='xcard.vk.'+(user()?user().uid:'');
+    const legacyRaw=localStorage.getItem(legacyName);
+    if(legacyRaw){try{const legacy=await importLegacyKey(legacyRaw);if(await verifyKey(legacy,vcheck)){localStorage.removeItem(legacyName);vkey=legacy;return true}}catch(e){localStorage.removeItem(legacyName)}}
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
       if(!p)return false;
