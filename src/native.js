@@ -100,6 +100,8 @@ async function showNewRecoveryKey(key){
   o.querySelector('#xsaved').onclick=()=>{o.remove();res(true)};
  });
 }
+async function ensureRecoveryForKey(key){if(!recoveryWrap)await showNewRecoveryKey(key);}
+
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
 let cloudSyncBusy=false,cloudSyncTimer=null,vaultReady=false;
@@ -163,14 +165,14 @@ async function ensureKey(data){
     vsalt=data.salt;vcheck=data.check;recoverySalt=data.recoverySalt||null;recoveryWrap=data.recoveryWrap||null;
     // Signed-in users unlock the saved device key with biometrics/device PIN.
     const cached=await loadBiometricKey();
-    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;return true}
+    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;await ensureRecoveryForKey(cached);return true}
     const legacyName='xcard.vk.'+(user()?user().uid:'');
     const legacyRaw=localStorage.getItem(legacyName);
     if(legacyRaw){
       try{
         const legacy=await importLegacyKey(legacyRaw);
         if(await verifyKey(legacy,vcheck)){
-          vkey=legacy;await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
+          vkey=legacy;await ensureRecoveryForKey(legacy);await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
         }
       }catch(e){console.warn('Legacy key migration failed',e)}
     }
@@ -185,7 +187,7 @@ async function ensureKey(data){
         return false;
       }
       const k=await makeKey(p,vsalt);
-      if(await verifyKey(k,vcheck)){vkey=k;await saveBiometricKey(k);return true}
+      if(await verifyKey(k,vcheck)){vkey=k;await ensureRecoveryForKey(k);await saveBiometricKey(k);return true}
       A().toast('Wrong passphrase, try again');
     }
   }
