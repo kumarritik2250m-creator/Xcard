@@ -106,6 +106,18 @@ window.XN={
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
+  async requestStartupPermissions(){
+    try{await Camera.requestPermissions({permissions:['camera']})}catch(e){console.warn('Camera permission request',e)}
+    try{
+      const status=await XcardNotificationReader.status();
+      if(!status.enabled&&!localStorage.getItem('xcard.notification.prompted')){
+        localStorage.setItem('xcard.notification.prompted','1');
+        const o=ov('<h2>Enable payment notifications</h2><p>Allow XCard notification access to detect visible UPI and bank payment alerts. You can skip this and enable it later in Profile.</p><button id="xnp">Open settings</button><button class="g" id="xns">Not now</button>');
+        o.querySelector('#xnp').onclick=async()=>{o.remove();await XcardNotificationReader.openSettings()};
+        o.querySelector('#xns').onclick=()=>o.remove();
+      }
+    }catch(e){console.warn('Notification permission check',e)}
+  },
   async syncPaymentNotifications(){
     try{
       const state=await XcardNotificationReader.status();
@@ -165,8 +177,9 @@ window.XN={
 // ---- startup
 async function start(){
   if(lockEl)await tryUnlock();
-  await window.XN.syncPaymentNotifications();
   if(!cloud)return;
+  await window.XN.requestStartupPermissions();
+  await window.XN.syncPaymentNotifications();
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u)u=await login();
   const previousUid=localStorage.getItem('xcard.auth.uid');
