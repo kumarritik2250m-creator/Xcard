@@ -25,3 +25,9 @@ export function mergeTransactions(existing=[],incoming=[]) {
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
 export function summarize(rows=[]) {return rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0})}
+
+export function parsePaymentText(text="",meta={}) {
+ const pkg=String(meta.packageName||"").toLowerCase();
+ if(meta.source==="notification" && !knownApps.test(pkg)) return null;
+ return parsePaymentNotice({packageName:pkg,title:String(text||""),text:"",postTime:meta.postTime});
+}
