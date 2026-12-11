@@ -20,6 +20,16 @@ jobs:
           mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
       - name: Build APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Verify actual APK signer and Google OAuth resources
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          echo "=== ACTUAL APK SIGNER ==="
+          "$APKSIGNER" verify --print-certs "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== GENERATED GOOGLE SERVICES RESOURCES ==="
+          find android/app/build/generated/res/google-services -name values.xml -type f -print -exec grep -E 'default_web_client_id|google_app_id' {} \; | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "=== APPLICATION ID ==="
+          grep -R 'applicationId' android/app/build.gradle* | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Show SHA-1 for Firebase
         run: |
           keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep -E "SHA1|SHA256" | tee -a "$GITHUB_STEP_SUMMARY"
