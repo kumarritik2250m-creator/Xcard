@@ -18,7 +18,8 @@
     "@capacitor/camera": "8.2.8",
     "@capacitor/cli": "8.6.3",
     "@capacitor/core": "8.6.3",
-    "firebase": "12.19.0"
+    "firebase": "12.19.0",
+    "@xcard/notification-reader": "file:plugins/xcard-notification-reader"
   },
   "devDependencies": {
     "vite": "8.4.2"
