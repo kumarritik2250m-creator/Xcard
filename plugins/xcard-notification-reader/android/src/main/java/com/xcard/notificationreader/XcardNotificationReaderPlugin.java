@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.content.SharedPreferences;
 import org.json.JSONArray;
 import com.getcapacitor.*;
+import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name="XcardNotificationReader")
 public class XcardNotificationReaderPlugin extends Plugin {
  private boolean hasAccess(){
