@@ -11,7 +11,7 @@ export function parsePaymentNotice(n={}) {
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|failed|declined|pending|₹|inr|rs\\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=numberValue(m[1]);if(amount!==null&&amount>0)break;amount=null}}if(!amount)return null;
  const failed=/\\b(failed|failure|declined|unsuccessful|reversed)\\b/i.test(all),pending=/\\b(pending|processing|initiated|in progress)\\b/i.test(all);
- const incoming=/\\b(received|credited|refund|got paid)\\b/i.test(all),outgoing=/\\b(paid|debited|sent|transferred)\\b/i.test(all);
+ const incoming=/\\b(received|credited|refund|got paid)\\b/i.test(all),outgoing=/\\b(paid|debited|sent|transferred)\\b/i.test(all)||((failed||pending)&&!incoming);
  if(incoming===outgoing)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
  let availableBalance=null;for(const re of balancePatterns){const m=all.match(re);if(m){availableBalance=numberValue(m[1]);if(availableBalance!==null)break}}
