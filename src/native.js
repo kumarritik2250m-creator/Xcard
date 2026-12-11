@@ -83,7 +83,7 @@ function ask(title){
   });
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
-let recoverySalt=null,recoveryWrap=null;
+let recoverySalt=null,recoveryWrap=null,passphraseSalt=null,passphraseWrap=null;
 async function askRecovery(){
  return new Promise(res=>{
   const o=ov('<h2>Recover your Xcard vault</h2><p>Enter the Recovery Key you saved during vault setup. It is different from your Google password.</p><input id="xrk" type="text" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off"><button id="xru">Unlock vault</button><button class="g" id="xrc">Cancel</button>');
@@ -101,6 +101,8 @@ async function showNewRecoveryKey(key){
  });
 }
 async function ensureRecoveryForKey(key){if(!recoveryWrap)await showNewRecoveryKey(key);}
+async function setPassphraseWrapper(key,pass){passphraseSalt=newSalt();const wrapping=await makeKey(pass,passphraseSalt);passphraseWrap=await wrapVaultKey(key,wrapping);}
+async function askNewPassphrase(){for(;;){const p=await ask('Set a new Xcard passphrase');if(!p)return null;if(p.length<12){A().toast('Use at least 12 characters');continue}const p2=await ask('Confirm your new passphrase');if(p2!==p){A().toast('Passphrases did not match');continue}return p;}}
 
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
@@ -111,7 +113,7 @@ async function saveLocalState(state){
  const snapshot=JSON.parse(JSON.stringify(state)),key=vkey,salt=vsalt,check=vcheck;
  localWrite=localWrite.then(async()=>{
   const payload=await sealWith(key,snapshot);
-  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload,recoverySalt,recoveryWrap}));
+  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload,recoverySalt,recoveryWrap,passphraseSalt,passphraseWrap}));
  });
  try{await localWrite;return true}catch(e){console.warn('XCard local encrypted save failed',e);return false}
 }
@@ -162,7 +164,7 @@ async function loadBiometricKey(){
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
-    vsalt=data.salt;vcheck=data.check;recoverySalt=data.recoverySalt||null;recoveryWrap=data.recoveryWrap||null;
+    vsalt=data.salt;vcheck=data.check;recoverySalt=data.recoverySalt||null;recoveryWrap=data.recoveryWrap||null;passphraseSalt=data.passphraseSalt||null;passphraseWrap=data.passphraseWrap||null;
     // Signed-in users unlock the saved device key with biometrics/device PIN.
     const cached=await loadBiometricKey();
     if(cached&&await verifyKey(cached,vcheck)){vkey=cached;await ensureRecoveryForKey(cached);return true}
@@ -181,13 +183,29 @@ async function ensureKey(data){
       if(!p){
         if(recoverySalt&&recoveryWrap){
           const code=await askRecovery();if(!code)return false;
-          try{const rk=await makeKey(code.replace(/-/g,''),recoverySalt);const recovered=await unwrapVaultKey(recoveryWrap,rk);if(await verifyKey(recovered,vcheck)){vkey=recovered;await saveBiometricKey(recovered);return true}}catch(e){}
+          try{
+            const rk=await makeKey(code.replace(/-/g,''),recoverySalt);
+            const recovered=await unwrapVaultKey(recoveryWrap,rk);
+            if(await verifyKey(recovered,vcheck)){
+              vkey=recovered;
+              const replacement=await askNewPassphrase();if(!replacement)return false;
+              await setPassphraseWrapper(recovered,replacement);
+              await saveBiometricKey(recovered);return true;
+            }
+          }catch(e){}
           A().toast('Invalid Recovery Key');continue;
         }
         return false;
       }
-      const k=await makeKey(p,vsalt);
-      if(await verifyKey(k,vcheck)){vkey=k;await ensureRecoveryForKey(k);await saveBiometricKey(k);return true}
+      try{
+        const wrapping=passphraseSalt?await makeKey(p,passphraseSalt):null;
+        const k=passphraseWrap?await unwrapVaultKey(passphraseWrap,wrapping):await makeKey(p,vsalt);
+        if(await verifyKey(k,vcheck)){
+          vkey=k;await ensureRecoveryForKey(k);
+          if(!passphraseWrap)await setPassphraseWrapper(k,p);
+          await saveBiometricKey(k);return true;
+        }
+      }catch(e){}
       A().toast('Wrong passphrase, try again');
     }
   }
@@ -199,6 +217,7 @@ async function ensureKey(data){
     if(p2!==p){A().toast('Passphrases did not match');continue}
     vsalt=newSalt();const k=await makeKey(p,vsalt);vcheck=await sealWith(k,{ok:1});vkey=k;
     await showNewRecoveryKey(k);
+    await setPassphraseWrapper(k,p);
     await saveBiometricKey(k);
     return true;
   }
@@ -207,7 +226,7 @@ async function syncWholeApp(){
  if(!cloud||!db||!user()||!vkey)return false;
  try{
   const st=JSON.parse(JSON.stringify(A().get()));
-  await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),recoverySalt,recoveryWrap,updatedAt:serverTimestamp()});
+  await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),recoverySalt,recoveryWrap,passphraseSalt,passphraseWrap,updatedAt:serverTimestamp()});
   return true;
  }catch(e){console.warn('XCard app data sync failed',e);return false}
 }
@@ -321,7 +340,7 @@ window.XN={
   },
   async signOut(){
  try{if(user())await SecureStorage.remove(secureKeyName())}catch(e){console.warn('Could not clear device vault key',e)}
- vkey=null;vsalt=null;vcheck=null;recoverySalt=null;recoveryWrap=null;
+ vkey=null;vsalt=null;vcheck=null;recoverySalt=null;recoveryWrap=null;passphraseSalt=null;passphraseWrap=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
  localStorage.removeItem('xcard.auth.uid');
