@@ -386,6 +386,7 @@ function infoHTML(){
    +'<div class="row"><span>Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
    +'<div class="row"><span>Cardholder</span><b class="cp">'+esc(c.name)+cpb(c.name)+'</b></div>'
    +'<div class="row"><span>Expiry</span><b class="cp">'+esc(c.exp)+cpb(c.exp)+'</b></div>'
+   +'<div class="row"><span>CVV</span><b class="cp">'+(c.cvv?(rev[c.id+'c']?esc(c.cvv):'•'.repeat(c.cvv.length))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'c">'+(rev[c.id+'c']?'Hide':'Show')+'</button>'+cpb(c.cvv)+'<button class="cpb" data-act="editCvv">Edit</button>':'<button class="cpb" data-act="editCvv">Add CVV</button>')+'</b></div>'
    +'<div class="row"><span>Network</span><b>'+esc(c.brand)+' '+esc(c.type)+'</b></div>'
    +'<div class="row"><span>Status</span><b style="color:'+(c.frozen?'var(--bad)':'var(--good)')+'">'+(c.frozen?'Frozen':'Active')+'</b></div>'
    +(c.sample?'<div class="row"><span>Data</span><b>Sample card</b></div>':'')
@@ -428,6 +429,18 @@ function editBal(){
     c.bal=v;save();closeModal();$('#cinfo').innerHTML=infoHTML();toast('Amount updated');
   });
   setTimeout(function(){$('#xb',m).focus()},50);
+}
+function editCvv(){
+  var c=S.cards[S.idx];if(!c)return;
+  var m=openModal('<h3>CVV</h3><p class="sub">Saved with this card on your phone and in your cloud account. Leave it empty to remove it.</p><div class="form"><label class="fld" id="x-c"><small>CVV for '+esc(c.brand)+' •••• '+esc(c.last4)+'</small><input id="xc" inputmode="numeric" maxlength="4" placeholder="123" value="'+esc(c.cvv||'')+'" autocomplete="off"></label></div><button class="cta ready" id="xcs">Save CVV</button>');
+  $('#xc',m).addEventListener('input',function(e){e.target.value=e.target.value.replace(/\D/g,'')});
+  $('#xcs',m).addEventListener('click',function(){
+    var v=$('#xc',m).value.trim();
+    if(v&&!/^\d{3,4}$/.test(v)){$('#x-c',m).classList.add('bad');return}
+    if(v)c.cvv=v;else delete c.cvv;
+    save();closeModal();$('#cinfo').innerHTML=infoHTML();toast(v?'CVV saved':'CVV removed');
+  });
+  setTimeout(function(){$('#xc',m).focus()},50);
 }
 function refreshInfo(){$('#cinfo').innerHTML=view==='cards'?infoHTML():bankInfo()}
 function cpb(v){return '<button class="cpb" data-act="copy" data-v="'+esc(v)+'" aria-label="Copy">'+I.copy+'</button>'}
@@ -584,7 +597,7 @@ function progHTML(c,stage,pct){
 }
 function runProgress(){
   var d=draft,b=brandOf(d.num);
-  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,full:d.num};
+  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,cvv:d.cvc,full:d.num};
   overlay='prog';
   var host=document.createElement('div');host.id='ovl';
   app.appendChild(host);
@@ -596,7 +609,7 @@ function runProgress(){
     var stage=p<33.4?0:p<66.8?1:p<100?2:3;
     if(p>=100){
       clearInterval(pt);
-      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:card.bal,frozen:false};
+      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:card.bal,cvv:card.cvv,frozen:false};
       S.cards.push(rec);S.idx=S.cards.length-1;save();
       setTimeout(function(){host.innerHTML=doneHTML(card)},350);
       return;
@@ -887,6 +900,7 @@ app.addEventListener('click',function(e){
     case 'signout':XN.signOut().then(function(){render()});break;
     case 'pick':if(pickFn)pickFn(+t.dataset.i);$('#cres').innerHTML='';break;
     case 'editBal':editBal();break;
+    case 'editCvv':editCvv();break;
     case 'copy':copy(t.dataset.v);break;
     case 'reveal':rev[t.dataset.id]=!rev[t.dataset.id];if(view==='cards'){$('#cinfo').innerHTML=infoHTML()}else if(view==='bank'){$('#cinfo').innerHTML=bankInfo()}else{render()}break;
     case 'scan':scanPick();break;
