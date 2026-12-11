@@ -65,58 +65,79 @@ if "hideXCardSystemBars" not in src:
     p.write_text(src)
 PY
 
-# Install the approved monochrome X CARDS launcher icon on every Android density.
+# Generate a safe-zone adaptive launcher icon. Keep the full X + CARDS artwork
+# inside Android's central adaptive-icon safe area so launcher masks cannot crop it.
 python3 - <<'PY'
-import struct, zlib
+import struct, zlib, math
 W=H=512
-pixels=bytearray([0,0,0])*(W*H)
-def put(x,y,c=(255,255,255)):
+px=bytearray(W*H*4)
+def put(x,y,c=(255,255,255,255)):
     if 0<=x<W and 0<=y<H:
-        i=(y*W+x)*3; pixels[i:i+3]=bytes(c)
-def line(x0,y0,x1,y1,width):
-    import math
-    dx=x1-x0;dy=y1-y0;steps=max(abs(dx),abs(dy),1)
-    r=width/2
+        i=(y*W+x)*4; px[i:i+4]=bytes(c)
+def thick_line(x0,y0,x1,y1,width):
+    dx=x1-x0; dy=y1-y0; steps=max(abs(dx),abs(dy),1); r=width/2
     for k in range(steps+1):
-        x=x0+dx*k/steps;y=y0+dy*k/steps
-        for yy in range(int(y-r),int(y+r)+1):
-            for xx in range(int(x-r),int(x+r)+1):
+        x=x0+dx*k/steps; y=y0+dy*k/steps
+        for yy in range(max(0,int(y-r-1)),min(H,int(y+r+2))):
+            for xx in range(max(0,int(x-r-1)),min(W,int(x+r+2))):
                 if (xx-x)**2+(yy-y)**2<=r*r: put(xx,yy)
-# Large, bold X mark
-line(120,105,390,365,78)
-line(392,105,120,365,78)
-# small curved-like slash under the X
-line(105,382,410,295,12)
-# Compact 5x7 bitmap lettering for CARDS
+# Stylized X and crossing swoosh, reduced to fit the adaptive safe zone.
+thick_line(142,112,370,292,54)
+thick_line(370,112,142,292,54)
+thick_line(126,321,390,244,9)
+# CARDS wordmark, centered beneath the X and safely away from the mask edge.
 glyph={
 'C':["01110","10001","10000","10000","10000","10001","01110"],
 'A':["01110","10001","10001","11111","10001","10001","10001"],
 'R':["11110","10001","10001","11110","10100","10010","10001"],
 'D':["11110","10001","10001","10001","10001","10001","11110"],
 'S':["01111","10000","10000","01110","00001","00001","11110"]}
-scale=6; gap=12; word="CARDS"
+scale=7; gap=12; word="CARDS"
 wordw=len(word)*5*scale+(len(word)-1)*gap
-x0=(W-wordw)//2;y0=420
+x0=(W-wordw)//2; y0=354
 for ch in word:
     for yy,row in enumerate(glyph[ch]):
         for xx,v in enumerate(row):
             if v=="1":
                 for sy in range(scale):
-                    for sx in range(scale):put(x0+xx*scale+sx,y0+yy*scale+sy)
+                    for sx in range(scale): put(x0+xx*scale+sx,y0+yy*scale+sy)
     x0+=5*scale+gap
-raw=b''.join(b'\x00'+bytes(pixels[y*W*3:(y+1)*W*3]) for y in range(H))
 def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
-png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
-open('/tmp/xcard-icon.png','wb').write(png)
+raw=b''.join(b'\\x00'+bytes(px[y*W*4:(y+1)*W*4]) for y in range(H))
+png=b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
+open('/tmp/xcard-foreground.png','wb').write(png)
+# Legacy launcher icon: black canvas with foreground artwork composited at center.
+rgb=bytearray(W*H*3)
+for i in range(W*H):
+    a=px[i*4+3]/255
+    for k in range(3): rgb[i*3+k]=int(px[i*4+k]*a)
+rawrgb=b''.join(b'\\x00'+bytes(rgb[y*W*3:(y+1)*W*3]) for y in range(H))
+legacy=b'\\x89PNG\\r\\n\\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rawrgb,9))+chunk(b'IEND',b'')
+open('/tmp/xcard-legacy.png','wb').write(legacy)
 PY
-file /tmp/xcard-icon.png
+file /tmp/xcard-foreground.png /tmp/xcard-legacy.png
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   RES="android/app/src/main/res/mipmap-${density}"
   mkdir -p "$RES"
-  cp /tmp/xcard-icon.png "$RES/ic_launcher.png"
-  cp /tmp/xcard-icon.png "$RES/ic_launcher_round.png"
-  cp /tmp/xcard-icon.png "$RES/ic_launcher_foreground.png"
+  cp /tmp/xcard-legacy.png "$RES/ic_launcher.png"
+  cp /tmp/xcard-legacy.png "$RES/ic_launcher_round.png"
+  cp /tmp/xcard-foreground.png "$RES/ic_launcher_foreground.png"
 done
+mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/xcard_icon_background"/>
+    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+</adaptive-icon>
+XML
+cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+mkdir -p android/app/src/main/res/values
+cat > android/app/src/main/res/values/xcard_icon.xml <<'XML'
+<resources>
+    <color name="xcard_icon_background">#000000</color>
+</resources>
+XML
 
 # Enable Google sign-in in the Firebase authentication plugin.
 if [ -f android/variables.gradle ] && ! grep -q 'rgcfaIncludeGoogle' android/variables.gradle; then
