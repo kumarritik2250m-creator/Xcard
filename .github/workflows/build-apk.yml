@@ -2,7 +2,7 @@ name: Build Xcard APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, security-hardening]
+    branches: [main, security-hardening, recovery-key-hardening]
   pull_request:
     branches: [main]
 jobs:
