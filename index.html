@@ -311,7 +311,7 @@ function money(inr,c){
   if(S.hide) return '••••••';
   try{return new Intl.NumberFormat(c==='INR'?'en-IN':'en-US',{style:'currency',currency:c,maximumFractionDigits:2}).format(inr*RATES[c])}catch(e){return inr.toFixed(2)}
 }
-function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)}
+function total(){return (S.cards||[]).reduce(function(a,c){return a+(Number(c.bal)||0)},0)+(S.banks||[]).reduce(function(a,b){return a+(Number(b.bal)||0)},0)}
 
 /* ---------- card visuals ---------- */
 function brandMark(b){
@@ -431,6 +431,16 @@ function editBal(){
   });
   setTimeout(function(){$('#xb',m).focus()},50);
 }
+function editBankBal(){
+  var b=S.banks[bidx];if(!b)return;
+  var m=openModal('<h3>Bank account balance</h3><p class="sub">Enter the current balance in INR for '+esc(b.bank)+' •••• '+esc(b.last4)+'.</p><div class="form"><label class="fld" id="x-bb"><small>Amount (INR)</small><input id="xbb" inputmode="decimal" placeholder="0.00" value="'+(Number(b.bal)||0)+'" autocomplete="off"></label></div><button class="cta ready" id="xbbs">Save amount</button>');
+  $('#xbbs',m).addEventListener('click',function(){
+    var raw=$('#xbb',m).value.trim(),v=Number(raw.replace(/,/g,''));
+    if(raw===''||!Number.isFinite(v)||v<0){$('#x-bb',m).classList.add('bad');return}
+    b.bal=v;save();closeModal();$('#cinfo').innerHTML=bankInfo();toast('Bank balance updated');
+  });
+  setTimeout(function(){$('#xbb',m).focus()},50);
+}
 function editCvv(){
   var c=S.cards[S.idx];if(!c)return;
   var m=openModal('<h3>CVV</h3><p class="sub">Saved with this card on your phone and in your cloud account. Leave it empty to remove it.</p><div class="form"><label class="fld" id="x-c"><small>CVV for '+esc(c.brand)+' •••• '+esc(c.last4)+'</small><input id="xc" inputmode="numeric" maxlength="4" placeholder="123" value="'+esc(c.cvv||'')+'" autocomplete="off"></label></div><button class="cta ready" id="xcs">Save CVV</button>');
@@ -464,6 +474,7 @@ function bankInfo(){
    +'<div class="row"><span>Account holder</span><b class="cp">'+esc(b.holder)+cpb(b.holder)+'</b></div>'
    +'<div class="row"><span>Bank</span><b class="cp">'+esc(b.bank)+cpb(b.bank)+'</b></div>'
    +'<div class="row"><span>Type</span><b>'+esc(b.kind)+'</b></div>'
+   +'<div class="row"><span>Balance</span><b>'+money(Number(b.bal)||0)+' <button class="cpb" data-act="editBankBal" aria-label="Edit bank balance">Edit</button></b></div>'
    +extraRows(b,'bank')+'<button class="cta ready" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc(all)+'">Copy all details</button></div>';
 }
 function bankHTML(){
@@ -696,17 +707,18 @@ function bankForm(){
    +'<label class="fld" id="g-holder"><small>Account holder</small><input id="b-holder" placeholder="Name as per bank records" autocomplete="off" maxlength="40"></label>'
    +'<label class="fld" id="g-acc"><small>Account number</small><input id="b-acc" inputmode="numeric" placeholder="9 to 18 digits" autocomplete="off" maxlength="18"></label>'
    +'<label class="fld" id="g-ifsc"><small>IFSC code</small><input id="b-ifsc" placeholder="HDFC0001234" autocomplete="off" maxlength="11" style="text-transform:uppercase"></label>'
+   +'<label class="fld" id="g-balance"><small>Account balance (INR)</small><input id="b-balance" inputmode="decimal" placeholder="0.00" value="0" autocomplete="off"></label>'
    +'<div class="typ" style="align-self:start;width:max-content" id="b-kind"><button class="on" data-kind="Savings">Savings</button><button data-kind="Current">Current</button></div></div>'
    +'<button class="cta ready" id="b-save">Save account</button>');
   var kind='Savings';
   m.querySelectorAll('#b-kind button').forEach(function(b){b.addEventListener('click',function(){kind=b.dataset.kind;m.querySelectorAll('#b-kind button').forEach(function(x){x.classList.toggle('on',x===b)})})});
   $('#b-acc',m).addEventListener('input',function(e){e.target.value=e.target.value.replace(/\D/g,'')});
   $('#b-save',m).addEventListener('click',function(){
-    var bank=$('#b-bank',m).value.trim(),holder=$('#b-holder',m).value.trim(),acc=$('#b-acc',m).value.trim(),ifsc=$('#b-ifsc',m).value.trim().toUpperCase();
+    var bank=$('#b-bank',m).value.trim(),holder=$('#b-holder',m).value.trim(),acc=$('#b-acc',m).value.trim(),ifsc=$('#b-ifsc',m).value.trim().toUpperCase(),balRaw=$('#b-balance',m).value.trim(),bal=balRaw===''?0:Number(balRaw.replace(/,/g,''));
     var ok={bank:bank.length>1,holder:holder.length>1,acc:/^\d{9,18}$/.test(acc),ifsc:/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)};
     Object.keys(ok).forEach(function(k){$('#g-'+k,m).classList.toggle('bad',!ok[k])});
-    if(!(ok.bank&&ok.holder&&ok.acc&&ok.ifsc)){toast('Check the highlighted fields');return}
-    S.banks.push({id:'b'+Date.now(),bank:bank,holder:holder,last4:acc.slice(-4),acc:acc,ifsc:ifsc,kind:kind,primary:S.banks.length===0,sample:false});
+    if(!(ok.bank&&ok.holder&&ok.acc&&ok.ifsc)||!Number.isFinite(bal)||bal<0){$('#g-balance',m).classList.toggle('bad',!Number.isFinite(bal)||bal<0);toast('Check the highlighted fields');return}
+    S.banks.push({id:'b'+Date.now(),bank:bank,holder:holder,last4:acc.slice(-4),acc:acc,ifsc:ifsc,kind:kind,bal:bal,primary:S.banks.length===0,sample:false});
     save();closeModal();view='bank';bidx=S.banks.length-1;render();toast('Bank account added');
   });
 }
@@ -959,6 +971,7 @@ app.addEventListener('click',function(e){
     case 'signout':XN.signOut().then(function(){render()});break;
     case 'pick':if(pickFn)pickFn(+t.dataset.i);$('#cres').innerHTML='';break;
     case 'editBal':editBal();break;
+    case 'editBankBal':editBankBal();break;
     case 'editCvv':editCvv();break;
     case 'copy':copy(t.dataset.v);break;
     case 'reveal':rev[t.dataset.id]=!rev[t.dataset.id];if(view==='cards'){$('#cinfo').innerHTML=infoHTML()}else if(view==='bank'){$('#cinfo').innerHTML=bankInfo()}else{render()}break;
