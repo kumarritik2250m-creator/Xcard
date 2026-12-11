@@ -14,7 +14,8 @@ public class XcardNotificationListener extends NotificationListenerService {
   if(!(pkg.contains("nbu.paisa")||pkg.contains("phonepe")||pkg.contains("one97.paytm")||pkg.contains("bhim")||pkg.contains("amazonpay")||pkg.contains("mobikwik")||pkg.contains("freecharge")||pkg.contains("hdfc")||pkg.contains("sbi")||pkg.contains("icici")||pkg.contains("axis")||pkg.contains("kotak")||pkg.contains("pnb")||pkg.contains("unionbank")||pkg.contains("canarabank")||pkg.contains("bankofbaroda")||pkg.contains("idfc")||pkg.contains("messaging")||pkg.contains("android.mms")||pkg.contains("miui.mms")))return;
   Notification n=sbn.getNotification(); if(n==null||n.extras==null)return;
   Bundle b=n.extras; CharSequence tc=b.getCharSequence(Notification.EXTRA_TITLE),bc=b.getCharSequence(Notification.EXTRA_TEXT);
-  if(bc==null)bc=b.getCharSequence(Notification.EXTRA_BIG_TEXT);\n  if(bc==null){CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);if(lines!=null&&lines.length>0){StringBuilder joined=new StringBuilder();for(CharSequence line:lines){if(joined.length()>0)joined.append(" ");joined.append(line);}bc=joined.toString();}}
+  if(bc==null)bc=b.getCharSequence(Notification.EXTRA_BIG_TEXT);
+  if(bc==null){CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);if(lines!=null&&lines.length>0){StringBuilder joined=new StringBuilder();for(CharSequence line:lines){if(joined.length()>0)joined.append(" ");joined.append(line);}bc=joined.toString();}}
   String title=tc==null?"":tc.toString(),body=bc==null?"":bc.toString();
   if(title.length()+body.length()==0)return;
   try {
