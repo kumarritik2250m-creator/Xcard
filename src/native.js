@@ -108,7 +108,6 @@ async function syncTransactionsCloud(){
 }
 // ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
 let vkey=null,vsalt=null,vcheck=null;
-const KC=()=>'xcard.vk.'+(user()?user().uid:'');
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
 async function ensureKey(data){
   if(vkey)return true;
