@@ -75,6 +75,8 @@ const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 window.XN={
   canScan:true,cloud,user,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
+  parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
+  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
   async syncPaymentNotifications(){
     try{
