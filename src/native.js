@@ -61,7 +61,7 @@ function login(){
     };
   });
 }
-const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,uid:u.uid}:null};
+const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
 function ask(title){
   return new Promise(res=>{
     const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (8+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
