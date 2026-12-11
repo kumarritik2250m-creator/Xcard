@@ -41,8 +41,8 @@ function showLock(){
   lockEl.querySelector('#xu').onclick=tryUnlock;
 }
 App.addListener('appStateChange',({isActive})=>{
-  if(busy||!A().get().lock)return;
-  if(!isActive)showLock();else {if(lockEl)tryUnlock();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
+  if(!isActive){if(!busy&&A().get().lock)showLock();}
+  else {if(lockEl)tryUnlock();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
 });
 if(A().get().lock)showLock();   // cover the screen immediately on launch
 
@@ -127,12 +127,12 @@ window.XN={
 // ---- startup
 async function start(){
   if(lockEl)await tryUnlock();
+  await window.XN.syncPaymentNotifications();
   if(!cloud)return;
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u)u=await login();
   const s=A().get();
   if((s.name==='Xcard User'||!s.name)&&u.displayName){s.name=u.displayName;A().set(s)}
-  await window.XN.syncPaymentNotifications();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 }
