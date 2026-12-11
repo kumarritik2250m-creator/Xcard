@@ -203,28 +203,13 @@ async function ensureKey(data){
     }
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
-      if(!p||p==='__RECOVERY__'){
-        if(recoverySalt&&recoveryWrap){
-          const code=await askRecovery();if(!code)return false;
-          try{
-            const rk=await makeKey(code.replace(/-/g,''),recoverySalt);
-            const recovered=await unwrapVaultKey(recoveryWrap,rk);
-            if(await verifyKey(recovered,vcheck)){
-              vkey=recovered;
-              const replacement=await askNewPassphrase();if(!replacement)return false;
-              await setPassphraseWrapper(recovered,replacement);
-              await saveBiometricKey(recovered);return true;
-            }
-          }catch(e){}
-          A().toast('Invalid Recovery Key');continue;
-        }
-        return false;
-      }
+      if(p==='__EMAIL_RECOVERY__'){await requestEmailPassphraseReset();return false;}
+      if(!p)return false;
       try{
         const wrapping=passphraseSalt?await makeKey(p,passphraseSalt):null;
         const k=passphraseWrap?await unwrapVaultKey(passphraseWrap,wrapping):await makeKey(p,vsalt);
         if(await verifyKey(k,vcheck)){
-          vkey=k;await ensureRecoveryForKey(k);
+          vkey=k;
           if(!passphraseWrap)await setPassphraseWrapper(k,p);
           await saveBiometricKey(k);return true;
         }
