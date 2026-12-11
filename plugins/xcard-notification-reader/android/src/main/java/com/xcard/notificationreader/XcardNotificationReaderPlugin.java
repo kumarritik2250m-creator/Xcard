@@ -20,7 +20,7 @@ public class XcardNotificationReaderPlugin extends Plugin {
  }
  @PluginMethod public void drain(PluginCall call){
   JSArray out=new JSArray();
-  JSONArray queued=XcardNotificationListener.drainQueue();
+  JSONArray queued=XcardNotificationListener.drainQueue(getContext());
   for(int i=0;i<queued.length();i++)try{out.put(JSObject.fromJSONObject(queued.getJSONObject(i)));}catch(Exception ignored){}
   JSObject r=new JSObject();r.put("items",out);call.resolve(r);
  }
