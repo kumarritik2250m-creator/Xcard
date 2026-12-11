@@ -240,6 +240,7 @@ button:focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:
 .homebar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px}.brandmark{width:58px;height:58px;object-fit:contain;border-radius:14px;background:#000}.homebar-actions{display:flex;align-items:center;gap:10px}.profile-mini{width:44px;height:44px;border-radius:50%;background:#ffffff20;color:#fff;display:grid;place-items:center;overflow:hidden;font-weight:800}.profile-mini img{width:100%;height:100%;object-fit:cover}.cloud-state{font-size:10px;font-weight:800;letter-spacing:.08em;color:#16834a;background:#e5f8ed;padding:7px 10px;border-radius:99px;flex:none}.signout-wrap{margin:32px 20px 28px;padding:12px;background:#fff;border:1px solid #f1d9d9;border-radius:20px;display:flex;justify-content:center}.signout-btn{height:48px;min-width:160px;padding:0 28px;border-radius:99px;background:#e53935;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px #e5393525}.signout-btn:active{background:#c62828}
 
 .google-avatar{overflow:hidden;display:grid;place-items:center}.google-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.legal-card{margin:10px 20px 0;padding:16px 17px;background:#fff;border-radius:18px;box-shadow:0 1px 0 var(--line),0 8px 24px #1b2a7a0a}.legal-card h3{margin:0 0 8px;font-size:15px;font-weight:800;color:var(--text)}.legal-card p{margin:0;color:#626980;font-size:13px;line-height:1.65}
 </style>
 
 </head><body><div id="app"></div>
@@ -302,7 +303,7 @@ function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;
 function save(){if(window.XN&&window.XN.saveLocalState)window.XN.saveLocalState(S);else window.__XCARD_PENDING_STATE=S;if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
-var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
+var view='home', overlay=null, search='', draft=null, modal=null, toastT=null, legalPage='terms';
 var RATES={INR:1,USD:0.0119,EUR:0.0110};
 var SYM={INR:'INR',USD:'USD',EUR:'EUR'};
 function money(inr,c){
@@ -495,7 +496,63 @@ function profileHTML(){
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
    +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+(XN.cloud?'ON':'OFF')+'</span></div></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Cloud backups of cards, bank details and transactions are encrypted on this device before upload. Your passphrase is not stored by XCard. If you forget it, encrypted cloud backups cannot be recovered. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
+   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Cloud backups of cards, bank details and transactions are encrypted on this device before upload. Your passphrase is not stored by XCard. If you forget it, encrypted cloud backups cannot be recovered. XCard does not verify bank balances.</span></div>'
+   +'<div class="sec"><span>Information & support</span></div><div class="list">'
+   +'<button class="set" data-act="legal" data-page="terms"><span>Terms & Conditions<small>Rules for using XCard</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="legal" data-page="privacy"><span>Privacy Policy<small>How app information is handled</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="legal" data-page="security"><span>Security & Data Protection<small>Vault, passphrase and safety</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="legal" data-page="about"><span>About XCard<small>App information and version</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="legal" data-page="help"><span>Help & Support<small>Answers to common questions</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="legal" data-page="contact"><span>Contact Us<small>Support contact information</small></span>'+I.chev+'</button></div>'
+   +(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
+}
+function legalHTML(){
+  var pages={
+    terms:{title:'Terms & Conditions',updated:'Last updated: 11 December 2026',body:[
+      ['Using XCard','XCard is a personal information-organizing app for keeping card, bank-account and transaction details together. You are responsible for the accuracy of information you enter and for keeping your device and vault passphrase secure.'],
+      ['Not a bank or payment service','XCard is not a bank, card issuer, lender, payment processor or financial adviser. It does not initiate payments, verify account balances or replace official bank statements and banking apps.'],
+      ['Your responsibilities','Use XCard only for information you are authorized to store. Do not use it to store OTPs, account passwords, UPI PINs, card PINs or other authentication secrets. Keep your device updated and do not share your vault passphrase.'],
+      ['Backups and recovery','When cloud backup is enabled, encrypted data may be uploaded to your connected account. The vault passphrase is required to decrypt it. If you lose the passphrase, XCard may not be able to recover the encrypted backup. Keep an independent secure backup where appropriate.'],
+      ['Availability and changes','Features may change and the app may be unavailable during maintenance or service outages. Keep your own records for important financial information.'],
+      ['Limitation','To the extent permitted by applicable law, XCard is provided as an information-management tool without a guarantee that every entry, scan or imported transaction is complete or error-free. Verify important details with your bank or card issuer.']
+    ]},
+    privacy:{title:'Privacy Policy',updated:'Last updated: 11 December 2026',body:[
+      ['Information you add','XCard may process the card, bank-account, profile and transaction information you choose to enter, scan, import or save in the app. Avoid entering PINs, OTPs, passwords or other authentication secrets.'],
+      ['On-device storage and encryption','The app stores your vault data on your device. The security-hardening version encrypts the saved app state before local persistence using a passphrase-derived AES-GCM key. Protect your device and passphrase.'],
+      ['Cloud backup','If Firebase sign-in and cloud backup are enabled, XCard uploads encrypted app data to the Firebase account connected to your app. The passphrase is not uploaded as the decryption key. Firebase authentication and service availability are subject to Google/Firebase terms and policies.'],
+      ['Notifications','If you enable payment-notification access on Android, XCard can read visible notifications to identify possible transaction details. You can revoke notification access in Android settings. Imported or detected transactions should be checked by you.'],
+      ['Your choices','You can control app permissions in Android settings, turn off notification access, and use the app without enabling cloud backup where supported. Deleting app data or losing the passphrase may make locally or remotely encrypted information unrecoverable.'],
+      ['Policy scope','This page describes the app behavior currently implemented. It does not claim that XCard has no diagnostics, service-provider processing or legal disclosure obligations. This policy should be reviewed and completed with the publisher’s legal and contact details before public release.']
+    ]},
+    security:{title:'Security & Data Protection',updated:'Security information',body:[
+      ['Encrypted vault','XCard uses AES-GCM encryption for the saved app state and cloud backup payloads. The encryption key is derived from your vault passphrase using PBKDF2-SHA256.'],
+      ['Passphrase','Use a unique passphrase of at least 12 characters. Do not share it. XCard does not store the passphrase for recovery; losing it can permanently prevent access to encrypted backups.'],
+      ['Device protection','Use a strong phone screen lock, keep Android and XCard updated, and avoid rooted or shared devices for sensitive information. Anyone who can unlock your phone or vault may be able to view your saved information.'],
+      ['Safe use','Do not save OTPs, UPI PINs, card PINs, passwords or other authentication secrets in notes or extra-detail fields. Verify card and bank details before relying on them.'],
+      ['Limitations','Encryption does not eliminate every risk. Device compromise, screenshots, malicious accessibility services, insecure backups or account compromise may expose information. Android Keystore-backed key protection and production release hardening remain future security work.']
+    ]},
+    about:{title:'About XCard',updated:'Your personal wallet organizer',body:[
+      ['What XCard does','XCard helps organize payment cards, bank-account details and transaction records in one place. It includes card and bank details screens, manual transaction entry, optional notification-based transaction detection and encrypted backup features.'],
+      ['Important note','XCard is an organizer, not a banking app. It does not hold money, issue cards, execute payments or verify balances with your bank.'],
+      ['App version','Version 1.0.0']
+    ]},
+    help:{title:'Help & Support',updated:'Quick help',body:[
+      ['Vault passphrase','Use the same passphrase you created when setting up your encrypted vault. If it is lost, XCard cannot decrypt the encrypted backup for you.'],
+      ['Cloud backup','Check that you are signed in with the intended Google account and that your internet connection is available. Do not uninstall the app or clear its data until you have confirmed a usable backup.'],
+      ['Transactions','Notification-based detection depends on Android notification access and on the content shown by the bank or payment app. Always verify detected entries.'],
+      ['Card scanning','Use good lighting and check every scanned digit and expiry date. Scanning can make mistakes; confirm the details with your physical card.'],
+      ['Still need help?','Use the Contact Us page for the support route configured by the app publisher. Official support contact details must be added before public release.']
+    ]},
+    contact:{title:'Contact Us',updated:'XCard support',body:[
+      ['Support contact','The official support email address or phone number has not yet been configured in this app. Please add the publisher’s verified support contact before releasing XCard publicly.'],
+      ['When reporting an issue','Describe the app version, Android version and steps that caused the problem. Never send your card number, CVV, PIN, OTP, password or vault passphrase to support.']
+    ]}
+  };
+  var p=pages[legalPage]||pages.terms;
+  return '<div class="screen more" id="scr"><div class="chead" style="padding-top:max(18px,env(safe-area-inset-top))"><button class="rb" style="background:#fff;box-shadow:0 1px 0 var(--line)" data-act="legalBack" aria-label="Back">'+I.back+'</button><span class="sp"></span></div>'
+   +'<div class="pad" style="padding-top:12px"><h1 style="font-size:26px;letter-spacing:-.03em;margin:8px 0 4px">'+esc(p.title)+'</h1><p style="color:var(--muted);font-size:12px;margin:0 0 18px">'+esc(p.updated)+'</p></div>'
+   +p.body.map(function(section){return '<div class="legal-card"><h3>'+esc(section[0])+'</h3><p>'+esc(section[1])+'</p></div>'}).join('')
+   +'<div class="note" style="padding-bottom:28px">'+I.shield+'<span>For important financial information, always confirm details with your bank or card issuer.</span></div></div>';
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
@@ -799,7 +856,7 @@ function hay(it,isB){var x=isB?[it.bank,it.holder,it.kind,it.last4,it.acc,it.ifs
 function findHits(q,isB){q=q.trim().toLowerCase();if(!q)return [];var qd=q.replace(/\s+/g,''),L=isB?S.banks:S.cards,r=[];L.forEach(function(it,i){var h=hay(it,isB);if(q.split(/\s+/).every(function(t){return h.indexOf(t)>-1})||h.replace(/\s+/g,'').indexOf(qd)>-1)r.push(i)});return r}
 var pickFn=null;
 function render(){
-  var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():addHTML();
+  var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():view==='legal'?legalHTML():addHTML();
   var ov=$('#ovl'),mk=$('#mask');
   app.innerHTML=h+(view==='add'?'':navHTML());
   if(ov)app.appendChild(ov);
@@ -858,6 +915,8 @@ app.addEventListener('click',function(e){
   var a=t.dataset.act;
   switch(a){
     case 'go':view=t.dataset.v;closeModal();render();break;
+    case 'legal':legalPage=t.dataset.page||'terms';view='legal';render();break;
+    case 'legalBack':view='profile';render();break;
     case 'cur':S.cur=t.dataset.c;save();render();break;
     case 'nextCur':var o=['INR','USD','EUR'];S.cur=o[(o.indexOf(S.cur)+1)%3];save();render();toast('Showing amounts in '+S.cur);break;
     case 'toast':toast(t.dataset.m);break;
