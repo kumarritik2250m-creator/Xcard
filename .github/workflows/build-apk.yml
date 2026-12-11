@@ -45,7 +45,7 @@ jobs:
           if "debug { signingConfig signingConfigs.debug }" not in s:
               s = s.replace(
                   "    buildTypes {",
-                  "    buildTypes {\\n        debug { signingConfig signingConfigs.debug }",
+                  "    buildTypes {\n        debug { signingConfig signingConfigs.debug }",
                   1,
               )
           if "signingConfigs.debug" not in s:
