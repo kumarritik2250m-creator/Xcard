@@ -17,6 +17,7 @@ jobs:
       - name: Firebase config and fixed signing key
         run: |
           cp android-config/google-services.json android/app/google-services.json
+          cp -r resources/android/res/. android/app/src/main/res/
           mkdir -p ~/.android
           cp ci/debug.keystore ~/.android/debug.keystore
           # Capacitor's generated Android template signs debug APKs with
