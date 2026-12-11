@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
-# Run once on a computer with Node 20+, Java 17+ and Android Studio installed.
-set -ex
-npm install --legacy-peer-deps
-npm install --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/camera \
-  @capacitor-mlkit/text-recognition @capacitor-firebase/authentication @aparajita/capacitor-biometric-auth firebase
+# Reproducible Android setup for Xcard.
+# Capacitor plugins and core packages are pinned in package.json.
+set -euo pipefail
+
+echo "Installing pinned Xcard dependencies..."
+npm install --no-audit --no-fund
+
+echo "Building Xcard web assets..."
 npm run build
-[ -d android ] || npx cap add android
-# enable Google sign-in in the Firebase auth plugin
-grep -q rgcfaIncludeGoogle android/variables.gradle || sed -i '/^ext {/a\    rgcfaIncludeGoogle = true' android/variables.gradle
+
+if [ ! -d android ]; then
+  echo "Creating Android project..."
+  npx cap add android
+fi
+
+echo "Syncing Capacitor plugins with Android..."
 npx cap sync android
+
+# Enable Google sign-in in the Firebase authentication plugin.
+if [ -f android/variables.gradle ] && ! grep -q 'rgcfaIncludeGoogle' android/variables.gradle; then
+  sed -i '/^ext {/a\    rgcfaIncludeGoogle = true' android/variables.gradle
+fi
+
 echo "Android project ready."
