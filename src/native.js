@@ -71,9 +71,10 @@ function ask(title){
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
+const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
 let cloudSyncBusy=false,cloudSyncTimer=null;
 async function syncTransactionsCloud(){
- if(!cloud||!db||!user()||!A().get().cloudSync||cloudSyncBusy)return false;
+ if(!cloud||!db||!user()||cloudSyncBusy)return false;
  cloudSyncBusy=true;
  try{
   const local=A().get().transactions||[];
@@ -87,13 +88,19 @@ async function syncTransactionsCloud(){
  }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
  finally{cloudSyncBusy=false}
 }
-function queueCloudSync(){if(cloudSyncBusy)return;if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>syncTransactionsCloud(),1200)}
+async function syncWholeApp(){
+ if(!cloud||!db||!user())return false;
+ try{await setDoc(appDataDoc(),{state:A().get(),updatedAt:serverTimestamp()},{merge:true});return true}
+ catch(e){console.warn('XCard app data sync failed',e);return false}
+}
+function queueCloudSync(){if(cloudSyncBusy)return;if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{syncWholeApp();syncTransactionsCloud()},1200)}
+async function loadWholeApp(){const snap=await getDoc(appDataDoc());if(snap.exists()&&snap.data().state&&A().replaceFromCloud){A().replaceFromCloud(snap.data().state);return true}await syncWholeApp();return false}
 
 // ---- public API used by the app
 window.XN={
   canScan:true,cloud,user,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
-  async setCloudSync(enabled){const state=A().get();state.cloudSync=!!enabled;A().set(state);if(enabled){if(!cloud||!user()){A().toast('Sign in with Google to enable cloud sync');state.cloudSync=false;A().set(state);return false}return await syncTransactionsCloud()}return true},
+  async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
   queueCloudSync,
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
@@ -144,7 +151,15 @@ window.XN={
       return await open(s.data(),pass);
     }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
   },
-  async signOut(){await FirebaseAuthentication.signOut();await signOut(auth);await login()}
+  async signOut(){
+ try{await FirebaseAuthentication.signOut()}catch(e){}
+ try{await signOut(auth)}catch(e){}
+ localStorage.removeItem('xcard.auth.uid');
+ if(A().reset)A().reset();
+ await login();
+ const fresh=auth.currentUser;
+ if(fresh){localStorage.setItem('xcard.auth.uid',fresh.uid);await loadWholeApp()}
+}
 };
 
 // ---- startup
@@ -154,9 +169,14 @@ async function start(){
   if(!cloud)return;
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u)u=await login();
+  const previousUid=localStorage.getItem('xcard.auth.uid');
+  if(previousUid&&previousUid!==u.uid&&A().reset)A().reset();
+  localStorage.setItem('xcard.auth.uid',u.uid);
+  const hasCloudState=await loadWholeApp();
   const s=A().get();
   if((s.name==='Xcard User'||!s.name)&&u.displayName){s.name=u.displayName;A().set(s)}
-  if(s.cloudSync)await syncTransactionsCloud();
+  await syncTransactionsCloud();
+  if(!hasCloudState)await syncWholeApp();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);
