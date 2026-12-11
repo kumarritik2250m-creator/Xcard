@@ -51,6 +51,23 @@ jobs:
           if "signingConfigs.debug" not in s:
               raise SystemExit("Could not configure the debug signing key")
           p.write_text(s)
+
+          # Register the Google Services Gradle plugin so google-services.json
+          # is actually processed into Android resources for the debug variant.
+          root = Path("android/build.gradle")
+          root_text = root.read_text()
+          if "com.google.gms:google-services" not in root_text:
+              import re
+              match = re.search(r"(?m)^\\s*dependencies\\s*\\{", root_text)
+              if not match:
+                  raise SystemExit("Could not find root Android buildscript dependencies block")
+              root_text = root_text[:match.end()] + '\\n        classpath "com.google.gms:google-services:4.4.4"' + root_text[match.end():]
+              root.write_text(root_text)
+
+          app = Path("android/app/build.gradle")
+          app_text = app.read_text()
+          if "com.google.gms.google-services" not in app_text:
+              app.write_text(app_text.rstrip() + '\\n\\napply plugin: "com.google.gms.google-services"\\n')
           PY
       - name: Build APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
@@ -74,9 +91,10 @@ jobs:
           fi
           echo "SHA-1 verification passed."
           echo "=== GENERATED GOOGLE SERVICES RESOURCES ==="
-          RESOURCE_FILE=$(find android/app/build/generated/res/google-services -name values.xml -type f | head -n 1)
+          RESOURCE_FILE=$(find android/app/build/generated -type f -path '*google-services*' -name values.xml 2>/dev/null | head -n 1)
           if [ -z "$RESOURCE_FILE" ]; then
-            echo "Google Services generated values.xml was not found."
+            echo "Google Services Gradle plugin did not generate its Android resources."
+            echo "Check that com.google.gms.google-services is applied to :app."
             exit 1
           fi
           grep -E 'default_web_client_id|google_app_id' "$RESOURCE_FILE" | tee -a "$GITHUB_STEP_SUMMARY"
