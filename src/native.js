@@ -93,7 +93,7 @@ async function syncWholeApp(){
  try{await setDoc(appDataDoc(),{state:A().get(),updatedAt:serverTimestamp()},{merge:true});return true}
  catch(e){console.warn('XCard app data sync failed',e);return false}
 }
-function queueCloudSync(){if(cloudSyncBusy)return;if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{syncWholeApp();syncTransactionsCloud()},1200)}
+function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
 async function loadWholeApp(){const snap=await getDoc(appDataDoc());if(snap.exists()&&snap.data().state&&A().replaceFromCloud){A().replaceFromCloud(snap.data().state);return true}await syncWholeApp();return false}
 
 // ---- public API used by the app
