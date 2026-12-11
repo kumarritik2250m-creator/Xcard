@@ -11,7 +11,7 @@ test("parses an incoming bank SMS",()=>{
  assert.equal(t.amount,5000);assert.equal(t.direction,"income");assert.equal(t.source,"sms");
 });
 test("extracts available balance separately from transaction amount",()=>{
- const t=parsePaymentText("Rs 500 debited from A/c XX123. Available balance is Rs 4,250. UTR 123456789012",{source:"sms",sourceApp:"SBI");
+ const t=parsePaymentText("Rs 500 debited from A/c XX123. Available balance is Rs 4,250. UTR 123456789012",{source:"sms",sourceApp:"SBI"});
  assert.equal(t.amount,500);assert.equal(t.availableBalance,4250);assert.equal(t.direction,"expense");
 });
 test("marks failed and pending payments without treating them as completed",()=>{
