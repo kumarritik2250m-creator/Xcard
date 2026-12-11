@@ -231,7 +231,9 @@ svg{display:block}
 .bar{height:5px;border-radius:9px;background:#e8eaf4;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:#2f4fe8;animation:fill 5s ease-out forwards}
 @keyframes rot{to{transform:rotate(360deg)}}@keyframes fill{to{width:92%}}
 .screen>*{animation:in .35s both}
-:focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:12px}
+button:focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:12px}input:focus,input:focus-visible{outline:none;box-shadow:none}
+.csearch{position:relative;z-index:3;padding:10px 20px 0}.search2{display:flex;align-items:center;gap:10px;height:46px;border-radius:999px;background:#ffffffe6;padding:0 16px;box-shadow:0 1px 0 var(--line);color:var(--muted)}.search2 input{font-size:15px;color:var(--text)}
+#cres{position:absolute;left:20px;right:20px;top:60px;z-index:5;background:#fff;border-radius:16px;box-shadow:0 8px 24px #1b2a7a22;overflow:hidden}#cres:empty{display:none}.rs{display:block;width:100%;padding:12px 16px;text-align:left;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:360px){.slide,.p{width:224px;height:320px}.rail{padding-left:calc(50% - 112px);padding-right:calc(50% - 112px)}}
 
@@ -379,7 +381,7 @@ function infoHTML(){
     return '<div class="newcard"><h1>New card</h1><p>Add a Visa, Mastercard, RuPay or Amex. Xcard works out the network as you type.</p><button class="cta ready" style="margin:0;width:100%" data-act="addCard">Add a card</button></div>';
   }
   var c=S.cards[S.idx];
-  return '<div class="cbal"><h1>'+money(c.bal)+'</h1><small>'+(c.type==='Credit'?'Available limit':'Balance')+'</small></div>'
+  return '<div class="cbal"><h1>'+money(c.bal)+'</h1><small>'+(c.type==='Credit'?'Available limit':'Balance')+'</small><div style="margin-top:8px"><button class="cx" style="margin:0 auto" data-act="editBal">Edit amount</button></div></div>'
    +'<div class="info"><h3>Card info</h3>'
    +'<div class="row"><span>Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
    +'<div class="row"><span>Cardholder</span><b class="cp">'+esc(c.name)+cpb(c.name)+'</b></div>'
@@ -395,6 +397,7 @@ function cardsHTML(){
   var dots=S.cards.concat([0]).map(function(_,i){return '<i class="'+(i===S.idx?'on':'')+'"></i>'}).join('');
   return '<div class="screen cards" id="scr"><div class="wedge2"></div><div class="wedge"></div>'
    +'<div class="chead"><button class="rb" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><span class="sp"></span><button class="rb blue" data-act="addCard" aria-label="Add card">'+I.plus+'</button><button class="rb blue" data-act="cardMenu" aria-label="Card options">'+I.dots+'</button></div>'
+   +'<div class="csearch"><label class="search2">'+I.search+'<input id="cs" placeholder="Search cards by name, number, bank, type" autocomplete="off"></label><div id="cres"></div></div>'
    +'<div class="rail" id="rail">'+slides+'</div><div class="dots" id="dots">'+dots+'</div><div id="cinfo">'+infoHTML()+'</div></div>';
 }
 function extraRows(it,kind){
@@ -415,6 +418,16 @@ function extraForm(kind,id){
     var it=(kind==='card'?S.cards:S.banks).filter(function(x){return x.id===id})[0];if(!it)return;
     (it.extra=it.extra||[]).push({k:k,v:v});save();closeModal();refreshInfo();toast('Detail added');
   });
+}
+function editBal(){
+  var c=S.cards[S.idx];if(!c)return;
+  var m=openModal('<h3>'+(c.type==='Credit'?'Available limit':'Card balance')+'</h3><p class="sub">Type the amount in INR for '+esc(c.brand)+' •••• '+esc(c.last4)+'.</p><div class="form"><label class="fld" id="x-b"><small>Amount (INR)</small><input id="xb" inputmode="decimal" placeholder="0.00" value="'+(c.bal?c.bal:'')+'" autocomplete="off"></label></div><button class="cta ready" id="xbs">Save amount</button>');
+  $('#xbs',m).addEventListener('click',function(){
+    var v=parseFloat(String($('#xb',m).value).replace(/,/g,''));
+    if(isNaN(v)||v<0){$('#x-b',m).classList.add('bad');return}
+    c.bal=v;save();closeModal();$('#cinfo').innerHTML=infoHTML();toast('Amount updated');
+  });
+  setTimeout(function(){$('#xb',m).focus()},50);
 }
 function refreshInfo(){$('#cinfo').innerHTML=view==='cards'?infoHTML():bankInfo()}
 function cpb(v){return '<button class="cpb" data-act="copy" data-v="'+esc(v)+'" aria-label="Copy">'+I.copy+'</button>'}
@@ -445,6 +458,7 @@ function bankHTML(){
   var dots=S.banks.concat([0]).map(function(_,i){return '<i class="'+(i===bidx?'on':'')+'"></i>'}).join('');
   return '<div class="screen cards" id="scr"><div class="wedge2"></div><div class="wedge"></div>'
    +'<div class="chead"><button class="rb" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><span class="sp"></span><button class="rb blue" data-act="bankSheet" aria-label="Add bank account">'+I.plus+'</button><button class="rb blue" data-act="bankMenuCur" aria-label="Account options">'+I.dots+'</button></div>'
+   +'<div class="csearch"><label class="search2">'+I.search+'<input id="cs" placeholder="Search banks by name, account, IFSC" autocomplete="off"></label><div id="cres"></div></div>'
    +'<div class="rail" id="rail">'+slides+'</div><div class="dots" id="dots">'+dots+'</div><div id="cinfo">'+bankInfo()+'</div></div>';
 }
 function acctHTML(){
@@ -498,7 +512,7 @@ function expOK(v){
   if(mo<1||mo>12)return false;
   return yr>now.getFullYear()||(yr===now.getFullYear()&&mo>=now.getMonth()+1);
 }
-function newDraft(){return {num:'',exp:'',cvc:'',name:'',colour:'blue',type:'Credit'}}
+function newDraft(){return {bal:'',num:'',exp:'',cvc:'',name:'',colour:'blue',type:'Credit'}}
 function addHTML(){
   return '<div class="screen add" id="scr"><div class="addwrap"><div class="ahead"><button class="rb" data-act="closeAdd" aria-label="Back">'+I.back+'</button><h2>Add card</h2></div>'
    +'<div class="prev" id="prev"></div>'
@@ -506,7 +520,7 @@ function addHTML(){
    +'<div class="form">'
    +'<label class="fld" id="f-num"><small>Card number</small><span class="wrap"><input id="i-num" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000" maxlength="19"><span id="bm"></span></span></label>'
    +'<div class="two"><label class="fld" id="f-exp"><small>Expiry</small><input id="i-exp" inputmode="numeric" autocomplete="off" placeholder="MM/YY" maxlength="5"></label><label class="fld" id="f-cvc"><small>CVC</small><input id="i-cvc" inputmode="numeric" autocomplete="off" placeholder="123" maxlength="4" type="password"></label></div>'
-   +'<label class="fld" id="f-name"><small>Name on card</small><input id="i-name" autocomplete="off" placeholder="As it appears on the card" maxlength="26"></label></div>'
+   +'<label class="fld" id="f-name"><small>Name on card</small><input id="i-name" autocomplete="off" placeholder="As it appears on the card" maxlength="26"></label><label class="fld"><small>Balance in INR (optional)</small><input id="i-bal" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></div>'
    +'<div class="safe">'+I.lock+'<span>Saved on this device only. CVC is never saved.</span></div>'
    +'<button class="cta" id="submit" data-act="submitCard">Add card</button></div></div>';
 }
@@ -544,6 +558,7 @@ function bindAdd(){
     draft.exp=r;e.value=r;updatePreview();
   });
   c.addEventListener('input',function(){draft.cvc=c.value.replace(/\D/g,'').slice(0,4);c.value=draft.cvc;updatePreview()});
+  $('#i-bal').addEventListener('input',function(e){draft.bal=e.target.value.replace(/[^\d.,]/g,'')});
   nm.addEventListener('input',function(){draft.name=nm.value.replace(/[^A-Za-z .'-]/g,'');nm.value=draft.name;updatePreview()});
   updatePreview();
 }
@@ -569,7 +584,7 @@ function progHTML(c,stage,pct){
 }
 function runProgress(){
   var d=draft,b=brandOf(d.num);
-  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:0,frozen:false,full:d.num};
+  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,full:d.num};
   overlay='prog';
   var host=document.createElement('div');host.id='ovl';
   app.appendChild(host);
@@ -581,7 +596,7 @@ function runProgress(){
     var stage=p<33.4?0:p<66.8?1:p<100?2:3;
     if(p>=100){
       clearInterval(pt);
-      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:0,frozen:false};
+      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:card.bal,frozen:false};
       S.cards.push(rec);S.idx=S.cards.length-1;save();
       setTimeout(function(){host.innerHTML=doneHTML(card)},350);
       return;
@@ -767,6 +782,9 @@ function manualTxForm(){
   };
 }
 /* ---------- render ---------- */
+function hay(it,isB){var x=isB?[it.bank,it.holder,it.kind,it.last4,it.acc,it.ifsc]:[it.brand,it.type,it.last4,it.num,it.name,it.exp,it.frozen?'frozen':'active'];(it.extra||[]).forEach(function(e){x.push(e.k,e.v)});return x.join(' ').toLowerCase()}
+function findHits(q,isB){q=q.trim().toLowerCase();if(!q)return [];var qd=q.replace(/\s+/g,''),L=isB?S.banks:S.cards,r=[];L.forEach(function(it,i){var h=hay(it,isB);if(q.split(/\s+/).every(function(t){return h.indexOf(t)>-1})||h.replace(/\s+/g,'').indexOf(qd)>-1)r.push(i)});return r}
+var pickFn=null;
 function render(){
   var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():addHTML();
   var ov=$('#ovl'),mk=$('#mask');
@@ -798,6 +816,15 @@ function render(){
       });
     }
     fx();
+    pickFn=function(i){rail.scrollTo({left:i*w,behavior:'smooth'})};
+    var cs=$('#cs');
+    if(cs)cs.addEventListener('input',function(){
+      var res=$('#cres'),h=findHits(cs.value,isB);
+      if(!cs.value.trim()){res.innerHTML='';return}
+      if(!h.length){res.innerHTML='<div class="rs" style="color:var(--muted)">'+(isB?'No bank found':'No card found')+'</div>';return}
+      res.innerHTML=h.slice(0,6).map(function(i){var it=isB?S.banks[i]:S.cards[i];return '<button class="rs" data-act="pick" data-i="'+i+'">'+(isB?esc(it.bank)+' · •••• '+esc(it.last4)+' · '+esc(it.kind):esc(it.brand)+' •••• '+esc(it.last4)+' · '+esc(it.type)+' · '+esc(it.name))+'</button>'}).join('');
+      pickFn(h[0]);
+    });
     rail.addEventListener('scroll',function(){
       if(tick)return;tick=true;
       requestAnimationFrame(function(){
@@ -858,6 +885,8 @@ app.addEventListener('click',function(e){
     case 'backup':XN.backup(S).then(toast);break;
     case 'restore':XN.restore().then(function(o){if(o&&o.cards&&o.banks){S=o;S.name=S.name||'Xcard User';save();render();toast('Restored from cloud')}});break;
     case 'signout':XN.signOut().then(function(){render()});break;
+    case 'pick':if(pickFn)pickFn(+t.dataset.i);$('#cres').innerHTML='';break;
+    case 'editBal':editBal();break;
     case 'copy':copy(t.dataset.v);break;
     case 'reveal':rev[t.dataset.id]=!rev[t.dataset.id];if(view==='cards'){$('#cinfo').innerHTML=infoHTML()}else if(view==='bank'){$('#cinfo').innerHTML=bankInfo()}else{render()}break;
     case 'scan':scanPick();break;
