@@ -33,6 +33,7 @@ async function tryUnlock(){
   try{
     await BiometricAuth.authenticate({reason:'Unlock Xcard',cancelTitle:'Cancel',allowDeviceCredential:true,androidTitle:'Unlock Xcard',androidSubtitle:'Confirm it is you'});
     if(lockEl){lockEl.remove();lockEl=null}
+    armIdle();
   }catch(e){}finally{release()}
 }
 function showLock(){
@@ -40,11 +41,16 @@ function showLock(){
   lockEl=ov(LOGO+'<h2>Xcard is locked</h2><p>Use your fingerprint, face or phone PIN to continue.</p><button id="xu">Unlock</button>');
   lockEl.querySelector('#xu').onclick=tryUnlock;
 }
+// Lock only after 2 minutes away from the app, or 2 minutes without touching it
+const LOCK_MS=120000;let leftAt=0,idleT=null;
+function armIdle(){clearTimeout(idleT);if(A().get().lock&&!lockEl)idleT=setTimeout(()=>{if(!busy&&A().get().lock&&!lockEl){showLock();tryUnlock()}},LOCK_MS)}
+['touchstart','pointerdown','keydown','scroll'].forEach(ev=>document.addEventListener(ev,armIdle,{passive:true,capture:true}));
 App.addListener('appStateChange',({isActive})=>{
-  if(!isActive){if(!busy&&A().get().lock)showLock();}
-  else {if(lockEl)tryUnlock();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
+  if(!isActive){if(!busy&&A().get().lock&&!lockEl)leftAt=Date.now();}
+  else {if(A().get().lock&&leftAt&&Date.now()-leftAt>=LOCK_MS)showLock();leftAt=0;if(lockEl)tryUnlock();else armIdle();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
 });
 if(A().get().lock)showLock();   // cover the screen immediately on launch
+armIdle();
 
 // ---- Google login via Firebase
 function login(){
