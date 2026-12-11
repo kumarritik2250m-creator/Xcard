@@ -30,7 +30,7 @@ Code badalne ke baad: `npm run sync`.
 - Local data localStorage me hai. Screenshot rokne ke liye `MainActivity` me `FLAG_SECURE` laga sakte hain (optional).
 
 
-## Security and recovery
+## Security, recovery, and CI validation
 
 - New XCard vault passphrases must be at least 12 characters long.
 - The passphrase is not stored by XCard. Keep it in a secure password manager; losing it means encrypted app backups cannot be decrypted.
