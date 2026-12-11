@@ -722,6 +722,18 @@ function copy(t){
   try{navigator.clipboard.writeText(t).then(function(){toast('Copied')},function(){toast('Copy not available here')})}catch(e){toast('Copy not available here')}
 }
 
+function importSmsForm(){
+  var m=openModal('<h3>Import bank SMS</h3><p class="sub">Paste one bank transaction SMS. XCard will extract available payment details. OTPs and unrelated messages are not needed.</p>'
+   +'<div class="form"><label class="fld"><small>Transaction SMS</small><textarea id="sms-body" rows="5" placeholder="Paste the bank transaction message here"></textarea></label></div>'
+   +'<button class="cta ready" id="sms-import">Import transaction</button>');
+  $('#sms-import',m).onclick=function(){
+    var body=$('#sms-body',m).value.trim();
+    if(!body){toast('Paste a transaction SMS first');return}
+    var ok=window.XN&&XN.importSms?XN.importSms(body):false;
+    if(!ok){toast('Could not identify amount and payment direction. Add it manually.');return}
+    closeModal();render();toast('SMS transaction imported — please verify');
+  };
+}
 function manualTxForm(){
   var m=openModal('<h3>Add transaction</h3><p class="sub">Enter an income or expense. Amounts are stored in INR.</p>'
    +'<div class="form"><div class="typ" id="tx-dir"><button class="on" data-dir="expense">Expense</button><button data-dir="income">Income</button></div>'
@@ -804,6 +816,7 @@ app.addEventListener('click',function(e){
     case 'bankSheet':bankForm();break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
     case 'addTx':manualTxForm();break;
+    case 'importSms':importSmsForm();break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
