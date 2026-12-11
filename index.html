@@ -354,7 +354,7 @@ function homeHTML(){
   }).join('');
   var expenses=(S.transactions||[]).filter(function(t){return t.direction==='expense'&&t.status!=='failed'&&t.status!=='reversed'});
   var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
-  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
+  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
    +'<div class="pad"><button class="prof" data-act="go" data-v="profile"><span class="av">'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span><span class="pn"><small>Welcome back</small><b>'+esc(S.name)+'</b></span>'+I.chev+'</button><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label><button class="ibtn" data-act="toast" data-m="No new chats" aria-label="Messages">'+I.chat+'</button><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button></div>'
    +'<div class="cur">'+cur+'</div>'
@@ -366,7 +366,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
    +'<div class="sheet"><div class="shead"><h2>Transactions</h2><button class="tag" data-act="addTx">+ Add</button></div>'
-   +'<div class="spend"><small>Income · Expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
+   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoHTML(){
