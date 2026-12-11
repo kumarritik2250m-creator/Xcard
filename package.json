@@ -8,7 +8,8 @@
     "build": "vite build",
     "sync": "npm run build && cap sync android",
     "open": "cap open android",
-    "test:payment": "node --test tests/payment-engine.test.js"
+    "test:payment": "node --test tests/payment-engine.test.js",
+    "test:security": "node --test tests/vault.test.js"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "10.0.0",
@@ -20,7 +21,8 @@
     "@capacitor/cli": "8.6.3",
     "@capacitor/core": "8.6.3",
     "firebase": "12.19.0",
-    "@xcard/notification-reader": "file:plugins/xcard-notification-reader"
+    "@xcard/notification-reader": "file:plugins/xcard-notification-reader",
+    "@aparajita/capacitor-secure-storage": "8.0.1"
   },
   "devDependencies": {
     "vite": "8.4.2"

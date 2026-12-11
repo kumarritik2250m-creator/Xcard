@@ -3,11 +3,21 @@ import android.app.Notification;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.os.Bundle;
-import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
+
 public class XcardNotificationListener extends NotificationListenerService {
- private static final String PREFS="xcard_payment_notifications";
+ private static final JSONArray QUEUE = new JSONArray();
+
+ public static JSONArray drainQueue() {
+  synchronized(QUEUE) {
+   JSONArray out = new JSONArray();
+   for (int i = 0; i < QUEUE.length(); i++) out.put(QUEUE.opt(i));
+   while (QUEUE.length() > 0) QUEUE.remove(0);
+   return out;
+  }
+ }
+
  @Override public void onNotificationPosted(StatusBarNotification sbn) {
   if(sbn==null||sbn.getPackageName()==null)return;
   String pkg=sbn.getPackageName().toLowerCase();
@@ -20,9 +30,7 @@ public class XcardNotificationListener extends NotificationListenerService {
   if(title.length()+body.length()==0)return;
   try {
    JSONObject item=new JSONObject(); item.put("packageName",sbn.getPackageName()); item.put("title",title); item.put("text",body); item.put("postTime",sbn.getPostTime());
-   SharedPreferences p=getSharedPreferences(PREFS,MODE_PRIVATE); JSONArray a;
-   try{a=new JSONArray(p.getString("queue","[]"));}catch(Exception e){a=new JSONArray();}
-   a.put(item); while(a.length()>80)a.remove(0); p.edit().putString("queue",a.toString()).apply();
+   synchronized(QUEUE){QUEUE.put(item);while(QUEUE.length()>80)QUEUE.remove(0);}
   } catch(Exception ignored) {}
  }
 }

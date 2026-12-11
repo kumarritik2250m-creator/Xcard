@@ -3,12 +3,13 @@ import {App} from '@capacitor/app';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
+import {SecureStorage} from '@aparajita/capacitor-secure-storage';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
-import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
+import {seal,open,newSalt,makeKey,sealWith,openWith,importLegacyKey,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
 
@@ -76,7 +77,7 @@ function login(){
 const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
 function ask(title){
   return new Promise(res=>{
-    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (8+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
+    const o=ov('<h2>'+title+'</h2><p>Your data is encrypted on this phone before upload. If you forget this passphrase the backup cannot be opened.</p><input id="xp" type="password" placeholder="Passphrase (12+ characters)" autocomplete="off"><button id="xk">Continue</button><button class="g" id="xc">Cancel</button>');
     o.querySelector('#xk').onclick=()=>{const v=o.querySelector('#xp').value;o.remove();res(v)};
     o.querySelector('#xc').onclick=()=>{o.remove();res(null)};
   });
@@ -84,15 +85,32 @@ function ask(title){
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
-let cloudSyncBusy=false,cloudSyncTimer=null;
+let cloudSyncBusy=false,cloudSyncTimer=null,vaultReady=false;
+let localWrite=Promise.resolve();
+async function saveLocalState(state){
+ if(!vkey||!vsalt||!vcheck)return false;
+ const snapshot=JSON.parse(JSON.stringify(state)),key=vkey,salt=vsalt,check=vcheck;
+ localWrite=localWrite.then(async()=>{
+  const payload=await sealWith(key,snapshot);
+  localStorage.setItem('xcard.v1',JSON.stringify({__xcardEncrypted:2,salt:salt,check:check,payload}));
+ });
+ try{await localWrite;return true}catch(e){console.warn('XCard local encrypted save failed',e);return false}
+}
+
 async function syncTransactionsCloud(){
- if(!cloud||!db||!user()||cloudSyncBusy)return false;
+ if(!cloud||!db||!user()||!vkey||cloudSyncBusy)return false;
  cloudSyncBusy=true;
  try{
   const local=A().get().transactions||[];
   const ref=transactionsDoc(),remote=await getDoc(ref);
-  const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
-  await setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true});
+  let remoteItems=[];
+  if(remote.exists()){
+   const d=remote.data();
+   if(d.version===2&&d.payload){remoteItems=await openWith(vkey,d.payload)}
+   else if(Array.isArray(d.items)){remoteItems=d.items} // migrate legacy plaintext transaction document
+  }
+  const merged=mergeTransactions(remoteItems,local);
+  await setDoc(ref,{version:2,payload:await sealWith(vkey,merged),updatedAt:serverTimestamp()});
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
@@ -100,69 +118,116 @@ async function syncTransactionsCloud(){
  }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
  finally{cloudSyncBusy=false}
 }
-// ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
+// ---- automatic cloud sync: the complete app state is encrypted on-device before upload
 let vkey=null,vsalt=null,vcheck=null;
-const KC=()=>'xcard.vk.'+(user()?user().uid:'');
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
+const secureKeyName=()=> 'xcard.vault.key.'+(user()?user().uid:'');
+async function saveBiometricKey(k){
+  if(!Capacitor.isNativePlatform()||!user())return false;
+  try{await SecureStorage.set(secureKeyName(),await exportKey(k));return true}
+  catch(e){console.warn('XCard secure key storage failed',e);return false}
+}
+async function loadBiometricKey(){
+  if(!Capacitor.isNativePlatform()||!user())return null;
+  // Check that a device key exists BEFORE showing biometrics. This prevents
+  // new users / signed-out users from seeing a biometric prompt followed by
+  // a passphrase prompt when there is nothing to unlock.
+  let raw=null;
+  try{raw=await SecureStorage.get(secureKeyName())}catch(e){return null}
+  if(typeof raw!=='string'||!raw)return null;
+  try{
+    await BiometricAuth.authenticate({reason:'Unlock your XCard vault',cancelTitle:'Use passphrase',allowDeviceCredential:true,androidTitle:'Unlock XCard',androidSubtitle:'Use fingerprint, face or phone PIN'});
+    return await importKey(raw);
+  }catch(e){return null}
+}
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
     vsalt=data.salt;vcheck=data.check;
-    const raw=localStorage.getItem(KC());
-    if(raw){try{const k=await importKey(raw);if(await verifyKey(k,vcheck)){vkey=k;return true}}catch(e){}localStorage.removeItem(KC())}
+    // Signed-in users unlock the saved device key with biometrics/device PIN.
+    const cached=await loadBiometricKey();
+    if(cached&&await verifyKey(cached,vcheck)){vkey=cached;return true}
+    const legacyName='xcard.vk.'+(user()?user().uid:'');
+    const legacyRaw=localStorage.getItem(legacyName);
+    if(legacyRaw){
+      try{
+        const legacy=await importLegacyKey(legacyRaw);
+        if(await verifyKey(legacy,vcheck)){
+          vkey=legacy;await saveBiometricKey(legacy);localStorage.removeItem(legacyName);return true;
+        }
+      }catch(e){console.warn('Legacy key migration failed',e)}
+    }
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
       if(!p)return false;
       const k=await makeKey(p,vsalt);
-      if(await verifyKey(k,vcheck)){vkey=k;localStorage.setItem(KC(),await exportKey(k));return true}
+      if(await verifyKey(k,vcheck)){vkey=k;await saveBiometricKey(k);return true}
       A().toast('Wrong passphrase, try again');
     }
   }
   for(;;){
     const p=await ask('Create a passphrase');
     if(!p)return false;
-    if(p.length<8){A().toast('Use at least 8 characters');continue}
+    if(p.length<12){A().toast('Use at least 12 characters');continue}
     const p2=await ask('Confirm your passphrase');
     if(p2!==p){A().toast('Passphrases did not match');continue}
     vsalt=newSalt();const k=await makeKey(p,vsalt);vcheck=await sealWith(k,{ok:1});vkey=k;
-    localStorage.setItem(KC(),await exportKey(k));return true;
+    await saveBiometricKey(k);
+    return true;
   }
 }
 async function syncWholeApp(){
  if(!cloud||!db||!user()||!vkey)return false;
  try{
-  const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
-  (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
-  (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
-  await setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()});
+  const st=JSON.parse(JSON.stringify(A().get()));
+  await setDoc(appDataDoc(),{version:2,salt:vsalt,check:vcheck,payload:await sealWith(vkey,st),updatedAt:serverTimestamp()});
   return true;
  }catch(e){console.warn('XCard app data sync failed',e);return false}
 }
 function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
 async function loadWholeApp(){
+ vaultReady=false;
  const snap=await getDoc(appDataDoc());
- const data=snap.exists()?snap.data():null;
- const ok=await ensureKey(data&&data.salt?data:null);
- if(data&&data.state&&A().replaceFromCloud){
-  const st=data.state;
-  if(ok&&data.secrets){
-   try{
-    const sec=await openWith(vkey,data.secrets);
-    (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
-    (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
-   }catch(e){console.warn('XCard could not open secrets',e)}
+ const cloudData=snap.exists()?snap.data():null;
+ const localData=window.__XCARD_LOCAL_ENVELOPE||null;
+ const keyData=cloudData&&cloudData.salt?cloudData:(localData||null);
+ const ok=await ensureKey(keyData);
+ if(!ok)return false;
+ try{
+  let st=null,loadedCloud=false;
+  if(cloudData){
+   if(cloudData.version===2&&cloudData.payload){st=await openWith(vkey,cloudData.payload);loadedCloud=true}
+   else if(cloudData.state){
+    st=cloudData.state;
+    if(cloudData.secrets){
+     const sec=await openWith(vkey,cloudData.secrets);
+     (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
+     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
+    }
+    loadedCloud=true;
+   }else throw new Error('Unsupported cloud backup format');
+  }else if(localData&&localData.payload){
+   st=await openWith(vkey,localData.payload);
+  }else{
+   st=window.__XCARD_PENDING_STATE||A().get();
   }
-  A().replaceFromCloud(st);
-  if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
-  return true;
+  if(!st)st=A().get();
+  if(A().replaceFromCloud)A().replaceFromCloud(st);
+  await saveLocalState(A().get());
+  if(!loadedCloud)await syncWholeApp();
+  else if(cloudData.version!==2)await syncWholeApp();
+  vaultReady=true;
+  return loadedCloud;
+ }catch(e){
+  console.warn('XCard could not decrypt saved data',e);
+  A().toast('Saved data could not be decrypted. Check your passphrase.');
+  return false;
  }
- if(ok)await syncWholeApp();
- return false;
 }
 
 // ---- public API used by the app
 window.XN={
-  canScan:true,cloud,user,
+  canScan:true,cloud,user,saveLocalState,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
@@ -228,6 +293,7 @@ window.XN={
     }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
   },
   async signOut(){
+ try{if(user())await SecureStorage.remove(secureKeyName())}catch(e){console.warn('Could not clear device vault key',e)}
  vkey=null;vsalt=null;vcheck=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
@@ -240,6 +306,25 @@ window.XN={
 };
 
 // ---- startup
+function showVaultLock(){
+  if(vaultLockEl)return;
+  vaultLockEl=ov(LOGO+'<h2>Your vault is locked</h2><p>Unlock XCard with your passphrase to view saved cards, bank details and transactions. Your saved data will not be shown until it is unlocked.</p><button id="xvr">Unlock vault</button>');
+  vaultLockEl.querySelector('#xvr').onclick=async()=>{
+    const el=vaultLockEl;vaultLockEl=null;el.remove();
+    await loadWholeApp();
+    if(!vaultReady)showVaultLock();
+    else await finishStartup();
+  };
+}
+let vaultLockEl=null;
+async function finishStartup(){
+  const s=A().get();
+  const u=user();
+  const googleName=u&&(u.name||(u.email?u.email.split('@')[0]:''));
+  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
+  await syncTransactionsCloud();
+  await syncWholeApp();
+}
 async function start(){
   if(lockEl)await tryUnlock();
   if(!cloud)return;
@@ -250,12 +335,9 @@ async function start(){
   const previousUid=localStorage.getItem('xcard.auth.uid');
   if(previousUid&&previousUid!==u.uid&&A().reset)A().reset();
   localStorage.setItem('xcard.auth.uid',u.uid);
-  const hasCloudState=await loadWholeApp();
-  const s=A().get();
-  const googleName=u.displayName||(u.email?u.email.split('@')[0]:'');
-  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
-  await syncTransactionsCloud();
-  if(!hasCloudState)await syncWholeApp();
+  await loadWholeApp();
+  if(!vaultReady){showVaultLock();return;}
+  await finishStartup();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);

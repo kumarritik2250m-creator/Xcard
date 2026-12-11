@@ -31,5 +31,7 @@ export async function openWith(key,d){
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(d.iv)},key,unb64(d.data));
   return JSON.parse(dec.decode(pt));
 }
-export async function exportKey(key){return b64(await crypto.subtle.exportKey('raw',key))}
+
+export const exportKey=key=>crypto.subtle.exportKey('raw',key).then(b64);
 export const importKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);
+export const importLegacyKey=raw=>crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},true,['encrypt','decrypt']);

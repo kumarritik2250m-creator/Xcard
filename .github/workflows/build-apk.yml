@@ -17,7 +17,7 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run security and payment tests
-        run: npm run test:security --if-present && npm run test:payment --if-present
+        run: npm run test:security && npm run test:payment
       - name: Build web and add Android
         run: ./setup.sh
       - name: Firebase config and fixed signing key

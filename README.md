@@ -28,3 +28,13 @@ Code badalne ke baad: `npm run sync`.
 - Ye code is session me build/run nahi hua (yahan Android SDK aur network nahi tha). Pehli baar chalane par chhoti dikkatein aa sakti hain, error bhejein to theek kar dunga.
 - Scan 100% accurate guarantee nahi hai. Number Luhn se verify hota hai; verify na ho to field laal dikhta hai. CVC kabhi scan/save nahi hota.
 - Local data localStorage me hai. Screenshot rokne ke liye `MainActivity` me `FLAG_SECURE` laga sakte hain (optional).
+
+
+## Security, recovery, and CI validation
+
+- New XCard vault passphrases must be at least 12 characters long.
+- The passphrase is not stored by XCard. Keep it in a secure password manager; losing it means encrypted app backups cannot be decrypted.
+- Existing saved data is migrated only after the vault is unlocked. Do not uninstall the app or clear app data until a successful encrypted backup has been confirmed.
+- The current build is a debug/testing build, not a production release. Release signing, Android Keystore-backed key protection, Firebase rules deployment, and device migration testing are still required before distribution.
+
+- CI runs the vault encryption tests and payment-engine tests on pull requests; the Android debug APK build is a separate validation step.
