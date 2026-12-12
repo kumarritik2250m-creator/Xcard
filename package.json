@@ -20,7 +20,8 @@
     "@capacitor/cli": "8.6.3",
     "@capacitor/core": "8.6.3",
     "firebase": "12.19.0",
-    "@xcard/notification-reader": "file:plugins/xcard-notification-reader"
+    "@xcard/notification-reader": "file:plugins/xcard-notification-reader",
+    "xcard-scanner": "file:plugins/xcard-scanner"
   },
   "devDependencies": {
     "vite": "8.4.2"

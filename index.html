@@ -675,7 +675,7 @@ function bankMenu(id){
 
 /* ---------- scan ---------- */
 function findNum(d){
-  var L=[16,15];
+  var L=[16];
   for(var a=0;a<L.length;a++)for(var i=0;i+L[a]<=d.length;i++){var s=d.substr(i,L[a]),b=brandOf(s);if(b&&luhn(s)&&s.length===(b==='Amex'?15:16))return s}
   return '';
 }
@@ -697,9 +697,14 @@ function parseCard(t){
   return res;
 }
 async function nativeScan(){
-  var t;
+  var t,r,live=null;
+  try{live=await XN.scanLive()}catch(e){live=null}
+  if(live&&live.cancelled)return;
+  if(live&&live.number){r={num:live.number,exp:live.expiry||'',name:live.name||'',type:'',ok:true}}
+  else{
   try{t=await XN.scanText()}catch(e){if(e&&e.cancelled)return;toast('Camera not available. Enter the details manually.');return}
-  var r=parseCard(t);
+  r=parseCard(t);
+  }
   draft=newDraft();view='add';render();
   if(!r.num&&!r.exp&&!r.name){toast('Could not read the card. Try again in good light.');return}
   var b=brandOf(r.num);draft.num=r.num.slice(0,b==='Amex'?15:16);draft.exp=r.exp;draft.name=r.name;if(r.type)draft.type=r.type;

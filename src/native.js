@@ -1,4 +1,5 @@
-import {Capacitor} from '@capacitor/core';
+import {Capacitor,registerPlugin} from '@capacitor/core';
+const XScanner=registerPlugin('XcardScanner');
 import {App} from '@capacitor/app';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
@@ -192,6 +193,10 @@ window.XN={
       const current=A().get();const before=(current.transactions||[]).length;current.transactions=mergeTransactions(current.transactions||[],found);A().set(current);
       return current.transactions.length-before;
     }catch(e){return 0}
+  },
+  async scanLive(){
+    hold();
+    try{return await XScanner.scan()}finally{release()}
   },
   async scanText(){
     hold();
