@@ -48,7 +48,7 @@ Run `./setup.sh`. It installs `@capacitor/browser`, builds the web app, syncs Ca
 - The first connection scans all mail using Gmail query `in:anywhere after:1970/01/01`, with pagination (500 message IDs per scheduled run).
 - It stores the starting Gmail history cursor before the initial scan; once the historical scan finishes, it processes mail added during that scan before advancing the cursor.
 - A scheduled Cloud Function checks for new messages every 15 minutes, even when XCard is closed.
-- Eligible transaction records are stored separately in `users/{uid}/gmailTransactions` and merged into the app ledger on next app launch/sync. Gmail refresh tokens are encrypted with AES-256-GCM and stored in the server-only top-level `gmailConnections` collection; clients have no Firestore rule granting access to that collection.
+- Eligible transaction records are stored separately in `users/{uid}/transactionItems` and merged into the app ledger on next app launch/sync. Gmail refresh tokens are encrypted with AES-256-GCM and stored in the server-only top-level `gmailConnections` collection; clients have no Firestore rule granting access to that collection.
 - Gmail email content is parsed for transaction fields only; the raw email body is not saved. Detected records remain in `detected` state for user verification.
 - The Profile screen shows connection and initial-history status. Disconnect removes the stored refresh token and attempts to revoke it with Google.
 
