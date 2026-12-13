@@ -9,7 +9,7 @@ import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
-import {getFirestore,doc,setDoc,getDoc,serverTimestamp,collection,getDocs,writeBatch} from 'firebase/firestore';
+import {getFirestore,doc,setDoc,getDoc,serverTimestamp,collection,getDocs,writeBatch,query,orderBy,limit,startAfter} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
@@ -45,8 +45,15 @@ async function gmailRequest(path,method='GET'){
  return data;
 }
 async function refreshGmailStatus(){
- try{gmailState=await gmailRequest('gmailConnectionStatus');notify();return gmailState}
- catch(e){gmailState={...gmailState,error:e.message};notify();return gmailState}
+ try{
+  const previous=Number(LS('xcard.gmail.batchAt'))||0;
+  gmailState=await gmailRequest('gmailConnectionStatus');
+  if(gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
+    await syncTransactionsCloud();
+    LS('xcard.gmail.batchAt',String(gmailState.lastBatchAt));
+  }
+  notify();return gmailState
+ }catch(e){gmailState={...gmailState,error:e.message};notify();return gmailState}
 }
 App.addListener('appUrlOpen',async({url})=>{
  try{
@@ -150,32 +157,30 @@ window.addEventListener('offline',()=>{online=false;notify()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&online&&isDirty())runSync()});
 async function readAllTransactionDocs(){
  const col=collection(db,'users',user().uid,'transactionItems');
- const pages=[];let cursor=null;
- for(let page=0;page<100;page++){
-  const {query,orderBy,limit,startAfter}=await import('firebase/firestore');
+ const rows=[];let cursor=null;
+ for(let page=0;page<1000;page++){
   const q=cursor?query(col,orderBy('timestamp','desc'),limit(400),startAfter(cursor)):query(col,orderBy('timestamp','desc'),limit(400));
   const snap=await tmo(getDocs(q));if(snap.empty)break;
-  pages.push(...snap.docs.map(d=>d.data()));cursor=snap.docs[snap.docs.length-1];
+  rows.push(...snap.docs.map(d=>d.data()));cursor=snap.docs[snap.docs.length-1];
   if(snap.size<400)break;
  }
- return pages;
+ return rows;
 }
-async function writeTransactionDocs(rows){
- const uid=user().uid;
- for(let i=0;i<rows.length;i+=400){
+async function writeTransactionDocs(rows,remoteRows=[]){
+ const uid=user().uid,remote=new Map(remoteRows.map(t=>[String(t.id),t]));
+ const clean=x=>{const y={...x};delete y.updatedAt;return JSON.stringify(y)};
+ const changed=rows.filter(t=>t&&t.id&&(!remote.has(String(t.id))||clean(remote.get(String(t.id)))!==clean(t)));
+ for(let i=0;i<changed.length;i+=400){
   const batch=writeBatch(db);
-  rows.slice(i,i+400).forEach(t=>{if(t&&t.id)batch.set(doc(db,'users',uid,'transactionItems',String(t.id).replace(/\\//g,'_')),{...t,updatedAt:serverTimestamp()},{merge:true})});
+  changed.slice(i,i+400).forEach(t=>batch.set(doc(db,'users',uid,'transactionItems',String(t.id).replace(/\\//g,'_')),{...t,updatedAt:serverTimestamp()},{merge:true}));
   await tmo(batch.commit());
  }
 }
 async function syncGmailTransactions(){
  if(!db||!user())return 0;
- try{
-  const snap=await tmo(getDocs(collection(db,'users',user().uid,'transactionItems')));
-  const imported=snap.docs.map(d=>d.data()).filter(x=>x&&x.id);
-  if(imported.length){const state=A().get();state.transactions=mergeTransactions(state.transactions||[],imported);A().set(state)}
-  return imported.length;
- }catch(e){lastErr=e;console.warn('Gmail transaction fetch failed',e&&e.code);return 0}
+ const before=(A().get().transactions||[]).length;
+ const ok=await syncTransactionsCloud();
+ return ok?Math.max(0,(A().get().transactions||[]).length-before):0;
 }
 async function syncTransactionsCloud(){
  if(!cloud||!db||!user())return false;
@@ -184,7 +189,7 @@ async function syncTransactionsCloud(){
   const [legacy,remote]=await Promise.all([tmo(getDoc(transactionsDoc())),tmo(readAllTransactionDocs())]);
   const old=legacy.exists()?(legacy.data().items||[]):[];
   const merged=mergeTransactions(mergeTransactions(old,remote),local);
-  await tmo(writeTransactionDocs(merged));
+  await tmo(writeTransactionDocs(merged,remote));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
@@ -440,8 +445,8 @@ async function start(){
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
   await refreshGmailStatus();
-  await syncGmailTransactions();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
+setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus()},5*60*1000);
 }
