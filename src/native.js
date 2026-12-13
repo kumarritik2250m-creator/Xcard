@@ -66,7 +66,9 @@ App.addListener('backButton',()=>{
 // Lock only after the app has been in the background for two minutes.
 const LOCK_MS=120000;let leftAt=0;
 function armIdle(){} // Foreground inactivity must never trigger the app lock.
+let appActive=true;   // background = no polling at all (saves battery); notifications stay safe in the durable native queue
 App.addListener('appStateChange',({isActive})=>{
+  appActive=isActive;if(isActive&&window.XN&&window.XN.gmailTick)window.XN.gmailTick();
   if(!isActive){if(!busy&&A().get().lock&&!lockEl)leftAt=Date.now();}
   else {if(A().get().lock&&leftAt&&Date.now()-leftAt>=LOCK_MS)showLock();leftAt=0;if(lockEl)tryUnlock();else armIdle();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
 });
@@ -289,6 +291,14 @@ async function fetchGmailTransactions(){
  LS('xcard.gmail.more.'+u.uid,data.nextCursor?'1':null);
  return {added,more:!!data.nextCursor};
 }
+// Foreground-only Gmail polling: fast while the first scan runs, slow afterwards, never in the background.
+let gmailT=null,gmailBusy=false;
+async function gmailTick(){
+  clearTimeout(gmailT);
+  if(!appActive||document.visibilityState!=='visible'||!online||!gmailState.connected){gmailT=setTimeout(gmailTick,gmailState.connected?30000:60000);return}
+  if(!gmailBusy){gmailBusy=true;try{await refreshGmailStatus()}catch(e){}finally{gmailBusy=false}}
+  gmailT=setTimeout(gmailTick,gmailState.initialComplete?90000:15000);
+}
 async function refreshGmailStatus({sync=true}={}){
  try{
   gmailState=await gmailApi('gmailConnectionStatus');
@@ -346,7 +356,7 @@ window.XN={
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)]);A().set(current);return true},
   importGmailTransactions,
   gmailState:()=>gmailState,
-  refreshGmailStatus,
+  refreshGmailStatus,gmailTick,
   async refreshNow(){if(!online)throw new Error('No internet connection');await window.XN.syncPaymentNotifications();if(gmailState.connected)await refreshGmailStatus({sync:true});if(isDirty())await runSync();return true},
   disconnectGmail,
   markTransactionDeleted(id){
@@ -515,11 +525,11 @@ async function start(){
     try{await refreshGmailStatus({sync:true});}
     catch(e){console.warn('XCard Gmail background sync deferred',e&&e.message)}
   }
-  if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},15000);
+  if(online&&Capacitor.isNativePlatform())gmailTick();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 // event-driven: the Android listener signals the moment a payment notification is queued; the slow poll is only a safety net
 let payT=null;const payNow=()=>{clearTimeout(payT);payT=setTimeout(()=>window.XN.syncPaymentNotifications(),250)};
 XcardNotificationReader.addListener('payment',payNow).catch(()=>{});
-setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},60000);
+setInterval(()=>{if(appActive&&document.visibilityState==='visible')window.XN.syncPaymentNotifications()},60000);
 }

@@ -433,7 +433,7 @@ function homeHTML(){
    +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
-   +'<div class="sheet"><div class="shead"><div class="hl"><h2>Transactions</h2><span id="gmail-sync-row">'+gmailSyncHTML()+'</span></div><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
+   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
    +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' detected payment'+(summary.pendingCount>1?'s':'')+' not confirmed yet · tap one to confirm</small>':'')+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
