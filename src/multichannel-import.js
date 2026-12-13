@@ -16,8 +16,8 @@ export function parseBankMessage(text = "", meta = {}) {
   if (!parsed) return null;
 
   const accountSuffix = firstMatch(raw, [
-    /(?:a\/?c|account|card)(?:\s*(?:no\.?|number))?\s*(?:ending\s*)?(?:xx|x\*+)(\d{3,6})/i,
-    /\b(?:xx|x\*+)(\d{3,6})\b/i
+    /(?:a\/?c|account|card)(?:\s*(?:no\.?|number))?\s*(?:ending\s*)?(?:xx?|x\*+)(\d{3,6})/i,
+    /\b(?:xx?|x\*+)(\d{3,6})\b/i
   ]);
   const availableBalance = money(firstMatch(raw, [
     /(?:avl|available)\s*bal(?:ance)?\s*[:=-]?\s*(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i
@@ -46,7 +46,7 @@ export function parseBankMessage(text = "", meta = {}) {
 
 export function parseIndianTimestamp(text = "") {
   const s = String(text);
-  const m = s.match(/\b(\d{1,2})[-/ ]([A-Za-z]{3}|\d{1,2})[-/ ](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i);
+  const m = s.match(/\b(\d{1,2})[-/ ]([A-Za-z]{3}|\d{1,2})[-/ ](\d{2,4})(?:\s+(?:at\s+)?(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i);
   if (!m) return 0;
   const months = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
   const month = /^[a-z]{3}$/i.test(m[2]) ? months[m[2].toLowerCase()] : Number(m[2]) - 1;
