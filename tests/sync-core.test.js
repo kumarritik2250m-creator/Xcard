@@ -20,4 +20,4 @@ test("syncState labels",()=>{
   assert.equal(syncState({online:true,dirty:true,failures:2}),"retrying");
   assert.equal(syncState({online:true,dirty:false,failures:0,lastSync:1}),"synced");
 });
-test("auth error detection",()=>{assert.ok(isAuthError({code:"permission-denied"}));assert.ok(!isAuthError({code:"unavailable"}))});
+test("auth error detection",()=>{assert.ok(!isAuthError({code:"permission-denied"}));assert.ok(!isAuthError({code:"auth/network-request-failed"}));assert.ok(isAuthError({code:"unauthenticated"}));assert.ok(!isAuthError({code:"unavailable"}))});

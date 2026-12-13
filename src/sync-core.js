@@ -28,4 +28,5 @@ export function syncState({online,dirty,failures,lastSync}){
   if(dirty)return 'pending';
   return lastSync?'synced':'idle';
 }
-export const isAuthError=e=>/unauthenticated|permission-denied|auth\//i.test(String((e&&(e.code||e.message))||''));
+/** True only for a genuinely expired/missing session. permission-denied (rules) and network errors are NOT auth errors. */
+export const isAuthError=e=>/^(unauthenticated|auth\/(user-token-expired|user-disabled|user-not-found|requires-recent-login|invalid-user-token))$/i.test(String((e&&e.code)||''));

@@ -96,7 +96,7 @@ const tmo=(p,ms=20000)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new 
 let lastErr=null,failures=0,online=navigator.onLine!==false,syncing=false,syncT=null,retryT=null,ver=0,booted=false,reauthing=false;
 const isDirty=()=>LS('xcard.dirty')==='1';
 const notify=()=>window.dispatchEvent(new CustomEvent('xsync'));
-const syncInfo=()=>({state:syncState({online,dirty:isDirty(),failures,lastSync:+LS('xcard.lastSync')||0}),lastSync:+LS('xcard.lastSync')||0,failures});
+const syncInfo=()=>({state:syncState({online,dirty:isDirty(),failures,lastSync:+LS('xcard.lastSync')||0}),lastSync:+LS('xcard.lastSync')||0,failures,code:(lastErr&&lastErr.code)||(lastErr&&lastErr.message)||''});
 async function runSync(){
   if(syncing||!cloud||!db||!user()||!online)return;
   clearTimeout(retryT);syncing=true;const v=ver;notify();
@@ -107,7 +107,7 @@ async function runSync(){
     else throw lastErr||new Error('sync incomplete');
   }catch(e){
     failures++;
-    if(isAuthError(e)&&!reauthing){reauthing=true;try{await login();failures=0;retryT=setTimeout(runSync,500)}catch(x){}finally{reauthing=false}}
+    if(isAuthError(e)&&!auth.currentUser&&!reauthing){reauthing=true;try{await login();failures=0;retryT=setTimeout(runSync,500)}catch(x){}finally{reauthing=false}}
     else retryT=setTimeout(runSync,backoffMs(failures));
   }finally{syncing=false;notify()}
 }
