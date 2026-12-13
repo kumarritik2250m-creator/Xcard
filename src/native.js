@@ -95,6 +95,7 @@ const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?lo
 const tmo=(p,ms=20000)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
 let lastErr=null,failures=0,online=navigator.onLine!==false,syncing=false,syncT=null,retryT=null,ver=0,booted=false,reauthing=false;
 const isDirty=()=>LS('xcard.dirty')==='1';
+const hasData=s=>!!s&&((s.cards||[]).length+(s.banks||[]).length+(s.transactions||[]).length>0);
 const notify=()=>window.dispatchEvent(new CustomEvent('xsync'));
 const syncInfo=()=>({state:syncState({online,dirty:isDirty(),failures,lastSync:+LS('xcard.lastSync')||0}),lastSync:+LS('xcard.lastSync')||0,failures,code:(lastErr&&lastErr.code)||(lastErr&&lastErr.message)||''});
 async function runSync(){
@@ -164,6 +165,7 @@ async function syncWholeApp(){
  if(!vkey)return null;
  try{
   const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
+  if(!hasData(st)){const r=await tmo(getDoc(appDataDoc()));if(r.exists()&&hasData(r.data().state))return null}   // never overwrite a non-empty backup with an empty phone
   (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
   (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
   await tmo(setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()}));
@@ -184,7 +186,7 @@ async function loadWholeApp(){
     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
    }catch(e){console.warn('XCard could not open secrets',e)}
   }
-  if(isDirty()){st=mergeAppState(A().get(),st);}   // unsynced offline changes: merge, never overwrite
+  if(isDirty()||(hasData(A().get())&&!hasData(st))){st=mergeAppState(A().get(),st);LS('xcard.dirty','1')}   // unsynced changes, or an empty cloud copy: merge, never overwrite local data
   A().replaceFromCloud(st);
   if(isDirty())queueCloudSync();
   else if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
