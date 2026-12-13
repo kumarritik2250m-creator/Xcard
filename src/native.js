@@ -118,15 +118,34 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 async function syncTransactionsCloud(){
  if(!cloud||!db||!user())return false;
  try{
+  // Use the same passphrase-derived AES-GCM key as the card/bank vault.
+  if(!vkey){
+   const appSnap=await tmo(getDoc(appDataDoc()));
+   const appData=appSnap.exists()?appSnap.data():null;
+   if(!await ensureKey(appData&&appData.salt?appData:null))return false;
+  }
   const local=A().get().transactions||[];
   const ref=transactionsDoc(),remote=await tmo(getDoc(ref));
-  const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
-  await tmo(setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true}));
+  let remoteItems=[];
+  if(remote.exists()){
+   const record=remote.data();
+   if(record.encrypted){
+    // Never overwrite data if an existing encrypted record cannot be decrypted.
+    const opened=await openWith(vkey,record.encrypted);
+    remoteItems=Array.isArray(opened.items)?opened.items:[];
+   }else if(Array.isArray(record.items)){
+    // One-time migration path for older plaintext transaction documents.
+    remoteItems=record.items;
+   }
+  }
+  const merged=mergeTransactions(remoteItems,local);
+  const encrypted=await sealWith(vkey,{items:merged});
+  await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
   return true;
- }catch(e){lastErr=e;console.warn('XCard transaction cloud sync failed',e&&e.code);return false}
+ }catch(e){lastErr=e;console.warn('XCard encrypted transaction sync failed',e&&e.code||e&&e.message);return false}
 }
 // ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
 let vkey=null,vsalt=null,vcheck=null;
@@ -164,8 +183,10 @@ async function syncWholeApp(){
  if(!cloud||!db||!user())return false;
  if(!vkey)return null;
  try{
-  const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
-  if(!hasData(st)){const r=await tmo(getDoc(appDataDoc()));if(r.exists()&&hasData(r.data().state))return null}   // never overwrite a non-empty backup with an empty phone
+  const st=JSON.parse(JSON.stringify(A().get())),hasLocalData=hasData(st);
+  const sec={cards:{},banks:{},transactions:Array.isArray(st.transactions)?st.transactions:[]};
+  delete st.transactions; // transaction history must never remain in Firestore's plaintext app state
+  if(!hasLocalData){const r=await tmo(getDoc(appDataDoc()));if(r.exists()&&hasData(r.data().state))return null}   // never overwrite a non-empty backup with an empty phone
   (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
   (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
   await tmo(setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()}));
@@ -179,13 +200,17 @@ async function loadWholeApp(){
  const ok=await ensureKey(data&&data.salt?data:null);
  if(data&&data.state&&A().replaceFromCloud){
   let st=data.state;
+  // Migrate any older plaintext app-state transaction list into the encrypted payload.
+  const legacyTransactions=Array.isArray(st.transactions)?st.transactions:[];
+  delete st.transactions;
   if(ok&&data.secrets){
    try{
     const sec=await openWith(vkey,data.secrets);
     (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
-   }catch(e){console.warn('XCard could not open secrets',e)}
-  }
+    st.transactions=Array.isArray(sec.transactions)?sec.transactions:legacyTransactions;
+   }catch(e){console.warn('XCard could not open secrets',e);st.transactions=legacyTransactions}
+  }else st.transactions=legacyTransactions;
   if(isDirty()||(hasData(A().get())&&!hasData(st))){st=mergeAppState(A().get(),st);LS('xcard.dirty','1')}   // unsynced changes, or an empty cloud copy: merge, never overwrite local data
   A().replaceFromCloud(st);
   if(isDirty())queueCloudSync();
