@@ -24,6 +24,15 @@ const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
 let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
+function attachSavedAccount(tx,state=A().get()){
+ if(!tx||!tx.accountHint)return tx;
+ const suffix=String(tx.accountHint).slice(-4);
+ const bank=(state.banks||[]).find(x=>String(x.last4||x.acc||'').replace(/\\D/g,'').slice(-4)===suffix);
+ if(bank){tx.account=bank.bank+' •••• '+suffix;tx.bankName=tx.bankName||bank.bank;return tx}
+ const card=(state.cards||[]).find(x=>String(x.last4||x.num||'').replace(/\\D/g,'').slice(-4)===suffix);
+ if(card)tx.account=(card.brand||'Card')+' •••• '+suffix;
+ return tx;
+}
 const st=document.createElement('style');
 st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}.xo.xgmail{background:#050817bb;backdrop-filter:blur(5px);padding:20px}.xo.xgmail .xgmail-card{width:min(100%,340px);background:linear-gradient(160deg,#18285d,#090d20);border:1px solid #ffffff1a;border-radius:22px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 18px 60px #0008}.xo.xgmail .xgmail-card h2{font-size:19px}.xo.xgmail .xgmail-card p{font-size:13px}.xo.xgmail .xgmail-card button{height:46px;min-width:180px;font-size:14px}.xo.xgmail .xgmail-card svg{width:38px}.xo.xgmail .xspin{width:22px;height:22px;border-width:2px}`;
 document.head.appendChild(st);
@@ -333,8 +342,8 @@ window.XN={
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
   queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
-  parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
-  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
+  parseSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});return t?attachSavedAccount(t):null},
+  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)]);A().set(current);return true},
   importGmailTransactions,
   gmailState:()=>gmailState,
   refreshGmailStatus,
@@ -375,7 +384,7 @@ window.XN={
         const found=items.map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{
           packageName:n.packageName,postTime:n.postTime,notificationId:n.eventId||n.queueId,
           source:'notification',sourceApp:n.packageName
-        })).filter(Boolean);
+        })).filter(Boolean).map(t=>attachSavedAccount(t));
         if(found.length){
           const current=A().get();
           const before=(current.transactions||[]).length;
