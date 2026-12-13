@@ -938,14 +938,14 @@ app.addEventListener('click',function(e){
     case 'txRev':closeModal();txSet(t.dataset.id,'reversed');break;
     case 'txConf':closeModal();txSet(t.dataset.id,'confirmed');break;
     case 'txEdit':txEdit(t.dataset.id);break;
-    case 'txDel':if(confirm('Delete this transaction? This also removes it from your cloud backup.')){S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted')}break;
+    case 'txDel':if(confirm('Delete this transaction permanently from this device and cloud backup?')){if(window.XN&&XN.markTransactionDeleted)XN.markTransactionDeleted(t.dataset.id);S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted permanently')}break;
     case 'report':reportModal();break;
     case 'importSms':importSmsForm();break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
     case 'gmailImport':
-      if(window.XN&&XN.importGmailTransactions){toast('Connecting Gmail…');XN.importGmailTransactions().then(function(result){render();toast('Gmail checked '+result.scanned+' emails · '+result.added+' new transactions added')}).catch(function(e){toast((e&&e.message)||'Gmail import failed')})}
+      if(window.XN&&XN.importGmailTransactions){toast('Connecting Gmail…');XN.importGmailTransactions().then(function(result){render();if(!result.cancelled)toast('Gmail checked '+result.scanned+' emails · '+result.added+' new transactions added')}).catch(function(e){toast((e&&e.message)||'Gmail import failed')})}
       else toast('Gmail import is available in the Android app');break;
     case 'cloudSync':
       if(window.XN&&XN.setCloudSync)XN.setCloudSync(!S.cloudSync).then(function(ok){if(ok){render();toast(S.cloudSync?'Automatic transaction cloud sync enabled':'Cloud sync disabled')}else{S.cloudSync=false;save();render()}});
