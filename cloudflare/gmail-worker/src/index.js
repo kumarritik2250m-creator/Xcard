@@ -129,7 +129,7 @@ function parseEmail(message) {
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
   // Require an explicit account/card suffix so unrelated bank marketing alerts are ignored.
   const suffixText=subject+" "+body;
-  const suffixMatch=suffixText.match(/(?:ending|ends with|last 4|xx+)\D{0,8}(\d{4})\b/i) || suffixText.match(/(?:card|account|a\/c|acct)\s*(?:no\.?\s*)?(?:xx+|x{2,})\s*(\d{4})\b/i);
+  const suffixMatch=suffixText.match(/(?:ending|ends?\s+with|last\s*4(?:\s*digits?)?|(?:card|account|a\/c|acct)(?:\s*(?:no\.?|number))?)\s*[:#-]?\s*(?:[x*•]{2,}\s*)?(\d{4})\b/i) || suffixText.match(/(?:card|account|a\/c|acct)\s*(?:no\.?\s*)?[x*•]{2,}\s*(\d{4})\b/i);
   const accountHint=suffixMatch?(suffixMatch[1]||""):"";
   if(!accountHint)return null;
   if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
@@ -156,13 +156,13 @@ async function syncOne(uid,conn,env) {
   const access=await getAccessToken(conn,env);
   const pending=conn.pending_ids?JSON.parse(conn.pending_ids):[];
   if(pending.length) {
-    const batch=pending.splice(0,10);
+    const batch=pending.splice(0,3);
     for(const id of batch)await saveMessage(uid,access,id,env);
     await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(pending.length?JSON.stringify(pending):null,Date.now(),batch.length,batch.length,uid).run();
     return batch.length;
   }
   if(!conn.initial_complete) {
-    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","10");
+    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","3");
     if(conn.page_token)url.searchParams.set("pageToken",conn.page_token);
     const page=await gmailFetch(url.pathname+url.search,access);
     for(const item of page.messages||[])await saveMessage(uid,access,item.id,env);
@@ -187,7 +187,7 @@ async function syncOne(uid,conn,env) {
     throw e;
   }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  const all=[...ids],batch=all.slice(0,10),remaining=all.slice(10);
+  const all=[...ids],batch=all.slice(0,3),remaining=all.slice(10);
   for(const id of batch)await saveMessage(uid,access,id,env);
   const nextHistoryPage=page.nextPageToken||null;
   let newHistoryId=conn.history_id;
