@@ -20,21 +20,48 @@ function hashText(value=""){
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
+const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
+const IN_PHRASE=/credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
+const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
+function detectDirection(all){
+ if(NOT_A_PAYMENT.test(all)&&!/credited|debited|received|paid|sent/i.test(all))return "";
+ if(/\brequested?\b|request from|collect request|payment (?:failed|declined)|transaction (?:failed|declined)|\bOTP\b/i.test(all))return "";
+ const i=all.search(IN_PHRASE),o=all.search(OUT_PHRASE);
+ if(i>=0&&o<0)return "in";if(o>=0&&i<0)return "out";
+ if(i>=0&&o>=0){const iw=all.match(IN_PHRASE),ow=all.match(OUT_PHRASE);   // both appear ("debited from your a/c ... credited to X"): the first one is this account's own movement
+  return i<o?"in":"out"}
+ const j=all.search(/\b(?:credit(?:ed)?|received|deposit(?:ed)?)\b/i),k=all.search(/\b(?:debit(?:ed)?|paid|sent|transferred)\b/i);
+ if(j>=0&&k<0)return "in";if(k>=0&&j<0)return "out";if(j>=0&&k>=0)return j<k?"in":"out";
+ return "";
+}
+const titleCase=x=>String(x).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+/** Short, human payee label. Never returns a raw sentence. */
+export function cleanParty(all,incoming,upi,type){
+ const t=String(all).replace(/\s+/g," ");
+ const re=incoming?/(?:from|by)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|using|upi|ref|vpa|a\/c|acct|account|to|at|-)\b|[.,(;]|$)/i:/(?:to|at)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|using|upi|ref|vpa|a\/c|acct|account|from|-)\b|[.,(;]|$)/i;
+ let m=incoming?(t.match(/(?:from)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|using|upi|ref|vpa|a\/c|acct|account|to|at|-)\b|[.,(;]|$)/i)||t.match(/^(?:Payment\s+)?(?:from\s+)?([A-Za-z][A-Za-z .'-]{1,30}?)\s+(?:sent|paid)\s+you/i)||t.match(re)):t.match(re),name=m?m[1].trim():"";
+ if(/^(?:your|you|a\/c|account|bank|upi|vpa|the)\b/i.test(name)||name.length<2)name="";
+ if(!name&&upi){name=upi.split("@")[0].replace(/[._-]+/g," ").replace(/\d{6,}/g,"").trim()}
+ if(name)return /[a-z]/.test(name)&&/[A-Z]/.test(name)&&name!==name.toUpperCase()?name:titleCase(name);
+ return type==="atm"?"ATM withdrawal":type==="charge"?"Bank charges":type==="refund"?"Refund":type==="upi"?(incoming?"UPI payment received":"UPI payment sent"):(incoming?"Money received":"Money sent");
+}
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
- if(/special offer|coupon|voucher|reward offer/i.test(all))return null;
+ if(/special offer|coupon|voucher|reward offer|pre-?approved|loan offer|limited time/i.test(all))return null;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
- const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",outgoing=/debit(?:ed)?|withdrawn|paid|sent|transferred/i.test(all),incoming=!outgoing&&/received|credit(?:ed)?|refund|got paid|deposited/i.test(all);
- if(incoming===outgoing)return null;
+ const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
+ const dir=detectDirection(all);if(!dir)return null;
+ const incoming=dir==="in";
+ const atm=/\batm\b|cash withdrawal|withdrawn (?:from|at)/i.test(all),charge=!incoming&&/\b(?:charges?|fees?|gst|penalty|annual fee|amc|sms alert)\b/i.test(all)&&!/paid to|sent to|vpa|upi/i.test(all);
+ const type=atm?"atm":charge?"charge":/refund|cashback/i.test(all)?"refund":(upi||/\bupi\b|paisa|phonepe|paytm|bhim|amazonpay|googlepay/i.test(all+" "+pkg))?"upi":"bank";
  const raw=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim(),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const bankName=""; // Resolved dynamically against saved accounts in native.js.
- const partyMatch=raw.match(incoming?/(?:received|credited)\b.*?\bfrom\s+([A-Z][A-Z .]{1,50}?)(?:\s+on\s+|\s+via\s+|\s+UPI\b|\s+Ref\b|$)/i:/(?:credited to|paid to|sent to)\s+([A-Z][A-Z .]{1,50}?)(?:\s+via\s+|\s+on\s+|\s+UPI\b|\s+Ref\b|$)/i);
- const merchant=partyMatch?partyMatch[1].trim():raw.slice(0,90);
+ const merchant=cleanParty(all,incoming,upi,type);
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const accountHint=extractAccountSuffix(all);
- return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,accountHint,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");

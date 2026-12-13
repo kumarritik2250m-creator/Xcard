@@ -117,3 +117,27 @@ test("matches saved accounts from full encrypted card and bank fields when last4
  assert.equal(matchesSavedAccount("6548",state),true);
  assert.equal(matchesSavedAccount("9999",state),false);
 });
+
+const P=(pkg,title,text="")=>parsePaymentNotice({packageName:pkg,title,text,postTime:1});
+const GP="com.google.android.apps.nbu.paisa.user",SMS="com.google.android.apps.messaging";
+test("direction, payee and type across apps and bank SMS",()=>{
+  let r=P(GP,"Paid ₹1,000 to Ramesh Kumar","UPI transaction ID 321395214296");assert.deepEqual([r.direction,r.counterparty,r.amountMinor,r.reference],["expense","Ramesh Kumar",100000,"321395214296"]);
+  r=P(SMS,"KOTAK","Rs.1.00 credited to A/c XX6548 on 13-Dec-26 by UPI Ref 321395214296 from RITIK KUMAR.");assert.deepEqual([r.direction,r.counterparty,r.accountHint],["income","Ritik Kumar","6548"]);
+  r=P(SMS,"BOI","Rs.1.00 debited from A/c XX0482 to VPA kumar@okbank (UPI Ref No 321395214296). Avl Bal Rs 500");assert.equal(r.direction,"expense");assert.equal(r.amount,1);
+  r=P(SMS,"HDFC","Rs 2,000.00 withdrawn from ATM using card ending 1234");assert.deepEqual([r.type,r.category,r.direction],["atm","Cash","expense"]);
+  r=P(SMS,"SBI","Rs 59 debited as SMS alert charges from a/c XX1111");assert.deepEqual([r.type,r.category],["charge","Bank charges"]);
+  r=P(GP,"Ravi sent you ₹150");assert.deepEqual([r.direction,r.counterparty],["income","Ravi"]);
+  r=P(SMS,"SBI","UPI credit received successfully Rs 100 sent by Raj");assert.equal(r.direction,"income");
+});
+test("OTP, requests, failed payments and offers are not transactions",()=>{
+  assert.equal(P(SMS,"HDFC","Your OTP for transaction of Rs 500 is 123456. Do not share"),null);
+  assert.equal(P("com.phonepe.app","Ravi requested ₹300","Pay now"),null);
+  assert.equal(P(GP,"Payment failed","₹200 to Shop could not be paid"),null);
+  assert.equal(P("com.phonepe.app","Special offer","Get cashback ₹50"),null);
+});
+test("identical payments with distinct notification ids stay separate",()=>{
+  const mk=i=>parsePaymentText("Paid ₹1,000 to Shop",{packageName:GP,postTime:1700000000000,notificationId:"n:"+i,source:"notification"});
+  const rows=Array.from({length:100},(_,i)=>mk(i));
+  assert.equal(mergeTransactions([],rows).length,100);
+  assert.equal(mergeTransactions(mergeTransactions([],rows),rows).length,100);
+});

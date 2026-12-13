@@ -335,7 +335,7 @@ async function disconnectGmail(){
  catch(e){gmailNotice('Could not disconnect Gmail. Please try again.');return false}
 }
 // ---- public API used by the app
-let notificationSyncing=false;
+let notificationSyncing=false,notificationAgain=false;
 window.XN={
   canScan:true,cloud,user,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
@@ -369,8 +369,8 @@ window.XN={
     }catch(e){console.warn('Notification permission check',e)}
   },
   async syncPaymentNotifications(){
-    if(notificationSyncing)return 0;
-    notificationSyncing=true;
+    if(notificationSyncing){notificationAgain=true;return 0}
+    notificationSyncing=true;notificationAgain=false;
     let added=0;
     try{
       const state=await XcardNotificationReader.status();
@@ -398,7 +398,7 @@ window.XN={
       }
       return added;
     }catch(e){console.warn('XCard notification processing paused; queued items will retry',e&&e.message);return added}
-    finally{notificationSyncing=false}
+    finally{notificationSyncing=false;if(notificationAgain)setTimeout(()=>window.XN.syncPaymentNotifications(),150)}
   },
   async scanLive(){
     hold();
@@ -518,5 +518,8 @@ async function start(){
   if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},15000);
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
-setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
+// event-driven: the Android listener signals the moment a payment notification is queued; the slow poll is only a safety net
+let payT=null;const payNow=()=>{clearTimeout(payT);payT=setTimeout(()=>window.XN.syncPaymentNotifications(),250)};
+XcardNotificationReader.addListener('payment',payNow).catch(()=>{});
+setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},60000);
 }

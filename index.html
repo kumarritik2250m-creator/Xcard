@@ -64,7 +64,11 @@ svg{display:block}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:12px;color:var(--muted)}
 .legend b{color:var(--text);font-weight:700;margin-left:4px}
 .legend span:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:1px}
-.gmail-sync{margin:14px 0 18px;padding:13px 14px;border:1px solid #e5eaf5;border-radius:17px;background:linear-gradient(135deg,#f8faff,#fff);box-shadow:0 6px 18px #15265c08}.gmail-sync-head{display:flex;align-items:center;gap:10px}.gmail-sync-icon{width:34px;height:34px;border-radius:12px;background:#eaf0ff;color:#3153d8;display:grid;place-items:center;font-size:16px}.gmail-sync-head div{flex:1;min-width:0}.gmail-sync-head b{display:block;font-size:12px;font-weight:800}.gmail-sync-head small{display:block;font-size:10px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis}.gmail-live{font-size:9px;font-weight:800;color:#14844b;white-space:nowrap}.gmail-sync-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf0f7;margin-top:10px;padding-top:9px;color:#858ba0;font-size:9px;font-weight:600}.day{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:700;margin:22px 0 8px;padding:0 3px}
+.gmail-sync{margin:14px 0 18px;padding:13px 14px;border:1px solid #e5eaf5;border-radius:17px;background:linear-gradient(135deg,#f8faff,#fff);box-shadow:0 6px 18px #15265c08}.gmail-sync-head{display:flex;align-items:center;gap:10px}.gmail-sync-icon{width:34px;height:34px;border-radius:12px;background:#eaf0ff;color:#3153d8;display:grid;place-items:center;font-size:16px}.gmail-sync-head div{flex:1;min-width:0}.gmail-sync-head b{display:block;font-size:12px;font-weight:800}.gmail-sync-head small{display:block;font-size:10px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis}.gmail-live{font-size:9px;font-weight:800;color:#14844b;white-space:nowrap}.gmail-sync-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf0f7;margin-top:10px;padding-top:9px;color:#858ba0;font-size:9px;font-weight:600}.day{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);font-weight:700;margin:22px 0 8px;padding:0 3px}.dsum{display:flex;gap:10px;font-size:11px}.dsum b{font-weight:800;color:#5b6278}.dsum b.in{color:var(--good)}
+.shead .hl{display:flex;align-items:center;gap:8px;min-width:0}.gchip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;background:#e8f7ef;color:#14844b;font-size:10px;font-weight:800;border:0;white-space:nowrap}.gchip i{width:6px;height:6px;border-radius:50%;background:currentColor}.gchip.scan{background:#fff5df;color:#a86b00}.gchip.scan i{animation:blink 1.1s infinite}@keyframes blink{50%{opacity:.25}}
+.tx .ic{font-size:20px;font-weight:700}.tx .ic.in{background:linear-gradient(145deg,#e6f8ee,#f2fbf6);color:#14844b}.tx .ic.out{background:linear-gradient(145deg,#edf2ff,#f4f6fc);color:var(--blue)}
+.sheet .tx .m b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3;text-overflow:clip}.sheet .tx .m .tx-time{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx .tv{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:42%}.chip{font-size:9.5px;font-weight:800;line-height:1;padding:4px 7px;border-radius:8px;white-space:nowrap}.chip.wait{background:#fff5df;color:#a86b00}.chip.ok{background:#e8f7ef;color:#14844b}.chip.bad{background:#fdecec;color:#c0392b}
 .tx{display:flex;align-items:center;gap:12px;padding:13px 12px;margin:9px 0;background:#fff;border:1px solid #e9edf7;border-radius:18px;box-shadow:0 5px 16px #15265c0a;transition:transform .15s,border-color .15s}.tx:active{transform:scale(.99);border-color:#cbd5f5}
 .tx .ic{width:44px;height:44px;border-radius:15px;background:linear-gradient(145deg,#edf2ff,#f4f6fc);display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--blue);flex:none}
 .tx .m{flex:1;min-width:0}.tx .m b{display:block;font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx .m small{display:block;color:#747b91;font-size:11px;line-height:1.5;margin-top:3px}.tx .m .tx-time{display:block;color:#a0a5b5;font-size:10px;font-weight:600;margin-top:3px}
@@ -374,23 +378,43 @@ window.addEventListener('xsync',function(){
 });
 function gmailSyncHTML(){
  var g=window.XN&&XN.gmailState?XN.gmailState():null;if(!g||!g.connected)return '';
- var when=g.lastSyncAt?new Date(g.lastSyncAt).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Waiting for first sync';
- return '<div class="gmail-sync"><div class="gmail-sync-head"><span class="gmail-sync-icon">✉</span><div><b>Bank email sync</b><small>'+esc(g.emailAddress||'Connected Gmail')+'</small></div><span class="gmail-live">● '+(g.initialComplete?'LIVE':'SCANNING')+'</span></div><div class="gmail-sync-foot"><span>Last sync: '+esc(when)+'</span><span>'+(g.lastBatchCount||0)+' emails checked · '+(g.scannedTotal||0)+' total</span></div></div>';
+ return '<button class="gchip'+(g.initialComplete?'':' scan')+'" data-act="gmailInfo" aria-label="Gmail sync status"><i></i>'+(g.initialComplete?'Gmail live':'Scanning')+'</button>';
 }
-
+function gmailInfoText(){
+ var g=window.XN&&XN.gmailState?XN.gmailState():null;if(!g||!g.connected)return 'Gmail is not connected';
+ var when=g.lastSyncAt?new Date(g.lastSyncAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'waiting for first sync';
+ return 'Gmail '+(g.initialComplete?'live':'scanning')+' · last sync '+when+' · '+(g.scannedTotal||0)+' emails checked';
+}
+var SRC=[[/nbu\.paisa|googlepay|gpay/i,'Google Pay'],[/phonepe/i,'PhonePe'],[/paytm/i,'Paytm'],[/bhim/i,'BHIM'],[/amazon/i,'Amazon Pay'],[/mobikwik/i,'MobiKwik'],[/freecharge/i,'Freecharge'],[/messaging|\.mms|bank-sms/i,'SMS']];
+function srcLabel(t){
+ if(t.source==='gmail')return 'Gmail';if(t.source==='sms')return 'SMS';if(t.source==='manual'||!t.source)return 'Manual';
+ var p=String(t.sourceApp||'');for(var k=0;k<SRC.length;k++)if(SRC[k][0].test(p))return SRC[k][1];
+ return p&&p.indexOf('.')<0?p:'Notification';
+}
+function dayLabel(d){
+ var a=new Date();a.setHours(0,0,0,0);var b=new Date(d);b.setHours(0,0,0,0);var n=Math.round((a-b)/864e5);
+ return n===0?'Today':n===1?'Yesterday':d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+}
 function txHTML(q){
   q=(q||'').toLowerCase();
-  var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note].join(' ').toLowerCase().indexOf(q)>-1});
-  if(!rows.length)return '<div class="none">No transactions yet. Add one manually or enable payment notifications.</div>';
-  var out='',last='';
-  rows.forEach(function(t){
-    var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
-    if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
-    var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    var time=d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),source=t.source==='gmail'?'Gmail':t.source==='sms'?'SMS':t.source==='notification'?(t.sourceApp||'UPI app'):'Manual',bank=t.bankName||source,account=String(t.accountHint||t.account||'');
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((bank.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(bank)+(account?' · •••• '+esc(account.slice(-4)):'')+(t.status==='detected'?' · Detected':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small><span class="tx-time">'+esc(time)+' · '+esc(source)+(t.reference?' · UTR '+esc(t.reference):'')+'</span></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
-  });
-  return out;
+  var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1});
+  if(!rows.length)return '<div class="none">'+(q?'No transactions match your search.':'No transactions yet. Add one manually or enable payment notifications.')+'</div>';
+  var groups=[],cur=null;
+  rows.forEach(function(t){var d=new Date(t.timestamp||Date.now()),k=d.toDateString();if(!cur||cur.k!==k){cur={k:k,d:d,rows:[],i:0,o:0};groups.push(cur)}cur.rows.push(t);if(t.status!=='failed'&&t.status!=='reversed'){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')cur.i+=a;else cur.o+=a}});
+  var ST={detected:['Detected','wait'],pending:['Pending','wait'],confirmed:['Confirmed','ok'],failed:['Failed','bad'],reversed:['Reversed','bad']};
+  return groups.map(function(g){
+    var head='<div class="day"><span>'+esc(dayLabel(g.d))+'</span><span class="dsum">'+(g.i?'<b class="in">+'+money(g.i)+'</b>':'')+(g.o?'<b>−'+money(g.o)+'</b>':'')+'</span></div>';
+    return head+g.rows.map(function(t){
+      var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
+      var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4);
+      var line2=[bank,account?'•••• '+account:'',t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · ');
+      var st=ST[t.status||'confirmed']||ST.confirmed,ref=t.reference?String(t.reference):'';
+      return '<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic '+(incoming?'in':'out')+'">'+(incoming?'↙':'↗')+'</div><div class="m"><b>'+esc(label)+'</b>'
+        +(line2?'<small>'+esc(line2)+'</small>':'')
+        +'<span class="tx-time">'+esc(time)+' · '+esc(source)+(ref?' · UTR '+esc(ref):'')+'</span></div>'
+        +'<div class="tv"><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div><span class="chip '+st[1]+'">'+(st[1]==='ok'?'✓ ':'')+st[0]+'</span>'+(t.dupHint?'<span class="chip wait">Possible duplicate</span>':'')+'</div></div>';
+    }).join('');
+  }).join('');
 }
 function homeHTML(){
   var cur=['INR','USD','EUR'].map(function(c){
@@ -409,9 +433,9 @@ function homeHTML(){
    +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
-   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
-   +'<div id="gmail-sync-row">'+gmailSyncHTML()+'</div><div id="txlist">'+txHTML(search)+'</div></div></div>';
+   +'<div class="sheet"><div class="shead"><div class="hl"><h2>Transactions</h2><span id="gmail-sync-row">'+gmailSyncHTML()+'</span></div><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
+   +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' detected payment'+(summary.pendingCount>1?'s':'')+' not confirmed yet · tap one to confirm</small>':'')+'</div>'
+   +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
   var paths={
@@ -564,7 +588,7 @@ function profileHTML(){
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="gmailImport"><span>Gmail bank transaction sync<small>'+(XN.gmailState&&XN.gmailState().connected?'Connected · '+esc(XN.gmailState().emailAddress||'Gmail')+(XN.gmailState().initialComplete?' · Bank history scanned':' · Scanning bank emails'+(XN.gmailState().scannedTotal?' · '+XN.gmailState().scannedTotal+' checked':''))+(XN.gmailState().lastSyncAt?' · Last sync '+esc(new Date(XN.gmailState().lastSyncAt).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})):''):'Connect once to detect bank transaction emails only')+'</small></span><span class="cloud-state">'+(XN.gmailState&&XN.gmailState().connected?'CONNECTED':'CONNECT')+'</span></button>'
+   +'<button class="set" data-act="gmailImport"><span>Gmail sync<small>'+(XN.gmailState&&XN.gmailState().connected?(XN.gmailState().initialComplete?'Live':'Scanning')+(XN.gmailState().lastSyncAt?' · '+esc(new Date(XN.gmailState().lastSyncAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''):'Detect bank emails')+'</small></span><span class="cloud-state">'+(XN.gmailState&&XN.gmailState().connected?'ON':'CONNECT')+'</span></button>'
    +'<button class="set" data-act="legal"><span>Legal & Support<small>Privacy, terms, data safety and help</small></span>'+I.chev+'</button>'
     +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
    +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
@@ -1012,6 +1036,7 @@ app.addEventListener('click',function(e){
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
+    case 'gmailInfo':toast(gmailInfoText());break;
     case 'gmailImport':
       if(window.XN&&XN.gmailState&&XN.gmailState().connected){
         if(confirm('Disconnect Gmail automatic transaction sync?'))XN.disconnectGmail().then(function(){render()});

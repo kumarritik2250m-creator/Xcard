@@ -11,6 +11,9 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name="XcardNotificationReader")
 public class XcardNotificationReaderPlugin extends Plugin {
+ private static volatile XcardNotificationReaderPlugin instance;
+ @Override public void load(){instance=this;}
+ static void signal(){XcardNotificationReaderPlugin p=instance;if(p!=null)p.notifyListeners("payment",new JSObject());}
  private boolean hasAccess(){
   String enabled=Settings.Secure.getString(getContext().getContentResolver(),"enabled_notification_listeners");
   return !TextUtils.isEmpty(enabled)&&enabled.contains(getContext().getPackageName());
