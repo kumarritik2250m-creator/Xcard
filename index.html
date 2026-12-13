@@ -399,7 +399,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
    +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
+   +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
@@ -991,11 +991,9 @@ app.addEventListener('click',function(e){
     case 'bankSheet':bankForm();break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
     case 'addTx':manualTxForm();break;
-    case 'confirmTx':txSet(t.dataset.id,'confirmed');break;
     case 'txMenu':txMenu(t.dataset.id);break;
     case 'txFail':closeModal();txSet(t.dataset.id,'failed');break;
     case 'txRev':closeModal();txSet(t.dataset.id,'reversed');break;
-    case 'txConf':closeModal();txSet(t.dataset.id,'confirmed');break;
     case 'txEdit':txEdit(t.dataset.id);break;
     case 'txDel':if(confirm('Delete this transaction permanently from this device and cloud backup?')){if(window.XN&&XN.markTransactionDeleted)XN.markTransactionDeleted(t.dataset.id);S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted permanently')}break;
     case 'report':reportModal();break;
