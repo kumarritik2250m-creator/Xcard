@@ -52,8 +52,9 @@ async function hmac(value, secret) {
   const key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(value)));
 }
-async function makeState(uid, secret) {
-  const payload=b64(encoder.encode(JSON.stringify({uid,exp:Date.now()+10*60*1000,nonce:crypto.randomUUID()})));
+async function makeState(uid, secret, registeredAt) {
+  const safeRegisteredAt=Number.isFinite(Number(registeredAt))&&Number(registeredAt)>0?Math.min(Number(registeredAt),Date.now()):Date.now();
+  const payload=b64(encoder.encode(JSON.stringify({uid,registeredAt:safeRegisteredAt,exp:Date.now()+10*60*1000,nonce:crypto.randomUUID()})));
   return payload+"."+b64(await hmac(payload,secret));
 }
 async function checkState(state, secret) {
@@ -210,17 +211,31 @@ async function route(request,env) {
       if(!tokens.refresh_token)throw new Error("Google did not return a refresh token; reconnect and approve offline access.");
       const access=tokens.access_token;
       const profile=await gmailFetch("/users/me/profile",access);
-      await env.DB.prepare("INSERT INTO gmail_connections (uid,email,refresh_token,history_id,initial_history_id,initial_after,initial_complete,page_token,scanned_total,connected_at) VALUES (?,?,?,?,?,?,0,NULL,0,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,initial_history_id=excluded.initial_history_id,initial_after=excluded.initial_after,initial_complete=0,page_token=NULL,scanned_total=0,connected_at=excluded.connected_at,last_error=NULL").bind(state.uid,profile.emailAddress,await encrypt(tokens.refresh_token,env),profile.historyId||null,profile.historyId||null,threeMonthsAgoQueryDate(),Date.now()).run();
+      await env.DB.prepare("INSERT INTO gmail_connections (uid,email,refresh_token,history_id,initial_history_id,initial_after,initial_complete,page_token,scanned_total,connected_at) VALUES (?,?,?,?,?,?,0,NULL,0,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,initial_history_id=excluded.initial_history_id,initial_after=excluded.initial_after,initial_complete=0,page_token=NULL,scanned_total=0,connected_at=excluded.connected_at,last_error=NULL").bind(state.uid,profile.emailAddress,await encrypt(tokens.refresh_token,env),profile.historyId||null,profile.historyId||null,dateFromTimestamp(state.registeredAt),Date.now()).run();
       return Response.redirect("xcard://gmail-connected?status=connected",302);
     } catch(e) {console.error("Gmail OAuth callback failed",e.message);return Response.redirect("xcard://gmail-connected?status=error",302);}
   }
   try {
     const user=await verifyUser(request);
     if(path==="/gmailAuthUrl"&&request.method==="POST") {
-      const state=await makeState(user.sub,env.GMAIL_STATE_SECRET);
+      const body=await request.json().catch(()=>({}));
+      const state=await makeState(user.sub,env.GMAIL_STATE_SECRET,body.registeredAt);
       const auth=new URL("https://accounts.google.com/o/oauth2/v2/auth");
       auth.searchParams.set("client_id",env.GMAIL_CLIENT_ID);auth.searchParams.set("redirect_uri",env.GOOGLE_REDIRECT_URI);auth.searchParams.set("response_type","code");auth.searchParams.set("access_type","offline");auth.searchParams.set("prompt","consent select_account");auth.searchParams.set("scope",GMAIL_SCOPE);auth.searchParams.set("state",state);
       return json({url:auth.toString()},200,headers);
+    }
+    if(path==="/gmailInitializeScan"&&request.method==="POST") {
+      const body=await request.json().catch(()=>({}));
+      const registeredAt=Number(body.registeredAt);
+      if(!Number.isFinite(registeredAt)||registeredAt<=0)throw new Error("Missing XCard registration date");
+      const row=await env.DB.prepare("SELECT registered_at,history_id,connected FROM gmail_connections WHERE uid=?").bind(user.sub).first();
+      if(!row||!row.connected)return json({connected:false},200,headers);
+      if(!row.registered_at) {
+        await env.DB.prepare("UPDATE gmail_connections SET registered_at=?,initial_after=?,initial_history_id=history_id,initial_complete=0,page_token=NULL,history_page_token=NULL,pending_ids=NULL,scanned_total=0,last_error=NULL WHERE uid=?")
+          .bind(Math.min(registeredAt,Date.now()),dateFromTimestamp(registeredAt),user.sub).run();
+        return json({initialized:true},200,headers);
+      }
+      return json({initialized:false},200,headers);
     }
     if(path==="/gmailConnectionStatus"&&request.method==="GET") {
       const row=await env.DB.prepare("SELECT email,initial_complete,last_batch_at,last_batch_count,scanned_total,last_error,connected FROM gmail_connections WHERE uid=?").bind(user.sub).first();
