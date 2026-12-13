@@ -4,6 +4,27 @@ const FIREBASE_PROJECT = "xpord-8a5e5";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1";
+const BANK_DOMAINS = {
+  "kotak.bank.in":"Kotak Mahindra Bank","kotak.com":"Kotak Mahindra Bank",
+  "hdfcbank.com":"HDFC Bank","hdfcbank.net":"HDFC Bank","icicibank.com":"ICICI Bank",
+  "sbi.co.in":"State Bank of India","onlinesbi.sbi":"State Bank of India",
+  "axisbank.com":"Axis Bank","axisbank.co.in":"Axis Bank","pnb.co.in":"Punjab National Bank",
+  "bankofbaroda.com":"Bank of Baroda","canarabank.com":"Canara Bank","unionbankofindia.bank.in":"Union Bank of India",
+  "idfcfirstbank.com":"IDFC FIRST Bank","federalbank.co.in":"Federal Bank","indusind.com":"IndusInd Bank",
+  "yesbank.in":"YES BANK","rblbank.com":"RBL Bank","aubank.in":"AU Small Finance Bank","idbi.co.in":"IDBI Bank",
+  "bandhanbank.com":"Bandhan Bank","indianbank.in":"Indian Bank","centralbankofindia.co.in":"Central Bank of India",
+  "bankofindia.co.in":"Bank of India","uco.bank.in":"UCO Bank","iob.in":"Indian Overseas Bank",
+  "dbs.com":"DBS Bank","hsbc.co.in":"HSBC India","standardchartered.com":"Standard Chartered"
+};
+function bankDomainInfo(value) {
+  const raw=String(value||"").toLowerCase();
+  const email=(raw.match(/[a-z0-9._%+-]+@([a-z0-9.-]+\\.[a-z]{2,})/i)||[])[1];
+  const domain=(email||raw.match(/([a-z0-9.-]+\\.[a-z]{2,})/i)?.[1]||"").replace(/\\.$/,"");
+  const match=Object.keys(BANK_DOMAINS).sort((a,b)=>b.length-a.length).find(d=>domain===d||domain.endsWith("."+d));
+  return match?{domain,name:BANK_DOMAINS[match],email:(raw.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}/i)||[])[0]||""}:null;
+}
+function bankSender(from) { return bankDomainInfo(from); }
+
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -104,6 +125,7 @@ function threeMonthsAgoQueryDate(now=Date.now()) {
 }
 function parseEmail(message) {
   const p=message.payload||{},headers=p.headers||[],subject=header(headers,"subject"),from=header(headers,"from"),date=header(headers,"date");
+  const bank=bankSender(from);if(!bank)return null;
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
   if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
   if(/otp|one.time.password|verification code|login alert|statement is ready/i.test(subject)&&!/(debited|credited|transaction|payment)/i.test(body))return null;
@@ -115,7 +137,7 @@ function parseEmail(message) {
   const reference=(body.match(/(?:UTR|RRN|UPI\s*Ref(?:erence)?|Txn\s*ID|Transaction\s*ID|Ref(?:erence)?\s*(?:No|Number))\s*[:#-]?\s*([A-Z0-9]{8,})/i)||[])[1]||"";
   const timestamp=Date.parse(date)||Number(message.internalDate)||Date.now();
   const clean=body.replace(/\s+/g," ").slice(0,180);
-  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+((from.match(/@([^> ]+)/)||[])[1]||"Bank email"),status:"detected",confidence:reference?"high":"medium",timestamp,note:"Automatically detected from a Gmail transaction email. Check the details against your bank record."};
+  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+bank.name,bankName:bank.name,bankDomain:bank.domain,bankEmail:bank.email,status:"detected",confidence:reference?"high":"medium",timestamp,note:"Automatically detected from a Gmail transaction email. Check the details against your bank record."};
 }
 async function saveMessage(uid,accessToken,messageId,env) {
   try {
@@ -129,13 +151,13 @@ async function syncOne(uid,conn,env) {
   const access=await getAccessToken(conn,env);
   const pending=conn.pending_ids?JSON.parse(conn.pending_ids):[];
   if(pending.length) {
-    const batch=pending.splice(0,50);
+    const batch=pending.splice(0,10);
     for(const id of batch)await saveMessage(uid,access,id,env);
     await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(pending.length?JSON.stringify(pending):null,Date.now(),batch.length,batch.length,uid).run();
     return batch.length;
   }
   if(!conn.initial_complete) {
-    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","50");
+    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","10");
     if(conn.page_token)url.searchParams.set("pageToken",conn.page_token);
     const page=await gmailFetch(url.pathname+url.search,access);
     for(const item of page.messages||[])await saveMessage(uid,access,item.id,env);
@@ -160,7 +182,7 @@ async function syncOne(uid,conn,env) {
     throw e;
   }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  const all=[...ids],batch=all.slice(0,50),remaining=all.slice(50);
+  const all=[...ids],batch=all.slice(0,10),remaining=all.slice(10);
   for(const id of batch)await saveMessage(uid,access,id,env);
   const nextHistoryPage=page.nextPageToken||null;
   let newHistoryId=conn.history_id;
@@ -197,7 +219,7 @@ async function route(request,env) {
     }
     if(path==="/gmailConnectionStatus"&&request.method==="GET") {
       const row=await env.DB.prepare("SELECT email,initial_complete,last_batch_at,last_batch_count,scanned_total,last_error,connected FROM gmail_connections WHERE uid=?").bind(user.sub).first();
-      return json(row&&row.connected?{connected:true,emailAddress:row.email,initialComplete:!!row.initial_complete,lastBatchAt:row.last_batch_at||null,lastBatchCount:row.last_batch_count||0,scannedTotal:row.scanned_total||0,lastError:row.last_error||null}:{connected:false},200,headers);
+      return json(row&&row.connected?{connected:true,emailAddress:row.email,initialComplete:!!row.initial_complete,lastBatchAt:row.last_batch_at||null,lastSyncAt:row.last_batch_at||null,lastBatchCount:row.last_batch_count||0,scannedTotal:row.scanned_total||0,lastError:row.last_error||null}:{connected:false},200,headers);
     }
     if(path==="/gmailGetTransactions"&&request.method==="GET") {
       const cursor=url.searchParams.get("cursor")||"";
@@ -206,7 +228,7 @@ async function route(request,env) {
         const row=await env.DB.prepare("SELECT created_at,id FROM gmail_transactions WHERE uid=? AND id=?").bind(user.sub,cursor).first();
         page=row?await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT 50").bind(user.sub,row.created_at,row.created_at,row.id).all():await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 50").bind(user.sub).all();
       } else page=await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 50").bind(user.sub).all();
-      const items=[];for(const row of page.results||[])items.push(JSON.parse(await decrypt(row.payload,env)));
+      const items=[];for(const row of page.results||[]){const tx=JSON.parse(await decrypt(row.payload,env));if(tx.source!=="gmail"||bankDomainInfo(tx.bankEmail||tx.bankDomain||tx.sourceApp))items.push(tx);}
       const last=page.results?.length?page.results[page.results.length-1].id:cursor;
       return json({items,lastCursor:last,nextCursor:page.results?.length===50?last:null},200,headers);
     }
