@@ -163,7 +163,7 @@ async function syncOne(uid,conn,env) {
     return batch.length;
   }
   if(!conn.initial_complete) {
-    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","3");
+    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||dateFromTimestamp()));url.searchParams.set("maxResults","3");
     if(conn.page_token)url.searchParams.set("pageToken",conn.page_token);
     const page=await gmailFetch(url.pathname+url.search,access);
     for(const item of page.messages||[])await saveMessage(uid,access,item.id,env);
