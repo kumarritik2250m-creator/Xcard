@@ -46,12 +46,12 @@ async function gmailRequest(path,method='GET'){
 }
 async function refreshGmailStatus(){
  try{
-  const previous=Number(LS('xcard.gmail.batchAt'))||0;
+  const previous=Number(LS('xcard.gmail.batchAt.'+user().uid))||0;
   gmailState=await gmailRequest('gmailConnectionStatus');
   if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}else if(!gmailState.lastError)gmailLastError='';
   if(gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
     const synced=await syncTransactionsCloud();
-    if(synced)LS('xcard.gmail.batchAt',String(gmailState.lastBatchAt));
+    if(synced)LS('xcard.gmail.batchAt.'+user().uid,String(gmailState.lastBatchAt));
   }
   notify();return gmailState
  }catch(e){gmailState={...gmailState,error:e.message};notify();return gmailState}
@@ -64,7 +64,7 @@ App.addListener('appUrlOpen',async({url})=>{
   const status=u.searchParams.get('status')||'error';
   if(status==='connected'){
    gmailPopup('Gmail connected','Permission successful. XCard is preparing the full mailbox scan and automatic transaction sync.',true);
-   await refreshGmailStatus();await syncGmailTransactions();
+   await refreshGmailStatus();
    if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
    gmailPopup('Gmail connected','Your Gmail account is connected. Initial history scanning is running in the background. New eligible transactions will sync automatically.');
   }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can try again from Profile.':'Could not complete Gmail authorization. Check Google OAuth configuration and try again.');
