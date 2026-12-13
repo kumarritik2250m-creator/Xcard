@@ -110,3 +110,41 @@ test("Gmail transaction is accepted only when suffix matches a saved bank or car
  assert.equal(matchesSavedAccount("9999",state),false);
  assert.equal(matchesSavedAccount("",state),false);
 });
+
+test("rejects Paytm postpaid cashback offer as a notification transaction",()=>{
+ const text="No Extra Fees + Back! Pay your mobile postpaid bill on Paytm and get flat cashback. Use ₹30.00";
+ const tx=parsePaymentText(text,{source:"notification",packageName:"net.one97.paytm",sourceApp:"net.one97.paytm",postTime:1797178420000,notificationId:"paytm-offer-1"});
+ assert.equal(tx,null);
+});
+test("rejects promotional cashback message from any supported app",()=>{
+ const tx=parsePaymentText("Pay now and get extra cashback of ₹50.00. Limited time offer!",{source:"notification",packageName:"com.phonepe.app",sourceApp:"com.phonepe.app",postTime:1797178420000,notificationId:"phonepe-offer-1"});
+ assert.equal(tx,null);
+});
+test("does not mistake the word postpaid for a completed payment",()=>{
+ const tx=parsePaymentNotice({packageName:"net.one97.paytm",title:"Your postpaid bill is ₹30.00",text:"",postTime:1797178420000});
+ assert.equal(tx,null);
+});
+test("still accepts a real postpaid bill debit notification",()=>{
+ const tx=parsePaymentNotice({packageName:"net.one97.paytm",title:"Payment successful",text:"₹30.00 debited for postpaid bill",postTime:1797178420000});
+ assert.equal(tx.amount,30);
+ assert.equal(tx.direction,"expense");
+});
+
+test("rejects the Paytm postpaid cashback offer shown in the app",()=>{
+ const text="No Extra Fees + Back! Pay your mobile postpaid bill on Paytm and get flat cashback. Use ₹30.00";
+ const tx=parsePaymentText(text,{source:"notification",packageName:"net.one97.paytm",sourceApp:"net.one97.paytm",postTime:1797178420000,notificationId:"paytm-offer-1"});
+ assert.equal(tx,null);
+});
+test("rejects promotional cashback messages from other supported apps",()=>{
+ const tx=parsePaymentText("Pay now and get extra cashback of ₹50.00. Limited time offer!",{source:"notification",packageName:"com.phonepe.app",sourceApp:"com.phonepe.app",postTime:1797178420000,notificationId:"phonepe-offer-1"});
+ assert.equal(tx,null);
+});
+test("does not mistake postpaid for the completed-payment word paid",()=>{
+ const tx=parsePaymentNotice({packageName:"net.one97.paytm",title:"Your postpaid bill is ₹30.00",text:"",postTime:1797178420000});
+ assert.equal(tx,null);
+});
+test("still accepts a real postpaid bill debit notification",()=>{
+ const tx=parsePaymentNotice({packageName:"net.one97.paytm",title:"Payment successful",text:"₹30.00 debited for postpaid bill",postTime:1797178420000});
+ assert.equal(tx.amount,30);
+ assert.equal(tx.direction,"expense");
+});

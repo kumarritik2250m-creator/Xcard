@@ -1,5 +1,6 @@
 import {isDuplicate} from "./ledger.js";
 const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|bankofindia|\bboi\b|ippb|india.?post.?payments|idfc|bank-sms|messaging|android\.mms|miui\.mms/i;
+const promotionalMessage=/\b(?:offer|coupon|voucher|promo(?:tional)?\s*code|discount|scratch\s*card|reward\s*offer|refer(?:ral)?\s+bonus|claim\s+(?:your\s+)?(?:reward|cashback)|limited[- ]time)\b|\b(?:get|flat|extra|instant|up to)\s+(?:flat\s+)?cashback\b|cashback.{0,40}\b(?:offer|claim|use\s+code)\b/i;
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
 const refPattern=/(?:\butr\b|\brrn\b|\bupi\s*ref(?:erence)?\b|\btxn\s*id\b|\btransaction\s*id\b|\bref(?:erence)?(?:\s*no)?\b)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
@@ -15,16 +16,17 @@ function hashText(value=""){
 }
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
- if(/special offer|coupon|voucher|reward offer/i.test(all))return null;
- if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
+ if(promotionalMessage.test(all))return null;
+ const source=String(n.source||"notification");
+ if((source!=="gmail"&&!knownApps.test(pkg+" "+title))||!/(\bpaid\b|\bpayment\b|\bdebit(?:ed)?\b|\bcredit(?:ed)?\b|\breceived\b|\bsent\b|\btransferred\b|\bsuccess(?:ful)?\b|₹|\binr\b|\brs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
- const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credit(?:ed)?|refund|got paid/i.test(all),outgoing=/paid|debit(?:ed)?|sent|transferred/i.test(all);
+ const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\b(?:received|credit(?:ed)?|refund|got paid)\b/i.test(all),outgoing=/\b(?:paid|debit(?:ed)?|sent|transferred)\b/i.test(all);
  if(incoming===outgoing)return null;
- const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
+ const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),appSource=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const accountHint=extractAccountSuffix(all);
- return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||appSource,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||appSource),source,status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
@@ -59,6 +61,6 @@ export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);co
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase(),body=String(text||"");
  if(meta.source==="notification" && !knownApps.test(pkg)) return null;
- if(meta.source==="gmail" && /(special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer)/i.test(body))return null;
+ if(promotionalMessage.test(body))return null;
  return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:body,text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }

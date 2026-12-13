@@ -372,7 +372,7 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.accountMatch==='needs_review'?' · Link account':t.status==='detected'?' · Verify':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
   });
   return out;
 }
@@ -820,8 +820,8 @@ function txMenu(id){
 }
 function txEdit(id){
   var x=txFind(id);if(!x)return;
-  var m=openModal('<h3>Edit transaction</h3><div class="form"><label class="fld"><small>Amount (₹)</small><input id="te-a" inputmode="decimal" value="'+esc(x.amount)+'"></label><label class="fld"><small>Person or merchant</small><input id="te-n" maxlength="80" value="'+esc(x.counterparty||'')+'"></label><label class="fld"><small>Category</small><input id="te-c" maxlength="30" value="'+esc(x.category||'Other')+'"></label><label class="fld"><small>Note</small><input id="te-t" maxlength="180" value="'+esc(x.note||'')+'"></label></div><button class="cta ready" id="te-s">Save changes</button>');
-  $('#te-s',m).onclick=function(){var a=Number($('#te-a',m).value);if(!Number.isFinite(a)||a<=0){toast('Enter a valid amount');return}x.amount=a;x.counterparty=$('#te-n',m).value.trim();x.category=$('#te-c',m).value.trim()||'Other';x.note=$('#te-t',m).value.trim();x.editedAt=Date.now();closeModal();save();render();toast('Transaction updated')};
+  var m=openModal('<h3>Edit transaction</h3><div class="form"><label class="fld"><small>Amount (₹)</small><input id="te-a" inputmode="decimal" value="'+esc(x.amount)+'"></label><label class="fld"><small>Person or merchant</small><input id="te-n" maxlength="80" value="'+esc(x.counterparty||'')+'"></label><label class="fld"><small>Category</small><input id="te-c" maxlength="30" value="'+esc(x.category||'Other')+'"></label><label class="fld"><small>Account (optional)</small><input id="te-ac" maxlength="80" value="'+esc(x.account||'')+'" placeholder="e.g. SBI •••• 1234"></label><label class="fld"><small>Note</small><input id="te-t" maxlength="180" value="'+esc(x.note||'')+'"></label></div><button class="cta ready" id="te-s">Save changes</button>');
+  $('#te-s',m).onclick=function(){var a=Number($('#te-a',m).value);if(!Number.isFinite(a)||a<=0){toast('Enter a valid amount');return}x.amount=a;x.counterparty=$('#te-n',m).value.trim();x.category=$('#te-c',m).value.trim()||'Other';x.account=$('#te-ac',m).value.trim();if(x.account)x.accountMatch='matched';else if(x.source==='gmail')x.accountMatch='needs_review';x.note=$('#te-t',m).value.trim();x.editedAt=Date.now();closeModal();save();render();toast('Transaction updated')};
 }
 function reportModal(){
   if(!window.XLedger){toast('Reports are loading, try again');return}
@@ -945,7 +945,7 @@ app.addEventListener('click',function(e){
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
     case 'gmailImport':
-      if(window.XN&&XN.importGmailTransactions){toast('Connecting Gmail…');XN.importGmailTransactions().then(function(result){render();if(!result.cancelled)toast('Gmail checked '+result.scanned+' emails · '+result.added+' new transactions added')}).catch(function(e){toast((e&&e.message)||'Gmail import failed')})}
+      if(window.XN&&XN.importGmailTransactions){toast('Connecting Gmail…');XN.importGmailTransactions().then(function(result){render();if(!result.cancelled)toast('Gmail '+(result.email||'')+' · '+result.scanned+' checked · '+result.added+' added · '+result.needsReview+' need account link · '+result.ignored+' skipped')}).catch(function(e){toast((e&&e.message)||'Gmail import failed')})}
       else toast('Gmail import is available in the Android app');break;
     case 'cloudSync':
       if(window.XN&&XN.setCloudSync)XN.setCloudSync(!S.cloudSync).then(function(ok){if(ok){render();toast(S.cloudSync?'Automatic transaction cloud sync enabled':'Cloud sync disabled')}else{S.cloudSync=false;save();render()}});
