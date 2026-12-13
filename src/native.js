@@ -268,28 +268,32 @@ async function gmailRequest(path,token){
   }
   return response.json();
 }
-async function importGmailTransactions(){
+async function importGmailTransactions({startup=false}={}){
   if(!Capacitor.isNativePlatform())throw new Error('Gmail import is available in the Android app');
   hold();
   try{
-    const approved=await new Promise(resolve=>{
-      const o=ov('<h2>Connect Gmail</h2><p>XCard will read only bank and payment emails from the last 3 months. It cannot send, delete or modify your emails. You can cancel at any time.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Cancel</button>');
-      o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
-      o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
-    });
-    if(!approved)return {scanned:0,matched:0,added:0,cancelled:true};
+    const alreadyGranted=LS('xcard.gmail.enabled')==='1';
+    if(!alreadyGranted){
+      const approved=await new Promise(resolve=>{
+        const o=ov('<h2>Connect Gmail</h2><p>On this first launch, XCard can read bank and payment emails from the last 3 months. It cannot send, delete or modify emails. Google will ask you to approve read-only access.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
+        o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
+        o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
+      });
+      if(!approved)return {scanned:0,matched:0,added:0,cancelled:true};
+    }
     const authResult=await FirebaseAuthentication.signInWithGoogle({
       scopes:[GMAIL_SCOPE],
-      customParameters:[{key:'prompt',value:'consent'}],
+      ...(alreadyGranted?{}:{customParameters:[{key:'prompt',value:'consent'}]}),
       useCredentialManager:false,skipNativeAuth:true
     });
     const token=authResult&&authResult.credential&&authResult.credential.accessToken;
     if(!token)throw new Error('Google did not return a Gmail access token. Please try connecting Gmail again.');
+    LS('xcard.gmail.enabled','1');
     const messages=[];
     let pageToken='';
-    // Gmail's server-side query limits the import to the most recent three months.
-    for(let page=0;page<50;page++){
-      const query=new URLSearchParams({q:'newer_than:3m {debit debited credit credited received sent spent transferred payment transaction UPI}',maxResults:'100'});
+    // Fetch every message in the last three months; classify locally so bank-specific wording is not missed.
+    for(let page=0;page<100;page++){
+      const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
       if(pageToken)query.set('pageToken',pageToken);
       const list=await gmailRequest('messages?'+query.toString(),token);
       messages.push(...(list.messages||[]));
@@ -503,6 +507,12 @@ async function start(){
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
+  // Gmail permission + 3-month history import are part of first-run onboarding,
+  // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
+  if(online&&Capacitor.isNativePlatform()){
+    try{const result=await importGmailTransactions({startup:true});if(result&&!result.cancelled)A().toast('Gmail history checked: '+result.added+' new transactions added');}
+    catch(e){console.warn('XCard Gmail startup import failed',e&&e.message);A().toast('Gmail import could not finish. You can retry from Profile.')}
+  }
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
