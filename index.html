@@ -527,6 +527,7 @@ function profileHTML(){
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="gmailConnect"><span>Gmail transaction sync<small>'+(XN.gmailState&&XN.gmailState().connected?'Connected · '+esc(XN.gmailState().emailAddress||'Gmail')+(XN.gmailState().initialComplete?' · History scanned':' · Importing full history'):'Connect once to automatically detect transaction emails')+'</small></span><span class="cloud-state">'+(XN.gmailState&&XN.gmailState().connected?'CONNECTED':'CONNECT')+'</span></button>'
    +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
    +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
@@ -940,6 +941,12 @@ app.addEventListener('click',function(e){
     case 'txDel':if(confirm('Delete this transaction? This also removes it from your cloud backup.')){S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted')}break;
     case 'report':reportModal();break;
     case 'importSms':importSmsForm();break;
+    case 'gmailConnect':
+      if(window.XN&&XN.gmailState&&XN.gmailState().connected){
+        if(confirm('Disconnect Gmail automatic transaction sync?'))XN.disconnectGmail().then(render);
+      }else if(window.XN&&XN.connectGmail)XN.connectGmail().then(function(){setTimeout(function(){if(view==='profile')render()},500)});
+      else toast('Gmail sync is available in the Android app');
+      break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
