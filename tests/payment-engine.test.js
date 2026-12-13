@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parsePaymentNotice,parsePaymentText,mergeTransactions,summarize} from "../src/payment-engine.js";
+import {parsePaymentNotice,parsePaymentText,mergeTransactions,summarize,extractAccountSuffix,matchesSavedAccount} from "../src/payment-engine.js";
 
 test("parses an outgoing UPI payment with UTR",()=>{
  const t=parsePaymentNotice({packageName:"com.google.android.apps.nbu.paisa.user",title:"Payment successful",text:"Paid ₹1,250 to Shop UPI Ref 123456789012",postTime:1700000000000});
@@ -93,4 +93,20 @@ test("cloud merge preserves a reversal over an older confirmed copy",()=>{
 test("rejects special-offer notification even when it contains a rupee amount",()=>{
  const tx=parsePaymentNotice({packageName:"com.mobikwik_new",title:"🎁 Special offer +₹50.00 CONFIRM",text:"Other com.mobikwik_new Verify",postTime:1700000000000});
  assert.equal(tx,null);
+});
+
+test("extracts Kotak bank account suffix from a credited transaction email",()=>{
+ const text="Rs.1.00 has been successfully credited to your Kotak Bank Account ending 6548 on 11-12-26 from RETIK KUMAR under UPI Reference Number (RRN) 321185717784.";
+ assert.equal(extractAccountSuffix(text),"6548");
+ const tx=parsePaymentText(text,{source:"gmail",sourceApp:"Gmail · kotak.com",packageName:"kotak.com",postTime:1797084000000,notificationId:"gmail:kotak-1"});
+ assert.equal(tx.amount,1);
+ assert.equal(tx.direction,"income");
+ assert.equal(tx.accountHint,"6548");
+});
+test("Gmail transaction is accepted only when suffix matches a saved bank or card",()=>{
+ const state={banks:[{last4:"6548"}],cards:[{last4:"0807"}]};
+ assert.equal(matchesSavedAccount("6548",state),true);
+ assert.equal(matchesSavedAccount("0807",state),true);
+ assert.equal(matchesSavedAccount("9999",state),false);
+ assert.equal(matchesSavedAccount("",state),false);
 });
