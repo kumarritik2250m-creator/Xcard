@@ -12,14 +12,17 @@ function hashText(value=""){
 }
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
- if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
+ // Promotional/reward prompts are not ledger events, even if they show a rupee amount.
+ // A cashback is accepted only when the message explicitly says it was credited/received.
+ const promotional=/\\b(special\\s+offer|offer|promo(?:tion|code)?|coupon|refer\\s+and\\s+earn|earn\\s+up\\s+to|verify|confirm|claim\\s+now|limited\\s+time|activate\\s+offer)\\b/i.test(all);
+ if(promotional||!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\b(received|credited|refund(?:ed)?|cashback|deposited|deposit|money added|added to wallet)\b/i.test(all),outgoing=/\b(paid|debited|debit|sent|transferred|withdrawn|purchase|spent)\b/i.test(all);
  if(incoming===outgoing)return null;
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
- return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"confirmed",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
