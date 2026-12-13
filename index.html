@@ -387,8 +387,8 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    var time=d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),bank=t.bankName||(t.source==='gmail'?'Bank email':(t.sourceApp||'Manual'));
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((bank.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(bank)+' · '+esc(t.category||'Transfer')+(t.status==='detected'?' · Detected':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small><span class="tx-time">'+esc(time)+' · '+esc(t.source==='gmail'?'Gmail bank alert':(t.sourceApp||'Manual'))+'</span></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
+    var time=d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),source=t.source==='gmail'?'Gmail':t.source==='sms'?'SMS':t.source==='notification'?(t.sourceApp||'UPI app'):'Manual',bank=t.bankName||source,account=String(t.accountHint||t.account||'');
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((bank.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(bank)+(account?' · •••• '+esc(account.slice(-4)):'')+(t.status==='detected'?' · Detected':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small><span class="tx-time">'+esc(time)+' · '+esc(source)+(t.reference?' · UTR '+esc(t.reference):'')+'</span></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
   });
   return out;
 }
