@@ -4,7 +4,7 @@ This replaces the Firebase Cloud Functions Gmail backend. Firebase Authenticatio
 
 ## Cloudflare Free limits to keep in mind
 
-Workers Free currently includes 100,000 requests/day, five Cron Triggers/account, and 10 ms CPU time per Worker/Cron invocation. D1 Free currently includes 5 million rows read/day and 100,000 rows written/day. Gmail mailbox size and Google Gmail API quotas still apply. The initial scan is limited to the previous three months and is deliberately incremental (up to 10 messages per scheduled run) so transactions can be retrieved in small pages while scanning continues. A large mailbox can still take time to finish. Monitor Cloudflare usage and Google API quota.
+Workers Free currently includes 100,000 requests/day, five Cron Triggers/account, and 10 ms CPU time per Worker/Cron invocation. D1 Free currently includes 5 million rows read/day and 100,000 rows written/day. Gmail mailbox size and Google Gmail API quotas still apply. The initial scan is limited to the previous three months and is deliberately incremental (up to 3 messages per scheduled run) so transactions can be retrieved in small pages while scanning continues. A large mailbox can still take time to finish. Monitor Cloudflare usage and Google API quota.
 
 ## 1. Create the D1 database
 
@@ -72,7 +72,7 @@ Commit that app change and run the existing Android APK workflow.
 
 ## Important implementation note
 
-Only allowlisted bank sender domains are parsed; non-bank newsletters and investment digests are ignored. The scheduled handler processes one connected mailbox per tick, with up to 10 messages per run. This first free-tier version is suitable for a single XCard account. Multi-account fairness/queueing should be added before opening this backend to many users. Cloudflare free limits and Gmail API quotas can change; monitor usage. Gmail OAuth External apps in Testing can have refresh tokens expire after 7 days. Production Gmail restricted-scope verification may be required before public distribution.
+Only allowlisted bank sender domains are parsed; non-bank newsletters and investment digests are ignored. The scheduled handler processes one connected mailbox per tick, with up to 3 messages per run. This first free-tier version is suitable for a single XCard account. Multi-account fairness/queueing should be added before opening this backend to many users. Cloudflare free limits and Gmail API quotas can change; monitor usage. Gmail OAuth External apps in Testing can have refresh tokens expire after 7 days. Production Gmail restricted-scope verification may be required before public distribution.
 
 
 After updating an existing deployment, apply the new three-month history-window migration with `npx wrangler d1 migrations apply xcard-gmail --remote`, then deploy the Worker again.
