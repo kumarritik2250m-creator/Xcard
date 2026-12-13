@@ -233,16 +233,22 @@ async function loadWholeApp(){
 // ---- Gmail OAuth connection + server-side background transaction sync
 const GMAIL_API='https://xcard-gmail-backend.kumarritik2250m.workers.dev';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
-function gmailPopup(title,message,busy=false){
- if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
- gmailOverlay=ov('<div class="xgmail-card">'+(busy?'<div class="xspin" aria-label="Processing"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p><button id="xgmail-close">'+(busy?'Continue in background':'OK')+'</button></div>');
- gmailOverlay.classList.add('xgmail');
- gmailOverlay.querySelector('#xgmail-close').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
+function clearGmailOverlay(){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}}
+function gmailNotice(message){if(window.XN&&XN.toast)XN.toast(message);else console.warn(message)}
+function xcardRegisteredAt(){
+ const created=auth&&auth.currentUser&&auth.currentUser.metadata&&auth.currentUser.metadata.creationTime;
+ const value=created?Date.parse(created):NaN;
+ return Number.isFinite(value)&&value>0?value:Date.now();
 }
-async function gmailApi(path,method='GET'){
+async function initializeGmailScan(){
+ if(!gmailState.connected)return;
+ try{await gmailApi('gmailInitializeScan','POST',{registeredAt:xcardRegisteredAt()});}
+ catch(e){console.warn('Gmail scan initialization deferred',e&&e.message)}
+}
+async function gmailApi(path,method='GET',body=null){
  const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
  const token=await u.getIdToken(true);
- const response=await fetch(GMAIL_API+'/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+ const response=await fetch(GMAIL_API+'/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
  let data={};try{data=await response.json()}catch(e){}
  if(!response.ok)throw new Error(data.error||('Gmail server error '+response.status));
  return data;
@@ -277,65 +283,47 @@ async function fetchGmailTransactions(){
 async function refreshGmailStatus({sync=true}={}){
  try{
   gmailState=await gmailApi('gmailConnectionStatus');
-  if(gmailState.connected&&!gmailState.initialComplete)gmailWasScanning=true;
-  if(gmailWasScanning&&gmailState.initialComplete){gmailWasScanning=false;if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail history imported','The initial mailbox scan is complete. Future eligible transaction emails will sync automatically.')}
-  if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}
-  else if(!gmailState.lastError)gmailLastError='';
-  if(sync&&gmailState.connected){
-   const result=await fetchGmailTransactions();
-   if(result.added)A().toast(result.added+' new Gmail transactions saved');
+  if(gmailState.connected){
+   await initializeGmailScan();
+   gmailState=await gmailApi('gmailConnectionStatus');
+   if(sync)await fetchGmailTransactions();
   }
   notify();return gmailState;
- }catch(e){gmailState={...gmailState,error:e.message};notify();throw e}
+ }catch(e){gmailState={...gmailState,error:e.message};notify();console.warn('Gmail background sync deferred',e&&e.message);return gmailState}
 }
 Browser.addListener('browserFinished',async()=>{
- if(!gmailCallbackHandled&&gmailOverlay){
-  try{await refreshGmailStatus();if(gmailState.connected)gmailPopup('Gmail connected','Automatic Gmail transaction sync is active.')}catch(e){gmailPopup('Gmail setup cancelled','Google permission was not completed. You can reconnect from Profile.')}
- }
+ if(!gmailCallbackHandled){try{await refreshGmailStatus({sync:true})}catch(e){console.warn('Gmail callback refresh deferred',e)}}
 });
 App.addListener('appUrlOpen',async({url})=>{
  try{
   const u=new URL(url);if(u.protocol!=='xcard:'||u.hostname!=='gmail-connected')return;
-  gmailCallbackHandled=true;
+  gmailCallbackHandled=true;clearGmailOverlay();
   const status=u.searchParams.get('status')||'error';
   if(status==='connected'){
-   gmailPopup('Gmail connected','Google permission is saved. XCard is importing eligible transaction history and enabling automatic background sync.',true);
    await refreshGmailStatus({sync:true});
-   if(gmailState.initialComplete){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail connected','Your Gmail account is connected. Automatic sync is active.')}
-   else{gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history. Transactions are added automatically; you can continue using XCard.',true)}
-  }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can connect later from Profile.':'Could not complete Gmail authorization. Check Google OAuth setup and try again.');
- }catch(e){gmailPopup('Gmail connection error',String(e.message||e))}
+   gmailNotice('Gmail connected. Background transaction sync is active.');
+  }else gmailNotice('Gmail permission was not completed. You can connect again from Profile.');
+ }catch(e){clearGmailOverlay();console.warn('Gmail callback handling failed',e)}
 });
-async function importGmailTransactions({startup=false}={}){
+async function importGmailTransactions(){
  if(!Capacitor.isNativePlatform())throw new Error('Gmail sync is available in the Android app');
  if(!online)throw new Error('Connect to the internet before connecting Gmail');
  try{
   const status=await refreshGmailStatus({sync:true});
-  if(status.connected){if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history in the background. You do not need to press Import.',true)}return {connected:true}}
-  if(startup&&LS('xcard.gmail.prompted')==='1')return {cancelled:true};
-  const approved=await new Promise(resolve=>{
-   const o=ov('<h2>Connect Gmail</h2><p>Connect once to import the last three months of transaction emails and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
-   o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
-   o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
-  });
-  LS('xcard.gmail.prompted','1');
-  if(!approved)return {cancelled:true};
-  gmailPopup('Connecting Gmail','Preparing secure Google authorization…',true);
-  const result=await gmailApi('gmailAuthUrl','POST');
+  if(status.connected)return {connected:true};
+  const result=await gmailApi('gmailAuthUrl','POST',{registeredAt:xcardRegisteredAt()});
   gmailCallbackHandled=false;
-  gmailPopup('Approve Gmail access','Complete Google’s read-only permission screen. Return to XCard after approval; the first full-history scan will continue automatically.',true);
   await Browser.open({url:result.url,presentationStyle:'fullscreen'});
   return {pending:true};
  }catch(e){
-  if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
-  const msg=(e&&e.message==='Failed to fetch')?'XCard Gmail server is unreachable. Check the Cloudflare Worker deployment and Gmail OAuth configuration.':(e.message||'Could not connect Gmail. Please try again.');
-  gmailPopup('Gmail connection error',msg);
-  throw e;
+  clearGmailOverlay();
+  gmailNotice((e&&e.message==='Failed to fetch')?'Gmail connection is temporarily unavailable. It will retry when the app is online.':(e.message||'Could not connect Gmail.'));
+  console.warn('Gmail connection failed',e);return {error:e.message};
  }
 }
 async function disconnectGmail(){
- try{await gmailApi('gmailDisconnect','POST');gmailState={connected:false,initialComplete:false};notify();gmailPopup('Gmail disconnected','Automatic Gmail transaction sync has been stopped.');return true}
- catch(e){gmailPopup('Could not disconnect Gmail',e.message||'Please try again.');return false}
+ try{await gmailApi('gmailDisconnect','POST');gmailState={connected:false,initialComplete:false};notify();return true}
+ catch(e){gmailNotice('Could not disconnect Gmail. Please try again.');return false}
 }
 // ---- public API used by the app
 let notificationSyncing=false;
@@ -513,11 +501,10 @@ async function start(){
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
-  // Gmail permission + 3-month history import are part of first-run onboarding,
-  // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
+  // Gmail sync resumes silently. The user grants Google permission only from the explicit Profile action.
   if(online&&Capacitor.isNativePlatform()){
-    try{await importGmailTransactions({startup:true});}
-    catch(e){console.warn('XCard Gmail startup sync failed',e&&e.message)}
+    try{await refreshGmailStatus({sync:true});}
+    catch(e){console.warn('XCard Gmail background sync deferred',e&&e.message)}
   }
   if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},15000);
 }
