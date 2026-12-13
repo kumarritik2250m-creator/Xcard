@@ -53,3 +53,21 @@ test("recognizes Android MMS package IDs with a dotted package name",()=>{
  const t=parsePaymentNotice({packageName:"com.android.mms",title:"Payment debited",text:"₹250 debited from your account",postTime:1700000000000});
  assert.equal(t&&t.amount,250);
 });
+
+
+test("recognizes explicit debit wording used by bank alerts",()=>{
+ const t=parsePaymentNotice({packageName:"com.hdfcbank.mobilebanking",title:"Account alert",text:"A debit of INR 2,000.00 was made from your account",postTime:1700000000000,notificationId:"bank-debit-1"});
+ assert.equal(t&&t.amount,2000);
+ assert.equal(t&&t.direction,"expense");
+});
+
+test("recognizes money-added credit wording",()=>{
+ const t=parsePaymentNotice({packageName:"com.sbi.lotusintouch",title:"Account alert",text:"INR 750.00 money added to your account",postTime:1700000000000,notificationId:"bank-credit-1"});
+ assert.equal(t&&t.amount,750);
+ assert.equal(t&&t.direction,"income");
+});
+
+test("does not infer direction from a generic payment success alert",()=>{
+ const t=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"₹250 transaction completed",postTime:1700000000000});
+ assert.equal(t,null);
+});
