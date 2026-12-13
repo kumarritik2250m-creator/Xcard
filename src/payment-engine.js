@@ -31,7 +31,7 @@ export function parsePaymentNotice(n={}) {
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const accountHint=extractAccountSuffix(all);
- return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
@@ -42,7 +42,14 @@ export function mergeTransactions(existing=[],incoming=[]) {
  const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
  const same=(a,b)=>{
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
-  if(ar&&br)return ar===br;
+  if(ar&&br){
+   if(ar!==br)return false;
+   const aa=String(a.accountHint||"").slice(-4),ba=String(b.accountHint||"").slice(-4);
+   // One UTR can appear in two different banks for an own-account transfer.
+   if(aa&&ba&&aa!==ba)return false;
+   if(aa&&ba&&aa===ba&&a.direction!==b.direction)return false;
+   return true;
+  }
   if(String(a.id||"")===String(b.id||""))return true;
   const sa=String(a.source||""),sb=String(b.source||"");
   return (!sa||!sb||sa!==sb)&&isDuplicate(a,b);
