@@ -25,7 +25,7 @@ export function parsePaymentNotice(n={}) {
  if(/special offer|coupon|voucher|reward offer/i.test(all))return null;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
- const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credit(?:ed)?|refund|got paid/i.test(all),outgoing=/paid|debit(?:ed)?|sent|transferred/i.test(all);
+ const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",outgoing=/debit(?:ed)?|withdrawn|paid|sent|transferred/i.test(all),incoming=!outgoing&&/received|credit(?:ed)?|refund|got paid|deposited/i.test(all);
  if(incoming===outgoing)return null;
  const raw=(body||title).replace(/(?:rs\\.?|inr|₹)\\s?[\\d,]+(?:\\.\\d{1,2})?/ig,"").trim(),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const bankMatch=raw.match(/\\b(kotak|bank of india|boi|state bank of india|sbi|hdfc|icici|axis|punjab national bank|pnb|canara|union bank|bank of baroda|bob)\\b/i);
