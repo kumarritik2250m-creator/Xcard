@@ -414,15 +414,16 @@ function infoHTML(){
     return '<div class="newcard"><h1>New card</h1><p>Add a Visa, Mastercard, RuPay or Amex. Xcard works out the network as you type.</p><button class="cta ready" style="margin:0;width:100%" data-act="addCard">Add a card</button></div>';
   }
   var c=S.cards[S.idx];
-  var rows='<div class="row"><span>'+infoIcon('card')+'Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• •••• •••• '+esc(c.last4))+'</b></div>'
+  return '<div class="cbal"><h1>'+money(c.bal)+'</h1><small>'+(c.type==='Credit'?'Available limit':'Balance')+'</small><div style="margin-top:8px"><button class="cx" style="margin:0 auto" data-act="editBal">Edit amount</button></div></div>'
+   +'<div class="info"><h3>Card info</h3><div class="info-card">'
+   +'<div class="row"><span>'+infoIcon('card')+'Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
    +'<div class="row"><span>'+infoIcon('user')+'Cardholder</span><b class="cp">'+esc(c.name)+cpb(c.name)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('calendar')+'Expiry</span><b class="cp">'+esc(c.exp)+cpb(c.exp)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('lock')+'CVV</span><b class="cp">'+(c.cvv?(rev[c.id+'c']?esc(c.cvv):'•'.repeat(c.cvv.length))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'c">'+(rev[c.id+'c']?'Hide':'Show')+'</button>'+cpb(c.cvv):'•••')+'</b></div>'
    +'<div class="row"><span>'+infoIcon('network')+'Network</span><b>'+esc(c.brand)+' '+esc(c.type)+'</b></div>'
-   +'<div class="row"><span>'+infoIcon('shield')+'Status</span><b class="status-value">'+(c.frozen?'Frozen':'Active')+'</b></div>'
-   +(c.sample?'<div class="row"><span>'+infoIcon('card')+'Data</span><b>Sample card</b></div>':'');
-  var copyText='Card: '+c.brand+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,c.brand):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c);
-  return '<div class="info"><h3>Card Info</h3><div class="info-card">'+rows+extraRows(c,'card')+'</div><button class="cta ready info-copy" data-act="copy" data-v="'+esc(copyText)+'">'+I.copy+' &nbsp; Copy all details</button></div>';
+   +'<div class="row"><span>'+infoIcon('shield')+'Status</span><b style="color:'+(c.frozen?'var(--bad)':'var(--good)')+'">'+(c.frozen?'Frozen':'Active')+'</b></div>'
+   +(c.sample?'<div class="row"><span>'+infoIcon('card')+'Data</span><b>Sample card</b></div>':'')
+   +extraRows(c,'card')+'</div><button class="cta ready info-copy" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc('Card: '+c.brand+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,c.brand):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c))+'">'+I.copy+' &nbsp; Copy all details</button></div>';
 }
 function cardsHTML(){
   var slides=S.cards.map(function(c){return '<div class="slide">'+cardP(c)+'</div>'}).join('')
