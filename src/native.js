@@ -2,13 +2,14 @@ import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
 const KS=registerPlugin('XcardKeystore');
 import {App} from '@capacitor/app';
+import {Browser} from '@capacitor/browser';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
-import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
+import {getFirestore,doc,setDoc,getDoc,serverTimestamp,collection,getDocs} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
@@ -24,10 +25,42 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 const st=document.createElement('style');
-st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}`;
+st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}`;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
+const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
+let gmailOverlay=null,gmailState={connected:false,initialComplete:false};
+function gmailPopup(title,message,busy=false){
+ if(gmailOverlay)gmailOverlay.remove();
+ gmailOverlay=ov((busy?'<div class="xspin"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p>'+(busy?'':'<button id="xgclose">OK</button>'));
+ if(!busy)gmailOverlay.querySelector('#xgclose').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
+}
+async function gmailRequest(path,method='GET'){
+ const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
+ const token=await u.getIdToken(true);
+ const response=await fetch(GMAIL_API+'/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+ let data={};try{data=await response.json()}catch(e){}
+ if(!response.ok)throw new Error(data.error||('Server error '+response.status));
+ return data;
+}
+async function refreshGmailStatus(){
+ try{gmailState=await gmailRequest('gmailConnectionStatus');notify();return gmailState}
+ catch(e){gmailState={...gmailState,error:e.message};notify();return gmailState}
+}
+App.addListener('appUrlOpen',async({url})=>{
+ try{
+  const u=new URL(url);if(u.protocol!=='xcard:'||u.hostname!=='gmail-connected')return;
+  const status=u.searchParams.get('status')||'error';
+  if(status==='connected'){
+   gmailPopup('Gmail connected','Permission successful. XCard is preparing the full mailbox scan and automatic transaction sync.',true);
+   await refreshGmailStatus();await syncGmailTransactions();
+   if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+   gmailPopup('Gmail connected','Your Gmail account is connected. Initial history scanning is running in the background. New eligible transactions will sync automatically.');
+  }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can try again from Profile.':'Could not complete Gmail authorization. Check Google OAuth configuration and try again.');
+ }catch(e){gmailPopup('Gmail connection error',String(e.message||e))}
+});
+
 
 // ---- timing guards so system dialogs (camera, fingerprint) don't re-lock the app
 let busy=false;const hold=()=>{busy=true};const release=()=>setTimeout(()=>{busy=false},1500);
@@ -115,9 +148,19 @@ async function runSync(){
 window.addEventListener('online',()=>{online=true;failures=0;if(!booted)bootCloud();else if(isDirty())runSync();notify()});
 window.addEventListener('offline',()=>{online=false;notify()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&online&&isDirty())runSync()});
+async function syncGmailTransactions(){
+ if(!db||!user())return 0;
+ try{
+  const snap=await tmo(getDocs(collection(db,'users',user().uid,'gmailTransactions')));
+  const imported=snap.docs.map(d=>d.data()).filter(x=>x&&x.id);
+  if(imported.length){const state=A().get();state.transactions=mergeTransactions(state.transactions||[],imported);A().set(state)}
+  return imported.length;
+ }catch(e){lastErr=e;console.warn('Gmail transaction fetch failed',e&&e.code);return 0}
+}
 async function syncTransactionsCloud(){
  if(!cloud||!db||!user())return false;
  try{
+  await syncGmailTransactions();
   const local=A().get().transactions||[];
   const ref=transactionsDoc(),remote=await tmo(getDoc(ref));
   const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
@@ -200,6 +243,23 @@ async function loadWholeApp(){
 let notificationSyncing=false;
 window.XN={
   canScan:true,cloud,user,
+  gmailState:()=>gmailState,
+  refreshGmailStatus,
+  async connectGmail(){
+    try{
+      gmailPopup('Connecting Gmail','Securely opening Google permission. Please wait…',true);
+      const result=await gmailRequest('gmailAuthUrl','POST');
+      if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+      gmailPopup('Approve Gmail access','Complete Google’s permission screen. XCard requests read-only access to transaction emails. Return to XCard after approval.',true);
+      await Browser.open({url:result.url,presentationStyle:'fullscreen'});
+      if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+      return true;
+    }catch(e){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail connection error',e.message||'Could not start Gmail connection.');return false}
+  },
+  async disconnectGmail(){
+    try{await gmailRequest('gmailDisconnect','POST');gmailState={connected:false,initialComplete:false};notify();gmailPopup('Gmail disconnected','Automatic Gmail transaction sync has been stopped.');return true}
+    catch(e){gmailPopup('Could not disconnect Gmail',e.message||'Please try again.');return false}
+  },
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
@@ -359,6 +419,8 @@ async function start(){
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
+  await refreshGmailStatus();
+  await syncGmailTransactions();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
