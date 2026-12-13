@@ -137,7 +137,7 @@ const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?lo
 const tmo=(p,ms=20000)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
 let lastErr=null,failures=0,online=navigator.onLine!==false,syncing=false,syncT=null,retryT=null,ver=0,booted=false,reauthing=false;
 const isDirty=()=>LS('xcard.dirty')==='1';
-const hasData=s=>!!s&&((s.cards||[]).length+(s.banks||[]).length+(s.transactions||[]).length>0);
+const hasData=s=>!!s&&((s.cards||[]).length+(s.banks||[]).length>0);
 const notify=()=>window.dispatchEvent(new CustomEvent('xsync'));
 const syncInfo=()=>({state:syncState({online,dirty:isDirty(),failures,lastSync:+LS('xcard.lastSync')||0}),lastSync:+LS('xcard.lastSync')||0,failures,code:(lastErr&&lastErr.code)||(lastErr&&lastErr.message)||''});
 async function runSync(){
@@ -190,7 +190,13 @@ async function syncTransactionsCloud(){
   const local=A().get().transactions||[];
   const [legacy,remote]=await Promise.all([tmo(getDoc(transactionsDoc())),tmo(readAllTransactionDocs())]);
   const old=legacy.exists()?(legacy.data().items||[]):[];
-  const merged=mergeTransactions(mergeTransactions(old,remote),local);
+  let merged=mergeTransactions(old,remote);
+  for(const item of local){
+   const at=merged.findIndex(x=>String(x.id)===String(item.id));
+   if(at>=0)merged[at]=item;
+   else merged=mergeTransactions(merged,[item]);
+  }
+  merged.sort((a,b)=>(Number(b.timestamp)||0)-(Number(a.timestamp)||0));
   await tmo(writeTransactionDocs(merged,remote));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
@@ -235,6 +241,7 @@ async function syncWholeApp(){
  if(!vkey)return null;
  try{
   const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
+  delete st.transactions; // transaction history is stored as individual Firestore documents, never inside the 1 MiB app-state document
   if(!hasData(st)){const r=await tmo(getDoc(appDataDoc()));if(r.exists()&&hasData(r.data().state))return null}   // never overwrite a non-empty backup with an empty phone
   (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
   (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
