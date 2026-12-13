@@ -40,10 +40,7 @@ async function checkState(state, secret) {
   if(!payload||!signature)throw new Error("Invalid OAuth state");
   const expected=await hmac(payload,secret);
   const actual=unb64(signature);
-  if(actual.length!==expected.length||!crypto.subtle.timingSafeEqual) {
-    // Web Crypto does not expose timingSafeEqual in all Workers runtimes; compare every byte.
-    if(actual.length!==expected.length)throw new Error("Invalid OAuth state signature");
-  }
+  if(actual.length!==expected.length)throw new Error("Invalid OAuth state signature");
   let diff=0; for(let i=0;i<expected.length;i++)diff|=expected[i]^actual[i];
   if(diff)throw new Error("Invalid OAuth state signature");
   const data=JSON.parse(decoder.decode(unb64(payload)));
