@@ -104,3 +104,20 @@ test("parses bank credit SMS with credited wording",()=>{
  assert.equal(t&&t.amount,2);
  assert.equal(t&&t.direction,"income");
 });
+
+test("rejects promotional special-offer notifications even when they show an amount",()=>{
+ const t=parsePaymentNotice({packageName:"com.mobikwik_new",title:"🎁 Special offer",text:"Other · +₹50.00 CONFIRM · Verify",postTime:1700000000000});
+ assert.equal(t,null);
+});
+
+test("automatically confirms genuine transactions without a manual confirm step",()=>{
+ const t=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"Sent ₹275 to Shop UPI ref 123456789012",postTime:1700000000000});
+ assert.equal(t&&t.status,"confirmed");
+ assert.equal(t&&t.amount,275);
+});
+
+test("keeps a real Paytm payment when an offer footer follows the payment text",()=>{
+ const t=parsePaymentNotice({packageName:"net.one97.paytm",title:"₹2 sent successfully!",text:"The payee is not on Paytm yet. Refer now & earn up to ₹150 cashback.",postTime:1700000000000});
+ assert.equal(t&&t.amount,2);
+ assert.equal(t&&t.direction,"expense");
+});
