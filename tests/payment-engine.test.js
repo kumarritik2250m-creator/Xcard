@@ -71,3 +71,36 @@ test("does not infer direction from a generic payment success alert",()=>{
  const t=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"₹250 transaction completed",postTime:1700000000000});
  assert.equal(t,null);
 });
+
+
+test("parses IPPB debit SMS with Ref number",()=>{
+ const t=parsePaymentText('A/C X2928 Debit Rs.189.15 for UPI to indian railway on 12-12-26 Ref 321282290671. Avl Bal Rs.322.44. If not you? SMS FREEZE "full a/c" to 7669034700-IPPB',{source:"sms",sourceApp:"AX-IPBMSG-S"});
+ assert.equal(t&&t.amount,189.15);
+ assert.equal(t&&t.direction,"expense");
+ assert.equal(t&&t.reference,"321282290671");
+});
+
+test("parses IPPB incoming UPI credit SMS",()=>{
+ const t=parsePaymentText("You have received a payment of Rs. 1500.00 in a/c X2928 on 04/12/2026 19:39 from sushil kumar pandit thru IPPB. Info: UPI/CREDIT/443254663148.-IPPB",{source:"sms",sourceApp:"AX-IPBMSG-S"});
+ assert.equal(t&&t.amount,1500);
+ assert.equal(t&&t.direction,"income");
+});
+
+test("parses Kotak sent UPI SMS and UPI ref no",()=>{
+ const t=parsePaymentText("Sent Rs.30.00 from XX6548 to Kalip Dwivedy on 17-Nov-26. UPI ref no. 668706218864. Not you? Tap kotk.in/report",{source:"sms",sourceApp:"JD-KOTAKD-S"});
+ assert.equal(t&&t.amount,30);
+ assert.equal(t&&t.direction,"expense");
+ assert.equal(t&&t.reference,"668706218864");
+});
+
+test("parses IDFC credit card spend SMS",()=>{
+ const t=parsePaymentText("Transaction Successful! INR 10.00 spent on your IDFC FIRST Bank Credit Card ending XX0807 at ROBIN DHABA AND KIRANA ST on 05 NOV 2026 at 09:05 PM Avbl Limit: INR 972",{source:"sms",sourceApp:"JM-IDFCFB-S"});
+ assert.equal(t&&t.amount,10);
+ assert.equal(t&&t.direction,"expense");
+});
+
+test("parses bank credit SMS with credited wording",()=>{
+ const t=parsePaymentText("BOF - Rs.2.00 Credited to your Ac XX0482 on 13-12-26 by UPI ref No.812345678901",{source:"sms",sourceApp:"JM-BOFJND-S"});
+ assert.equal(t&&t.amount,2);
+ assert.equal(t&&t.direction,"income");
+});
