@@ -527,6 +527,7 @@ function profileHTML(){
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
+   +'<button class="set" data-act="gmailImport"><span>Import Gmail transactions<small>Read bank/payment emails from the last 3 months · read-only</small></span>'+I.chev+'</button>'
    +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
    +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
@@ -943,6 +944,9 @@ app.addEventListener('click',function(e){
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
       else toast('Notification tracking is available in the Android app');break;
+    case 'gmailImport':
+      if(window.XN&&XN.importGmailTransactions){toast('Connecting Gmail…');XN.importGmailTransactions().then(function(result){render();toast('Gmail checked '+result.scanned+' emails · '+result.added+' new transactions added')}).catch(function(e){toast((e&&e.message)||'Gmail import failed')})}
+      else toast('Gmail import is available in the Android app');break;
     case 'cloudSync':
       if(window.XN&&XN.setCloudSync)XN.setCloudSync(!S.cloudSync).then(function(ok){if(ok){render();toast(S.cloudSync?'Automatic transaction cloud sync enabled':'Cloud sync disabled')}else{S.cloudSync=false;save();render()}});
       else toast('Cloud sync is available in the Android app');break;
