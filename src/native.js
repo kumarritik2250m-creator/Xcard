@@ -202,17 +202,20 @@ async function loadWholeApp(){
   let st=data.state;
   // Migrate any older plaintext app-state transaction list into the encrypted payload.
   const legacyTransactions=Array.isArray(st.transactions)?st.transactions:[];
+  let needsTransactionMigration=legacyTransactions.length>0;
   delete st.transactions;
   if(ok&&data.secrets){
    try{
     const sec=await openWith(vkey,data.secrets);
     (st.cards||[]).forEach(c=>{const x=sec.cards&&sec.cards[c.id];if(x){if(x.num)c.num=x.num;if(x.cvv)c.cvv=x.cvv;if(x.extra&&x.extra.length)c.extra=x.extra}});
     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
-    st.transactions=Array.isArray(sec.transactions)?sec.transactions:legacyTransactions;
+    if(Array.isArray(sec.transactions)){st.transactions=sec.transactions;needsTransactionMigration=false}
+    else st.transactions=legacyTransactions;
    }catch(e){console.warn('XCard could not open secrets',e);st.transactions=legacyTransactions}
   }else st.transactions=legacyTransactions;
   if(isDirty()||(hasData(A().get())&&!hasData(st))){st=mergeAppState(A().get(),st);LS('xcard.dirty','1')}   // unsynced changes, or an empty cloud copy: merge, never overwrite local data
   A().replaceFromCloud(st);
+  if(needsTransactionMigration)LS('xcard.dirty','1');
   if(isDirty())queueCloudSync();
   else if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
   return true;
