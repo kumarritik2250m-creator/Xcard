@@ -73,3 +73,6 @@ Commit that app change and run the existing Android APK workflow.
 ## Important implementation note
 
 The scheduled handler processes one connected mailbox per tick, with a small page of history per run. This first free-tier version is suitable for a single XCard account. Multi-account fairness/queueing should be added before opening this backend to many users. Cloudflare free limits and Gmail API quotas can change; monitor usage. Gmail OAuth External apps in Testing can have refresh tokens expire after 7 days. Production Gmail restricted-scope verification may be required before public distribution.
+
+
+After updating an existing deployment, apply the new three-month history-window migration with `npx wrangler d1 migrations apply xcard-gmail --remote`, then deploy the Worker again.
