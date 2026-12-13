@@ -52,7 +52,8 @@ export function mergeTransactions(existing=[],incoming=[]) {
 export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
 
 export function parsePaymentText(text="",meta={}) {
- const pkg=String(meta.packageName||"").toLowerCase();
+ const pkg=String(meta.packageName||"").toLowerCase(),body=String(text||"");
  if(meta.source==="notification" && !knownApps.test(pkg)) return null;
- return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:String(text||""),text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
+ if(meta.source==="gmail" && /(special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer)/i.test(body))return null;
+ return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:body,text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }
