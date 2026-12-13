@@ -854,7 +854,7 @@ function txMenu(id){
   if(st==='detected'||st==='pending')b+='<button data-act="txFail" data-id="'+esc(id)+'">'+I.minus+'Mark as failed</button>';
   if(st==='confirmed')b+='<button data-act="txRev" data-id="'+esc(id)+'">'+I.conv+'Mark as reversed / refunded</button>';
   b+='<button data-act="txEdit" data-id="'+esc(id)+'">'+I.id+'Edit</button><button class="danger" data-act="txDel" data-id="'+esc(id)+'">'+I.trash+'Delete</button>';
-  openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.bankEmail?' · '+esc(x.bankEmail):'')+(x.reference?' · '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
+  openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.bankName?' · '+esc(x.bankName):'')+(x.accountHint?' · Account •••• '+esc(String(x.accountHint).slice(-4)):'')+(x.source?' · Source '+esc(x.source==='notification'?(x.sourceApp||'UPI app'):x.source):'')+(x.reference?' · UTR '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
 }
 function txEdit(id){
   var x=txFind(id);if(!x)return;
