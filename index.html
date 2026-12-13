@@ -367,7 +367,7 @@ function syncLabel(){
   var m={synced:'SYNCED',idle:'ON',pending:'SYNCING',retrying:'RETRYING','offline-pending':'OFFLINE · PENDING',offline:'OFFLINE'};
   return (m[i.state]||'ON')+(i.state==='retrying'&&i.code?' · '+String(i.code).replace(/^.*\//,'').slice(0,24):'');
 }
-window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel();if(view==='profile'&&window.XN&&XN.gmailState){var y=document.querySelector('#scr')?document.querySelector('#scr').scrollTop:0;render();var n=document.querySelector('#scr');if(n)n.scrollTop=y}});
+window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel();if((view==='profile'||view==='home')&&window.XN&&XN.gmailState){var n=document.querySelector('#scr'),y=n?n.scrollTop:0;render();n=document.querySelector('#scr');if(n)n.scrollTop=y}});
 function gmailSyncHTML(){
  var g=window.XN&&XN.gmailState?XN.gmailState():null;if(!g||!g.connected)return '';
  var when=g.lastSyncAt?new Date(g.lastSyncAt).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Waiting for first sync';
