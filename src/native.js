@@ -12,7 +12,7 @@ import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
-import {parsePaymentText,mergeTransactions} from './payment-engine.js';
+import {parsePaymentText,mergeTransactions,matchesSavedAccount} from './payment-engine.js';
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
@@ -320,6 +320,10 @@ async function importGmailTransactions({startup=false}={}){
             postTime:Number(msg.internalDate)||Date.now(),notificationId:'gmail:'+msg.id
           });
           if(!transaction)return null;
+          // Gmail imports are linked only when the email's masked account/card suffix
+          // matches a bank account or card the user has already saved in XCard.
+          const savedState=A().get();
+          if(!transaction.accountHint||!matchesSavedAccount(transaction.accountHint,savedState))return null;
           if(!transaction.reference)transaction.id='gmail:'+msg.id;
           transaction.source='gmail';
           transaction.sourceApp='Gmail · '+sender;
