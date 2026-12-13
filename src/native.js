@@ -268,78 +268,120 @@ async function gmailRequest(path,token){
   }
   return response.json();
 }
+const gmailConnectedKey=()=> 'xcard.gmail.connected.'+(user()?user().uid:'local');
+const gmailPromptedKey=()=> 'xcard.gmail.prompted.'+(user()?user().uid:'local');
+let gmailImportPromise=null;
 async function importGmailTransactions({startup=false}={}){
   if(!Capacitor.isNativePlatform())throw new Error('Gmail import is available in the Android app');
-  hold();
-  try{
-    const alreadyGranted=LS('xcard.gmail.enabled')==='1';
-    if(!alreadyGranted){
-      const approved=await new Promise(resolve=>{
-        const o=ov('<h2>Connect Gmail</h2><p>On this first launch, XCard can read bank and payment emails from the last 3 months. It cannot send, delete or modify emails. Google will ask you to approve read-only access.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
-        o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
-        o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
+  if(gmailImportPromise)return gmailImportPromise;
+  gmailImportPromise=(async()=>{
+    hold();
+    try{
+      const alreadyConnected=LS(gmailConnectedKey())==='1';
+      if(!alreadyConnected){
+        const approved=await new Promise(resolve=>{
+          const o=ov('<h2>Connect Gmail</h2><p>XCard will request read-only Gmail access to find bank and payment emails from the last 3 months. It cannot send, delete or change emails. You can disconnect this access from your Google Account at any time.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
+          o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
+          o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
+        });
+        if(!approved)return {scanned:0,matched:0,added:0,needsReview:0,cancelled:true};
+      }
+
+      // Android's Firebase Authentication plugin uses Google's Authorization API
+      // when scopes are supplied. Do not send prompt=consent: that custom parameter
+      // is not supported for Google on Android by this plugin.
+      const authResult=await FirebaseAuthentication.signInWithGoogle({
+        scopes:[GMAIL_SCOPE],
+        useCredentialManager:true
       });
-      if(!approved)return {scanned:0,matched:0,added:0,cancelled:true};
+      const token=authResult&&authResult.credential&&authResult.credential.accessToken;
+      if(!token)throw new Error('Google sign-in completed but did not return a Gmail access token. Check the Android Google OAuth setup and try again.');
+
+      // Verify the token against Gmail before remembering that this account is connected.
+      const profile=await gmailRequest('profile',token);
+      if(!profile||!profile.emailAddress)throw new Error('Google did not confirm the Gmail account. Please connect Gmail again.');
+      LS(gmailConnectedKey(),'1');
+      LS('xcard.gmail.email.'+(user()?user().uid:'local'),profile.emailAddress);
+
+      const messages=[];
+      let pageToken='';
+      for(let page=0;page<100;page++){
+        const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
+        if(pageToken)query.set('pageToken',pageToken);
+        const list=await gmailRequest('messages?'+query.toString(),token);
+        messages.push(...(list.messages||[]));
+        pageToken=list.nextPageToken||'';
+        if(!pageToken)break;
+      }
+
+      const parsed=[];
+      let needsReview=0,ignored=0,unreadable=0,linked=0;
+      for(let i=0;i<messages.length;i+=4){
+        const batch=await Promise.all(messages.slice(i,i+4).map(async item=>{
+          try{
+            const msg=await gmailRequest('messages/'+encodeURIComponent(item.id)+'?format=full',token);
+            const headers=(msg.payload&&msg.payload.headers)||[];
+            const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
+            const from=header('From'),subject=header('Subject');
+            const text=subject+'\n'+gmailPayloadText(msg.payload);
+            const promotional=/\b(?:offer|coupon|voucher|promo(?:tional)?\\s*code|discount|scratch\\s*card|reward\\s*offer|refer(?:ral)?\\s+bonus|claim\\s+(?:your\\s+)?(?:reward|cashback)|limited[- ]time)\b|\b(?:get|flat|extra|instant|up to)\\s+(?:flat\\s+)?cashback\b|cashback.{0,40}\b(?:offer|claim|use\\s+code)\b/i.test(text);
+            if(promotional){ignored++;return null;}
+            const completed=/\b(?:debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
+            if(!completed){ignored++;return null;}
+            const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
+            const transaction=parsePaymentText(text,{
+              source:'gmail',sourceApp:'Gmail · '+sender,packageName:sender,
+              postTime:Number(msg.internalDate)||Date.now(),notificationId:'gmail:'+msg.id
+            });
+            if(!transaction){ignored++;return null;}
+
+            // Never guess which saved account owns an email. Keep a valid payment
+            // in history even when the email omits its masked account suffix.
+            const savedState=A().get();
+            if(transaction.accountHint&&matchesSavedAccount(transaction.accountHint,savedState)){
+              transaction.accountMatch='matched';
+              linked++;
+            }else{
+              transaction.accountMatch='needs_review';
+              transaction.note='Gmail payment detected · select the matching account';
+              needsReview++;
+            }
+            if(!transaction.reference)transaction.id='gmail:'+msg.id;
+            transaction.source='gmail';
+            transaction.sourceApp='Gmail · '+sender;
+            if(transaction.accountMatch==='matched')transaction.note='Detected from a bank/payment email';
+            return transaction;
+          }catch(e){
+            unreadable++;
+            console.warn('XCard skipped an unreadable Gmail message',e&&e.message);
+            return null;
+          }
+        }));
+        parsed.push(...batch.filter(Boolean));
+      }
+
+      const current=A().get();
+      const before=(current.transactions||[]).length;
+      current.transactions=mergeTransactions(current.transactions||[],parsed);
+      A().set(current);
+      return {
+        email:profile.emailAddress,scanned:messages.length,matched:parsed.length,
+        linked,needsReview,ignored,unreadable,
+        added:Math.max(0,current.transactions.length-before)
+      };
+    }catch(e){
+      const status=Number(e&&e.status)||0;
+      if(status===401){LS(gmailConnectedKey(),null);LS('xcard.gmail.email.'+(user()?user().uid:'local'),null);}
+      if(status===403)throw new Error('Gmail access denied (403). Check that Gmail API is enabled in Google Cloud and this Gmail account is added as an OAuth test user / the consent screen is approved.');
+      if(status===401)throw new Error('Gmail permission expired or was revoked. Tap Import Gmail transactions and approve access again.');
+      if(e&&e.code==='SIGN_IN_CANCELED')throw new Error('Google permission was cancelled. Tap Import Gmail transactions to try again.');
+      throw e;
+    }finally{
+      release();
     }
-    const authResult=await FirebaseAuthentication.signInWithGoogle({
-      scopes:[GMAIL_SCOPE],
-      ...(alreadyGranted?{}:{customParameters:[{key:'prompt',value:'consent'}]}),
-      useCredentialManager:false,skipNativeAuth:true
-    });
-    const token=authResult&&authResult.credential&&authResult.credential.accessToken;
-    if(!token)throw new Error('Google did not return a Gmail access token. Please try connecting Gmail again.');
-    LS('xcard.gmail.enabled','1');
-    const messages=[];
-    let pageToken='';
-    // Fetch every message in the last three months; classify locally so bank-specific wording is not missed.
-    for(let page=0;page<100;page++){
-      const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
-      if(pageToken)query.set('pageToken',pageToken);
-      const list=await gmailRequest('messages?'+query.toString(),token);
-      messages.push(...(list.messages||[]));
-      pageToken=list.nextPageToken||'';
-      if(!pageToken)break;
-    }
-    const parsed=[];
-    // Small concurrency keeps API usage predictable and avoids flooding Gmail.
-    for(let i=0;i<messages.length;i+=4){
-      const batch=await Promise.all(messages.slice(i,i+4).map(async item=>{
-        try{
-          const msg=await gmailRequest('messages/'+encodeURIComponent(item.id)+'?format=full',token);
-          const headers=(msg.payload&&msg.payload.headers)||[];
-          const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
-          const from=header('From'),subject=header('Subject');
-          const text=subject+'\n'+gmailPayloadText(msg.payload);
-          // Promotions must never become ledger entries. Whole-word matching avoids
-          // treating "postpaid" as the completed-payment verb "paid".
-          if(/\b(?:offer|coupon|voucher|promo(?:tional)?\s*code|discount|scratch\s*card|reward\s*offer|refer(?:ral)?\s+bonus|claim\s+(?:your\s+)?(?:reward|cashback)|limited[- ]time)\b|\b(?:get|flat|extra|instant|up to)\s+(?:flat\s+)?cashback\b|cashback.{0,40}\b(?:offer|claim|use\s+code)\b/i.test(text))return null;
-          const completed=/\b(?:debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
-          if(!completed)return null;
-          const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
-          const transaction=parsePaymentText(text,{
-            source:'gmail',sourceApp:'Gmail · '+sender,packageName:sender,
-            postTime:Number(msg.internalDate)||Date.now(),notificationId:'gmail:'+msg.id
-          });
-          if(!transaction)return null;
-          // Gmail imports are linked only when the email's masked account/card suffix
-          // matches a bank account or card the user has already saved in XCard.
-          const savedState=A().get();
-          if(!transaction.accountHint||!matchesSavedAccount(transaction.accountHint,savedState))return null;
-          if(!transaction.reference)transaction.id='gmail:'+msg.id;
-          transaction.source='gmail';
-          transaction.sourceApp='Gmail · '+sender;
-          transaction.note='Detected from a bank/payment email';
-          return transaction;
-        }catch(e){console.warn('Skipping unreadable Gmail message',e&&e.message);return null}
-      }));
-      parsed.push(...batch.filter(Boolean));
-    }
-    const current=A().get();
-    const before=(current.transactions||[]).length;
-    current.transactions=mergeTransactions(current.transactions||[],parsed);
-    A().set(current);
-    return {scanned:messages.length,matched:parsed.length,added:Math.max(0,current.transactions.length-before)};
-  }finally{release()}
+  })();
+  try{return await gmailImportPromise;}
+  finally{gmailImportPromise=null;}
 }
 
 // ---- public API used by the app
@@ -512,11 +554,17 @@ async function start(){
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
-  // Gmail permission + 3-month history import are part of first-run onboarding,
-  // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
-  if(online&&Capacitor.isNativePlatform()){
-    try{const result=await importGmailTransactions({startup:true});if(result&&!result.cancelled)A().toast('Gmail history checked: '+result.added+' new transactions added');}
-    catch(e){console.warn('XCard Gmail startup import failed',e&&e.message);A().toast('Gmail import could not finish. You can retry from Profile.')}
+  // Ask for Gmail access only once during first-run onboarding. Later imports
+  // are user-triggered from Profile, avoiding an unexpected Google flow on every launch.
+  if(online&&Capacitor.isNativePlatform()&&LS(gmailPromptedKey())!=='1'&&LS(gmailConnectedKey())!=='1'){
+    LS(gmailPromptedKey(),'1');
+    try{
+      const result=await importGmailTransactions({startup:true});
+      if(result&&!result.cancelled)A().toast('Gmail connected: '+result.email+' · '+result.added+' transactions imported');
+    }catch(e){
+      console.warn('XCard Gmail first-run import failed',e&&e.message);
+      A().toast((e&&e.message)||'Gmail import could not finish. Retry from Profile.');
+    }
   }
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
