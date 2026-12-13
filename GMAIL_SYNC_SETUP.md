@@ -14,7 +14,7 @@ Follow the new setup guide:
 - OAuth refresh tokens and imported transaction payloads are encrypted before D1 storage.
 - The app continues to merge imported transactions into its existing encrypted transaction ledger.
 - The Worker scans historical Gmail in resumable batches and uses Gmail History API for future messages.
-- A Cloudflare Cron Trigger runs every 15 minutes.
+- A Cloudflare Cron Trigger runs every 5 minutes.
 
 ## Required setup
 
@@ -28,4 +28,4 @@ Follow the new setup guide:
 
 ## Free-tier notes
 
-Cloudflare Free has published request, CPU, Cron and D1 quotas; Gmail API quotas also apply. The first Worker implementation processes one connected mailbox per scheduled tick and scans 20 messages per run. Large inboxes can take time. See Cloudflare's current [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing/limits](https://developers.cloudflare.com/workers/platform/pricing/). Gmail OAuth apps in Testing may have refresh tokens expire after seven days; public distribution may require Google verification for Gmail restricted scopes.
+Cloudflare Free has published request, CPU, Cron and D1 quotas; Gmail API quotas also apply. The first Worker implementation processes one connected mailbox per scheduled tick and scans 10 messages per run. Only allowlisted bank sender domains are imported; non-bank sender emails are filtered out. Large inboxes can take time. See Cloudflare's current [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 pricing/limits](https://developers.cloudflare.com/workers/platform/pricing/). Gmail OAuth apps in Testing may have refresh tokens expire after seven days; public distribution may require Google verification for Gmail restricted scopes.
