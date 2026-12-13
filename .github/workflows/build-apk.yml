@@ -2,9 +2,9 @@ name: Build Xcard APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, security-hardening, feat/gmail-transaction-import]
+    branches: [main, security-hardening, feat/gmail-transaction-import, fix/block-promotional-offer-notifications]
   pull_request:
-    branches: [main]
+    branches: [main, feat/gmail-transaction-import]
 jobs:
   build:
     runs-on: ubuntu-latest
