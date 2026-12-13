@@ -29,7 +29,10 @@ public class XcardNotificationReaderPlugin extends Plugin {
    JSONArray old=new JSONArray(raw);XcardNotificationStore store=new XcardNotificationStore(getContext());
    for(int i=0;i<old.length();i++){
     JSONObject item=old.getJSONObject(i);
-    if(!item.has("eventId"))item.put("eventId","legacy:"+java.util.UUID.randomUUID().toString());
+    if(!item.has("eventId")){
+     String legacy=item.optString("packageName")+"|"+item.optLong("postTime")+"|"+item.optString("title")+"|"+item.optString("text");
+     item.put("eventId","legacy:"+java.util.UUID.nameUUIDFromBytes(legacy.getBytes("UTF-8")).toString());
+    }
     store.insert(item);
    }
    p.edit().remove("queue").commit();
@@ -38,7 +41,8 @@ public class XcardNotificationReaderPlugin extends Plugin {
  private void peekQueue(PluginCall call){
   try{
    migrateLegacyQueue();
-   int limit=call.getInt("limit",200);
+   Integer requestedLimit=call.getInt("limit");
+   int limit=requestedLimit==null?200:requestedLimit;
    if(limit<1)limit=200;if(limit>500)limit=500;
    JSONArray items=new XcardNotificationStore(getContext()).peek(limit);
    JSArray out=new JSArray();
@@ -51,7 +55,8 @@ public class XcardNotificationReaderPlugin extends Plugin {
  @PluginMethod public void drain(PluginCall call){peekQueue(call);}
  @PluginMethod public void ack(PluginCall call){
   try{
-   JSONArray ids=call.getArray("ids",new JSArray());
+   JSArray ids=call.getArray("ids");
+   if(ids==null)ids=new JSArray();
    int removed=new XcardNotificationStore(getContext()).ack(ids);
    JSObject result=new JSObject();result.put("removed",removed);call.resolve(result);
   }catch(Exception e){call.reject("Unable to acknowledge processed notifications",e);}

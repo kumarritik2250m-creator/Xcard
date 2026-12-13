@@ -22,7 +22,12 @@ final class XcardNotificationStore extends SQLiteOpenHelper {
  private static final String DB="xcard_notification_queue.db";
  private static final int VERSION=1;
  private static final String ALIAS="xcard.notification.queue.v1";
- XcardNotificationStore(Context context){super(context,DB,null,VERSION);}
+ private static XcardNotificationStore instance;
+ static synchronized XcardNotificationStore get(Context context){
+  if(instance==null)instance=new XcardNotificationStore(context.getApplicationContext());
+  return instance;
+ }
+ private XcardNotificationStore(Context context){super(context,DB,null,VERSION);}
  @Override public void onCreate(SQLiteDatabase db){
   db.execSQL("CREATE TABLE notification_queue (event_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)");
   db.execSQL("CREATE INDEX notification_queue_created ON notification_queue(created_at)");
