@@ -15,7 +15,9 @@ export function parsePaymentNotice(n={}) {
  // Promotional/reward prompts are not ledger events, even if they show a rupee amount.
  // A cashback is accepted only when the message explicitly says it was credited/received.
  const promotional=/\\b(special\\s+offer|offer|promo(?:tion|code)?|coupon|refer\\s+and\\s+earn|earn\\s+up\\s+to|verify|confirm|claim\\s+now|limited\\s+time|activate\\s+offer)\\b/i.test(all);
- if(promotional||!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\\.?)/i.test(all))return null;
+ const explicitTransaction=/\\b(debited|debit|credited|credit|received|sent|paid|transferred|spent|withdrawn|deposited)\\b/i.test(all);
+ const offerTitle=/\\b(special\\s+offer|offer|promo(?:tion|code)?|coupon|verify|confirm|claim\\s+now)\\b/i.test(title);
+ if((offerTitle||(promotional&&!explicitTransaction))||!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\b(received|credited|refund(?:ed)?|cashback|deposited|deposit|money added|added to wallet)\b/i.test(all),outgoing=/\b(paid|debited|debit|sent|transferred|withdrawn|purchase|spent)\b/i.test(all);
  if(incoming===outgoing)return null;
