@@ -419,7 +419,7 @@ function infoHTML(){
    +'<div class="row"><span>'+infoIcon('card')+'Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
    +'<div class="row"><span>'+infoIcon('user')+'Cardholder</span><b class="cp">'+esc(c.name)+cpb(c.name)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('calendar')+'Expiry</span><b class="cp">'+esc(c.exp)+cpb(c.exp)+'</b></div>'
-   +'<div class="row"><span>'+infoIcon('lock')+'CVV</span><b class="cp">'+(c.cvv?(rev[c.id+'c']?esc(c.cvv):'•'.repeat(c.cvv.length))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'c">'+(rev[c.id+'c']?'Hide':'Show')+'</button>'+cpb(c.cvv):'•••')+'</b></div>'
+   +'<div class="row"><span>'+infoIcon('lock')+'CVV</span><b class="cp">'+(c.cvv?(rev[c.id+'c']?esc(c.cvv):'•'.repeat(c.cvv.length))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'c">'+(rev[c.id+'c']?'Hide':'Show')+'</button>':'•••')+'</b></div>'
    +'<div class="row"><span>'+infoIcon('network')+'Network</span><b>'+esc(c.brand)+' '+esc(c.type)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('shield')+'Status</span><b style="color:'+(c.frozen?'var(--bad)':'var(--good)')+'">'+(c.frozen?'Frozen':'Active')+'</b></div>'
    +(c.sample?'<div class="row"><span>'+infoIcon('card')+'Data</span><b>Sample card</b></div>':'')
