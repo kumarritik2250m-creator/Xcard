@@ -75,9 +75,9 @@ export function mergeChannelTransactions(existing = [], incoming = []) {
         Number(x.amount) === Number(item.amount) &&
         x.direction === item.direction &&
         Math.abs(Number(x.timestamp || 0) - Number(item.timestamp || 0)) <= 5 * 60 * 1000 &&
-        (!norm(x.counterparty) || !norm(item.counterparty) ||
-          norm(x.counterparty).includes(norm(item.counterparty)) ||
-          norm(item.counterparty).includes(norm(x.counterparty)))
+        !!norm(x.counterparty) && !!norm(item.counterparty) &&
+        (norm(x.counterparty).includes(norm(item.counterparty)) ||
+          norm(item.counterparty).includes(norm(x.counterparty)) )
       );
     }
     if (index < 0) {
