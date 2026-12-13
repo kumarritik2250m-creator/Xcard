@@ -13,6 +13,7 @@ import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
+import {parseBankMessage,mergeChannelTransactions} from './multichannel-import.js';
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
@@ -204,8 +205,8 @@ window.XN={
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
   queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
-  parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
-  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
+  parseSms(text){return parseBankMessage(text,{sourceApp:'Bank SMS'})},
+  importSms(text){const t=parseBankMessage(text,{sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeChannelTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
   async requestStartupPermissions(){
     try{await Camera.requestPermissions({permissions:['camera']})}catch(e){console.warn('Camera permission request',e)}
@@ -239,7 +240,7 @@ window.XN={
         if(found.length){
           const current=A().get();
           const before=(current.transactions||[]).length;
-          current.transactions=mergeTransactions(current.transactions||[],found);
+          current.transactions=mergeChannelTransactions(current.transactions||[],found);
           A().set(current);
           added+=Math.max(0,current.transactions.length-before);
         }
