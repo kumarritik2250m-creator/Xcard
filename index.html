@@ -812,7 +812,6 @@ function txFind(id){return (S.transactions||[]).find(function(x){return x.id===i
 function txSet(id,next){var x=txFind(id);if(!x)return;var ok;if(window.XLedger)ok=XLedger.transition(x,next);else if(x.status!==next){x.status=next;ok=true}if(ok){save();render();toast({confirmed:'Transaction confirmed',failed:'Marked as failed',reversed:'Marked as reversed'}[next])}else toast('Already '+(x.status||'confirmed'))}
 function txMenu(id){
   var x=txFind(id);if(!x)return;var st=x.status||'confirmed',b='';
-  if(st==='detected'||st==='pending')b+='<button data-act="txConf" data-id="'+esc(id)+'">'+I.check+'Confirm</button><button data-act="txFail" data-id="'+esc(id)+'">'+I.minus+'Mark as failed</button>';
   if(st==='confirmed')b+='<button data-act="txRev" data-id="'+esc(id)+'">'+I.conv+'Mark as reversed / refunded</button>';
   b+='<button data-act="txEdit" data-id="'+esc(id)+'">'+I.id+'Edit</button><button class="danger" data-act="txDel" data-id="'+esc(id)+'">'+I.trash+'Delete</button>';
   openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.reference?' · '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
