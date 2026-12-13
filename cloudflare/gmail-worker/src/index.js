@@ -98,6 +98,10 @@ function collectParts(part,out=[]) {
   return out;
 }
 function header(headers,name) {return (headers||[]).find(h=>String(h.name).toLowerCase()===name.toLowerCase())?.value||"";}
+function threeMonthsAgoQueryDate(now=Date.now()) {
+  const d=new Date(now);d.setUTCMonth(d.getUTCMonth()-3);
+  return d.getUTCFullYear()+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+"/"+String(d.getUTCDate()).padStart(2,"0");
+}
 function parseEmail(message) {
   const p=message.payload||{},headers=p.headers||[],subject=header(headers,"subject"),from=header(headers,"from"),date=header(headers,"date");
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
@@ -125,13 +129,13 @@ async function syncOne(uid,conn,env) {
   const access=await getAccessToken(conn,env);
   const pending=conn.pending_ids?JSON.parse(conn.pending_ids):[];
   if(pending.length) {
-    const batch=pending.splice(0,20);
+    const batch=pending.splice(0,50);
     for(const id of batch)await saveMessage(uid,access,id,env);
     await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(pending.length?JSON.stringify(pending):null,Date.now(),batch.length,batch.length,uid).run();
     return batch.length;
   }
   if(!conn.initial_complete) {
-    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:1970/01/01");url.searchParams.set("maxResults","20");
+    const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:"+(conn.initial_after||threeMonthsAgoQueryDate()));url.searchParams.set("maxResults","50");
     if(conn.page_token)url.searchParams.set("pageToken",conn.page_token);
     const page=await gmailFetch(url.pathname+url.search,access);
     for(const item of page.messages||[])await saveMessage(uid,access,item.id,env);
@@ -156,7 +160,7 @@ async function syncOne(uid,conn,env) {
     throw e;
   }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  const all=[...ids],batch=all.slice(0,20),remaining=all.slice(20);
+  const all=[...ids],batch=all.slice(0,50),remaining=all.slice(50);
   for(const id of batch)await saveMessage(uid,access,id,env);
   const nextHistoryPage=page.nextPageToken||null;
   let newHistoryId=conn.history_id;
@@ -179,7 +183,7 @@ async function route(request,env) {
       if(!tokens.refresh_token)throw new Error("Google did not return a refresh token; reconnect and approve offline access.");
       const access=tokens.access_token;
       const profile=await gmailFetch("/users/me/profile",access);
-      await env.DB.prepare("INSERT INTO gmail_connections (uid,email,refresh_token,history_id,initial_history_id,initial_complete,page_token,scanned_total,connected_at) VALUES (?,?,?,?,?,0,NULL,0,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,initial_history_id=excluded.initial_history_id,initial_complete=0,page_token=NULL,scanned_total=0,connected_at=excluded.connected_at,last_error=NULL").bind(state.uid,profile.emailAddress,await encrypt(tokens.refresh_token,env),profile.historyId||null,profile.historyId||null,Date.now()).run();
+      await env.DB.prepare("INSERT INTO gmail_connections (uid,email,refresh_token,history_id,initial_history_id,initial_after,initial_complete,page_token,scanned_total,connected_at) VALUES (?,?,?,?,?,?,0,NULL,0,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,initial_history_id=excluded.initial_history_id,initial_after=excluded.initial_after,initial_complete=0,page_token=NULL,scanned_total=0,connected_at=excluded.connected_at,last_error=NULL").bind(state.uid,profile.emailAddress,await encrypt(tokens.refresh_token,env),profile.historyId||null,profile.historyId||null,threeMonthsAgoQueryDate(),Date.now()).run();
       return Response.redirect("xcard://gmail-connected?status=connected",302);
     } catch(e) {console.error("Gmail OAuth callback failed",e.message);return Response.redirect("xcard://gmail-connected?status=error",302);}
   }
@@ -200,11 +204,11 @@ async function route(request,env) {
       let page;
       if(cursor) {
         const row=await env.DB.prepare("SELECT created_at,id FROM gmail_transactions WHERE uid=? AND id=?").bind(user.sub,cursor).first();
-        page=row?await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT 200").bind(user.sub,row.created_at,row.created_at,row.id).all():await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 200").bind(user.sub).all();
-      } else page=await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 200").bind(user.sub).all();
+        page=row?await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? AND (created_at>? OR (created_at=? AND id>?)) ORDER BY created_at,id LIMIT 50").bind(user.sub,row.created_at,row.created_at,row.id).all():await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 50").bind(user.sub).all();
+      } else page=await env.DB.prepare("SELECT id,payload FROM gmail_transactions WHERE uid=? ORDER BY created_at,id LIMIT 50").bind(user.sub).all();
       const items=[];for(const row of page.results||[])items.push(JSON.parse(await decrypt(row.payload,env)));
       const last=page.results?.length?page.results[page.results.length-1].id:cursor;
-      return json({items,lastCursor:last,nextCursor:page.results?.length===200?last:null},200,headers);
+      return json({items,lastCursor:last,nextCursor:page.results?.length===50?last:null},200,headers);
     }
     if(path==="/gmailDisconnect"&&request.method==="POST") {
       const row=await env.DB.prepare("SELECT refresh_token FROM gmail_connections WHERE uid=?").bind(user.sub).first();
