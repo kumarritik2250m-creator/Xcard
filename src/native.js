@@ -25,7 +25,7 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 const st=document.createElement('style');
-st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}`;
+st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}.xo.xgmail{background:#050817bb;backdrop-filter:blur(5px);padding:20px}.xo.xgmail .xgmail-card{width:min(100%,340px);background:linear-gradient(160deg,#18285d,#090d20);border:1px solid #ffffff1a;border-radius:22px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 18px 60px #0008}.xo.xgmail .xgmail-card h2{font-size:19px}.xo.xgmail .xgmail-card p{font-size:13px}.xo.xgmail .xgmail-card button{height:46px;min-width:180px;font-size:14px}.xo.xgmail .xgmail-card svg{width:38px}.xo.xgmail .xspin{width:22px;height:22px;border-width:2px}`;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
@@ -235,9 +235,10 @@ async function loadWholeApp(){
 const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
- // Gmail status/progress is non-blocking: never cover the app with a full-screen animated dialog.
  if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
- if(!busy&&title)A().toast(title+(message?' · '+message:''));
+ gmailOverlay=ov('<div class="xgmail-card">'+(busy?'<div class="xspin" aria-label="Processing"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p><button id="xgmail-close">'+(busy?'Continue in background':'OK')+'</button></div>');
+ gmailOverlay.classList.add('xgmail');
+ gmailOverlay.querySelector('#xgmail-close').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
 }
 async function gmailApi(path,method='GET'){
  const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
@@ -320,7 +321,8 @@ async function importGmailTransactions({startup=false}={}){
   return {pending:true};
  }catch(e){
   if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
-  gmailPopup('Gmail connection error',e.message||'Could not connect Gmail. Please try again.');
+  const msg=(e&&e.message==='Failed to fetch')?'XCard Gmail server is unreachable. Firebase Functions deployment and Gmail OAuth secrets must be configured.':(e.message||'Could not connect Gmail. Please try again.');
+  gmailPopup('Gmail connection error',msg);
   throw e;
  }
 }
@@ -506,8 +508,8 @@ async function start(){
   // Gmail permission + 3-month history import are part of first-run onboarding,
   // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
   if(online&&Capacitor.isNativePlatform()){
-    // Do not call Gmail endpoints or show connection errors on every app launch.
-    // Gmail connection is initiated only when the user opens the Profile setting.
+    try{await importGmailTransactions({startup:true});}
+    catch(e){console.warn('XCard Gmail startup sync failed',e&&e.message)}
   }
   if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},5*60*1000);
 }
