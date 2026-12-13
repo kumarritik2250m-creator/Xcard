@@ -129,7 +129,7 @@ function parseEmail(message) {
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
   // Require an explicit account/card suffix so unrelated bank marketing alerts are ignored.
   const suffixText=subject+" "+body;
-  const suffixMatch=suffixText.match(/(?:ending|ends with|last 4|xx+)\\D{0,8}(\\d{4})\\b/i) || suffixText.match(/(?:card|account|a\\/c|acct)\\s*(?:no\\.?\\s*)?(?:xx+|x{2,})\\s*(\\d{4})\\b/i);
+  const suffixMatch=suffixText.match(/(?:ending|ends with|last 4|xx+)\D{0,8}(\d{4})\b/i) || suffixText.match(/(?:card|account|a\/c|acct)\s*(?:no\\.?\s*)?(?:xx+|x{2,})\s*(\d{4})\b/i);
   const accountHint=suffixMatch?(suffixMatch[1]||""):"";
   if(!accountHint)return null;
   if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
