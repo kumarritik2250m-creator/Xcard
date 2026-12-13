@@ -324,8 +324,6 @@ async function importGmailTransactions({startup=false}={}){
             const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
             const from=header('From'),subject=header('Subject');
             const text=subject+'\n'+gmailPayloadText(msg.payload);
-            const promotional=/\b(?:offer|coupon|voucher|promo(?:tional)?\\s*code|discount|scratch\\s*card|reward\\s*offer|refer(?:ral)?\\s+bonus|claim\\s+(?:your\\s+)?(?:reward|cashback)|limited[- ]time)\b|\b(?:get|flat|extra|instant|up to)\\s+(?:flat\\s+)?cashback\b|cashback.{0,40}\b(?:offer|claim|use\\s+code)\b/i.test(text);
-            if(promotional){ignored++;return null;}
             const completed=/\b(?:debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
             if(!completed){ignored++;return null;}
             const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
@@ -371,7 +369,7 @@ async function importGmailTransactions({startup=false}={}){
       };
     }catch(e){
       const status=Number(e&&e.status)||0;
-      if(status===401){LS(gmailConnectedKey(),null);LS('xcard.gmail.email.'+(user()?user().uid:'local'),null);}
+      if(status===401||status===403){LS(gmailConnectedKey(),null);LS('xcard.gmail.email.'+(user()?user().uid:'local'),null);}
       if(status===403)throw new Error('Gmail access denied (403). Check that Gmail API is enabled in Google Cloud and this Gmail account is added as an OAuth test user / the consent screen is approved.');
       if(status===401)throw new Error('Gmail permission expired or was revoked. Tap Import Gmail transactions and approve access again.');
       if(e&&e.code==='SIGN_IN_CANCELED')throw new Error('Google permission was cancelled. Tap Import Gmail transactions to try again.');
