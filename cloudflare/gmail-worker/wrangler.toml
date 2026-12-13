@@ -1,0 +1,17 @@
+name = "xcard-gmail-backend"
+main = "src/index.js"
+compatibility_date = "2026-12-13"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+FIREBASE_PROJECT_ID = "xpord-8a5e5"
+GOOGLE_REDIRECT_URI = "https://xcard-gmail-backend.REPLACE_WITH_YOUR_SUBDOMAIN.workers.dev/gmailOAuthCallback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "xcard-gmail"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
