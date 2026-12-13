@@ -256,10 +256,11 @@ async function fetchGmailTransactions(){
  const u=auth&&auth.currentUser;if(!u)return {added:0,more:false};
  const key='xcard.gmail.cursor.'+u.uid,cursor=LS(key)||'';
  const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
- const items=(Array.isArray(data.items)?data.items:[]).filter(isBankGmailTransaction);
+ const savedState=A().get();
+ const items=(Array.isArray(data.items)?data.items:[]).filter(t=>isBankGmailTransaction(t)&&/^\\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),savedState));
  const current=A().get(),before=(current.transactions||[]).length;
  // Remove previously imported non-bank Gmail alerts (e.g. Groww digests) from local ledger.
- const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||isBankGmailTransaction(t));
+ const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||(isBankGmailTransaction(t)&&/^\\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),current)));
  const merged=mergeTransactions(retained,items);
  if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current)}
  const added=Math.max(0,merged.length-before);
