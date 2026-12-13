@@ -41,7 +41,7 @@ function parseEmail(message){const p=message.payload||{},headers=p.headers||[],s
  const clean=body.replace(/\s+/g," ").slice(0,180);
  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference:ref,source:"gmail",sourceApp:"Gmail · "+(from.match(/@([^> ]+)/)||[])[1]||"Bank email",status:"detected",confidence:ref?"high":"medium",timestamp:dateMs,note:"Detected from a Gmail transaction email. Verify before confirming."};
 }
-async function saveMessage(uid,gmail,id){try{const {data}=await gmail.users.messages.get({userId:"me",id,format:"full"});const tx=parseEmail(data);if(tx)await db.doc(`users/${uid}/gmailTransactions/${tx.id.replace(/[^a-zA-Z0-9_-]/g,"_")}`).set(tx,{merge:true});}catch(e){if(e.code!==404)throw e}}
+async function saveMessage(uid,gmail,id){try{const {data}=await gmail.users.messages.get({userId:"me",id,format:"full"});const tx=parseEmail(data);if(tx)await db.doc(`users/${uid}/transactionItems/${tx.id.replace(/[^a-zA-Z0-9_-]/g,"_")}`).set(tx,{merge:true});}catch(e){if(e.code!==404)throw e}}
 async function getGmail(uid,conn){const refresh=decrypt(conn.refreshToken);const client=oauth();client.setCredentials({refresh_token:refresh});const gmail=google.gmail({version:"v1",auth:client});return {gmail,client}}
 async function processUser(uid,ref,conn){const {gmail,client}=await getGmail(uid,conn);let scanned=0;
  if(!conn.initialComplete){
