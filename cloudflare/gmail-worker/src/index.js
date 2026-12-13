@@ -127,6 +127,10 @@ function parseEmail(message) {
   const p=message.payload||{},headers=p.headers||[],subject=header(headers,"subject"),from=header(headers,"from"),date=header(headers,"date");
   const bank=bankSender(from);if(!bank)return null;
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
+  // Require an explicit account/card suffix so unrelated bank marketing alerts are ignored.
+  const suffixMatch=(subject+" "+body).match(/(?:debit\\s+card|credit\\s+card|card|account|a\\/?c|acct)(?:\\s*(?:no\\.?|number))?\\s*(?:ending|ends?\\s*with|last\\s*4|xx+|x{2,})\\s*[:#-]?\\s*(\\d{4})\\b|\\b(?:card|account|a\\/?c|acct)\\s*(?:xx+|x{2,})\\s*(\\d{4})\\b/i);
+  const accountHint=suffixMatch?(suffixMatch[1]||suffixMatch[2]||""):"";
+  if(!accountHint)return null;
   if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
   if(/otp|one.time.password|verification code|login alert|statement is ready/i.test(subject)&&!/(debited|credited|transaction|payment)/i.test(body))return null;
   const matches=[...body.matchAll(/(?:₹|\bINR\s*|\bRs\.?\s*)([\d,]+(?:\.\d{1,2})?)/gi),...body.matchAll(/([\d,]+(?:\.\d{1,2})?)\s*(?:INR|rupees)/gi)];
@@ -137,7 +141,7 @@ function parseEmail(message) {
   const reference=(body.match(/(?:UTR|RRN|UPI\s*Ref(?:erence)?|Txn\s*ID|Transaction\s*ID|Ref(?:erence)?\s*(?:No|Number))\s*[:#-]?\s*([A-Z0-9]{8,})/i)||[])[1]||"";
   const timestamp=Date.parse(date)||Number(message.internalDate)||Date.now();
   const clean=body.replace(/\s+/g," ").slice(0,180);
-  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+bank.name,bankName:bank.name,bankDomain:bank.domain,bankEmail:bank.email,status:"detected",confidence:reference?"high":"medium",timestamp,note:"Automatically detected from a Gmail transaction email. Check the details against your bank record."};
+  return {id:"gmail:"+message.id,accountHint,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+bank.name,bankName:bank.name,bankDomain:bank.domain,bankEmail:bank.email,status:"detected",confidence:reference?"high":"medium",timestamp,note:"Automatically detected from a Gmail transaction email. Check the details against your bank record."};
 }
 async function saveMessage(uid,accessToken,messageId,env) {
   try {
