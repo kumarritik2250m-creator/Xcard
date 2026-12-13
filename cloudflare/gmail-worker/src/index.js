@@ -128,7 +128,7 @@ function parseEmail(message) {
   const bank=bankSender(from);if(!bank)return null;
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
   // Require an explicit account/card suffix so unrelated bank marketing alerts are ignored.
-  const suffixMatch=(subject+" "+body).match(/(?:debit\\s+card|credit\\s+card|card|account|a\\/?c|acct)(?:\\s*(?:no\\.?|number))?\\s*(?:ending|ends?\\s*with|last\\s*4|xx+|x{2,})\\s*[:#-]?\\s*(\\d{4})\\b|\\b(?:card|account|a\\/?c|acct)\\s*(?:xx+|x{2,})\\s*(\\d{4})\\b/i);
+  const suffixMatch=(subject+" "+body).match(/(?:debit\s+card|credit\s+card|card|account|a\\/?c|acct)(?:\s*(?:no\\.?|number))?\s*(?:ending|ends?\s*with|last\s*4|xx+|x{2,})\s*[:#-]?\s*(\d{4})\\b|\\b(?:card|account|a\\/?c|acct)\s*(?:xx+|x{2,})\s*(\d{4})\\b/i);
   const accountHint=suffixMatch?(suffixMatch[1]||suffixMatch[2]||""):"";
   if(!accountHint)return null;
   if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
