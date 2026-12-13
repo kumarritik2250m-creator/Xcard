@@ -3,6 +3,9 @@ const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazo
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
 const refPattern=/(?:\butr\b|\brrn\b|\bupi\s*ref(?:erence)?\b|\btxn\s*id\b|\btransaction\s*id\b|\bref(?:erence)?(?:\s*no)?\b)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
+const accountSuffixPattern=/(?:account|a\/c|card)(?:\s*(?:no\.?|number))?\s*(?:ending|ends?\s*with|xx+|x{1,4})\s*[-:]*\s*(\d{4,6})\b|\b(?:account|a\/c|card)\s*(?:xx+|x{1,4})\s*(\d{4,6})\b/i;
+export function extractAccountSuffix(text=""){const m=String(text).match(accountSuffixPattern);return m?(m[1]||m[2]||"").slice(-4):"";}
+export function matchesSavedAccount(suffix,state={}){if(!suffix)return false;const cards=Array.isArray(state.cards)?state.cards:[],banks=Array.isArray(state.banks)?state.banks:[];return cards.some(x=>String(x.last4||"").slice(-4)===suffix)||banks.some(x=>String(x.last4||"").slice(-4)===suffix)}
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
 function hashText(value=""){
@@ -20,7 +23,8 @@ export function parsePaymentNotice(n={}) {
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
- return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
+ const accountHint=extractAccountSuffix(all);
+ return {id,accountHint,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
