@@ -14,7 +14,7 @@ export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
- const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credited|refund|got paid/i.test(all),outgoing=/paid|debited|sent|transferred/i.test(all);
+ const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\\b(received|credited|refund(?:ed)?|cashback|deposited|deposit|money added|added to wallet)\\b/i.test(all),outgoing=/\\b(paid|debited|debit|sent|transferred|withdrawn|purchase|spent)\\b/i.test(all);
  if(incoming===outgoing)return null;
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const notificationId=String(n.notificationId||"");
