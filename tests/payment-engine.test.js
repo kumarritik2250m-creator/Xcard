@@ -53,3 +53,71 @@ test("recognizes Android MMS package IDs with a dotted package name",()=>{
  const t=parsePaymentNotice({packageName:"com.android.mms",title:"Payment debited",text:"₹250 debited from your account",postTime:1700000000000});
  assert.equal(t&&t.amount,250);
 });
+
+
+test("recognizes explicit debit wording used by bank alerts",()=>{
+ const t=parsePaymentNotice({packageName:"com.hdfcbank.mobilebanking",title:"Account alert",text:"A debit of INR 2,000.00 was made from your account",postTime:1700000000000,notificationId:"bank-debit-1"});
+ assert.equal(t&&t.amount,2000);
+ assert.equal(t&&t.direction,"expense");
+});
+
+test("recognizes money-added credit wording",()=>{
+ const t=parsePaymentNotice({packageName:"com.sbi.lotusintouch",title:"Account alert",text:"INR 750.00 money added to your account",postTime:1700000000000,notificationId:"bank-credit-1"});
+ assert.equal(t&&t.amount,750);
+ assert.equal(t&&t.direction,"income");
+});
+
+test("does not infer direction from a generic payment success alert",()=>{
+ const t=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"₹250 transaction completed",postTime:1700000000000});
+ assert.equal(t,null);
+});
+
+
+test("parses IPPB debit SMS with Ref number",()=>{
+ const t=parsePaymentText('A/C X2928 Debit Rs.189.15 for UPI to indian railway on 12-12-26 Ref 321282290671. Avl Bal Rs.322.44. If not you? SMS FREEZE "full a/c" to 7669034700-IPPB',{source:"sms",sourceApp:"AX-IPBMSG-S"});
+ assert.equal(t&&t.amount,189.15);
+ assert.equal(t&&t.direction,"expense");
+ assert.equal(t&&t.reference,"321282290671");
+});
+
+test("parses IPPB incoming UPI credit SMS",()=>{
+ const t=parsePaymentText("You have received a payment of Rs. 1500.00 in a/c X2928 on 04/12/2026 19:39 from sushil kumar pandit thru IPPB. Info: UPI/CREDIT/443254663148.-IPPB",{source:"sms",sourceApp:"AX-IPBMSG-S"});
+ assert.equal(t&&t.amount,1500);
+ assert.equal(t&&t.direction,"income");
+});
+
+test("parses Kotak sent UPI SMS and UPI ref no",()=>{
+ const t=parsePaymentText("Sent Rs.30.00 from XX6548 to Kalip Dwivedy on 17-Nov-26. UPI ref no. 668706218864. Not you? Tap kotk.in/report",{source:"sms",sourceApp:"JD-KOTAKD-S"});
+ assert.equal(t&&t.amount,30);
+ assert.equal(t&&t.direction,"expense");
+ assert.equal(t&&t.reference,"668706218864");
+});
+
+test("parses IDFC credit card spend SMS",()=>{
+ const t=parsePaymentText("Transaction Successful! INR 10.00 spent on your IDFC FIRST Bank Credit Card ending XX0807 at ROBIN DHABA AND KIRANA ST on 05 NOV 2026 at 09:05 PM Avbl Limit: INR 972",{source:"sms",sourceApp:"JM-IDFCFB-S"});
+ assert.equal(t&&t.amount,10);
+ assert.equal(t&&t.direction,"expense");
+});
+
+test("parses bank credit SMS with credited wording",()=>{
+ const t=parsePaymentText("BOF - Rs.2.00 Credited to your Ac XX0482 on 13-12-26 by UPI ref No.812345678901",{source:"sms",sourceApp:"JM-BOFJND-S"});
+ assert.equal(t&&t.amount,2);
+ assert.equal(t&&t.direction,"income");
+});
+
+test("rejects promotional special-offer notifications even when they show an amount",()=>{
+ const t=parsePaymentNotice({packageName:"com.mobikwik_new",title:"🎁 Special offer",text:"Other · +₹50.00 CONFIRM · Verify",postTime:1700000000000});
+ assert.equal(t,null);
+});
+
+test("automatically confirms genuine transactions without a manual confirm step",()=>{
+ const t=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"Sent ₹275 to Shop UPI ref 123456789012",postTime:1700000000000});
+ assert.equal(t&&t.status,"confirmed");
+ assert.equal(t&&t.amount,275);
+});
+
+test("keeps a real Paytm payment when an offer footer follows the payment text",()=>{
+ const t=parsePaymentNotice({packageName:"net.one97.paytm",title:"₹2 sent successfully!",text:"The payee is not on Paytm yet. Refer now & earn up to ₹150 cashback.",postTime:1700000000000});
+ assert.equal(t&&t.amount,2);
+ assert.equal(t&&t.direction,"expense");
+});

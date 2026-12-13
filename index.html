@@ -313,7 +313,7 @@ function seed(){
   };
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
-var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
+var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];S.transactions=S.transactions.map(function(t){return t.status==='detected'?Object.assign({},t,{status:'confirmed'}):t});var rev={},bidx=0;save();
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
 function save(){persist();if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
@@ -372,7 +372,7 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+'</div>';
   });
   return out;
 }
@@ -394,7 +394,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
    +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' awaiting confirmation</small>':'')+'</div>'
+   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
@@ -812,7 +812,6 @@ function txFind(id){return (S.transactions||[]).find(function(x){return x.id===i
 function txSet(id,next){var x=txFind(id);if(!x)return;var ok;if(window.XLedger)ok=XLedger.transition(x,next);else if(x.status!==next){x.status=next;ok=true}if(ok){save();render();toast({confirmed:'Transaction confirmed',failed:'Marked as failed',reversed:'Marked as reversed'}[next])}else toast('Already '+(x.status||'confirmed'))}
 function txMenu(id){
   var x=txFind(id);if(!x)return;var st=x.status||'confirmed',b='';
-  if(st==='detected'||st==='pending')b+='<button data-act="txConf" data-id="'+esc(id)+'">'+I.check+'Confirm</button><button data-act="txFail" data-id="'+esc(id)+'">'+I.minus+'Mark as failed</button>';
   if(st==='confirmed')b+='<button data-act="txRev" data-id="'+esc(id)+'">'+I.conv+'Mark as reversed / refunded</button>';
   b+='<button data-act="txEdit" data-id="'+esc(id)+'">'+I.id+'Edit</button><button class="danger" data-act="txDel" data-id="'+esc(id)+'">'+I.trash+'Delete</button>';
   openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.reference?' · '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
