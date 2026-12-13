@@ -40,3 +40,13 @@ Code badalne ke baad: `npm run sync`.
 6. After successful deployment, verify `https://xpord-8a5e5.web.app/privacy.html` opens publicly. Use that exact URL in Google Auth Platform > Branding > Application privacy policy link. The app homepage can be `https://xpord-8a5e5.web.app/` once the hosting site is deployed.
 
 Existing plaintext transaction records are read by the app's one-time migration path and rewritten as encrypted records on the next successful signed-in sync. Keep the app signed in and online until the sync status reports success. Do not manually delete Firestore documents during migration.
+
+## Gmail transaction import (Android)
+
+1. In Google Cloud Console, select the Firebase project used by XCard and enable the **Gmail API**.
+2. Configure Google Auth Platform / OAuth consent screen. For an External app still in Testing, add the exact Gmail account that will be used on the phone under **Test users**. Publish/verify the consent screen as required before general public use; `gmail.readonly` is a restricted Gmail scope.
+3. Confirm the Android OAuth client uses package `com.xcard.app` and the SHA-1 of the APK signing certificate. Keep the Web OAuth client in `google-services.json`; the build verifies the generated `default_web_client_id`.
+4. Build and install the APK. In XCard Profile, choose **Import Gmail transactions** and approve the Google read-only access request.
+5. XCard reads messages from the last 3 months. It does not send, delete or modify email and does not persist raw email bodies or OAuth access tokens. Transactions with no matching masked account suffix are still added as **Link account** / needs review; XCard never guesses which saved account they belong to.
+
+If Gmail returns HTTP 403, check Gmail API enablement, OAuth consent-screen status, the test-user list and the Gmail scope. If Google sign-in returns no access token, verify the Android OAuth SHA-1 and Web client ID in the generated Google Services resources. Gmail access is separate from Firebase app sign-in.
