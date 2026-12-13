@@ -250,7 +250,7 @@ async function gmailApi(path,method='GET'){
 const BANK_MAIL_DOMAINS=['kotak.bank.in','kotak.com','hdfcbank.com','hdfcbank.net','icicibank.com','sbi.co.in','onlinesbi.sbi','axisbank.com','axisbank.co.in','pnb.co.in','bankofbaroda.com','canarabank.com','unionbankofindia.bank.in','idfcfirstbank.com','federalbank.co.in','indusind.com','yesbank.in','rblbank.com','aubank.in','idbi.co.in','bandhanbank.com','indianbank.in','centralbankofindia.co.in','bankofindia.co.in','uco.bank.in','iob.in','dbs.com','hsbc.co.in','standardchartered.com'];
 function isBankGmailTransaction(t){
  const source=String(t.bankDomain||t.bankEmail||t.sourceApp||'').toLowerCase();
- return BANK_MAIL_DOMAINS.some(domain=>source.includes(domain));
+ return BANK_MAIL_DOMAINS.some(domain=>source===domain||source.endsWith('.'+domain)||source.endsWith('· '+domain)||source.includes('@'+domain));
 }
 async function fetchGmailTransactions(){
  const u=auth&&auth.currentUser;if(!u)return {added:0,more:false};
