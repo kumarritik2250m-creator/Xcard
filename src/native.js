@@ -28,9 +28,9 @@ function attachSavedAccount(tx,state=A().get()){
  if(!tx||!tx.accountHint)return tx;
  const suffix=String(tx.accountHint).slice(-4);
  const bank=(state.banks||[]).find(x=>String(x.last4||x.acc||'').replace(/\\D/g,'').slice(-4)===suffix);
- if(bank){tx.account=bank.bank+' •••• '+suffix;tx.bankName=tx.bankName||bank.bank;return tx}
+ if(bank){tx.account=bank.bank+' •••• '+suffix;tx.bankName=tx.bankName||bank.bank;if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}return tx}
  const card=(state.cards||[]).find(x=>String(x.last4||x.num||'').replace(/\\D/g,'').slice(-4)===suffix);
- if(card)tx.account=(card.brand||'Card')+' •••• '+suffix;
+ if(card){tx.account=(card.brand||'Card')+' •••• '+suffix;if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}}
  return tx;
 }
 const st=document.createElement('style');
