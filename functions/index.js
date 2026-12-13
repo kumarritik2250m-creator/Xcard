@@ -52,7 +52,9 @@ async function processUser(uid,ref,conn){const {gmail,client}=await getGmail(uid
    if(data.nextPageToken)await ref.set({pageToken:data.nextPageToken,lastBatchAt:admin.firestore.FieldValue.serverTimestamp(),lastBatchCount:scanned},{merge:true});
    else {const profile=await gmail.users.getProfile({userId:"me"});await ref.set({initialComplete:true,pageToken:null,historyId:profile.data.historyId||conn.historyId,lastBatchAt:admin.firestore.FieldValue.serverTimestamp(),lastBatchCount:scanned},{merge:true})}
  }else{
-   const {data}=await gmail.users.history.list({userId:"me",startHistoryId:conn.historyId,historyTypes:["messageAdded"],maxResults:500,pageToken:conn.historyPageToken||undefined});
+   let data;
+   try{({data}=await gmail.users.history.list({userId:"me",startHistoryId:conn.historyId,historyTypes:["messageAdded"],maxResults:500,pageToken:conn.historyPageToken||undefined}))}
+   catch(e){if(e.code===404){const profile=await gmail.users.getProfile({userId:"me"});await ref.set({initialComplete:false,pageToken:null,historyPageToken:null,historyId:profile.data.historyId,initialHistoryId:profile.data.historyId,lastError:"Gmail history cursor expired; restarting safe full scan"},{merge:true});return 0}throw e}
    const ids=new Set();for(const h of data.history||[])for(const a of h.messagesAdded||[])if(a.message&&a.message.id)ids.add(a.message.id);
    for(const id of ids)await saveMessage(uid,gmail,id);
    const profile=await gmail.users.getProfile({userId:"me"});
