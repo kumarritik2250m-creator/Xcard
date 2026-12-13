@@ -64,12 +64,12 @@ svg{display:block}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:12px;color:var(--muted)}
 .legend b{color:var(--text);font-weight:700;margin-left:4px}
 .legend span:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c);margin-right:6px;vertical-align:1px}
-.day{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:600;margin:22px 0 6px}
-.tx{display:flex;align-items:center;gap:12px;padding:11px 0}
-.tx .ic{width:42px;height:42px;border-radius:14px;background:var(--paper-2);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--blue);flex:none}
-.tx .m{flex:1;min-width:0}.tx .m b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx .m small{color:var(--muted);font-size:12px}
+.gmail-sync{margin:14px 0 18px;padding:13px 14px;border:1px solid #e5eaf5;border-radius:17px;background:linear-gradient(135deg,#f8faff,#fff);box-shadow:0 6px 18px #15265c08}.gmail-sync-head{display:flex;align-items:center;gap:10px}.gmail-sync-icon{width:34px;height:34px;border-radius:12px;background:#eaf0ff;color:#3153d8;display:grid;place-items:center;font-size:16px}.gmail-sync-head div{flex:1;min-width:0}.gmail-sync-head b{display:block;font-size:12px;font-weight:800}.gmail-sync-head small{display:block;font-size:10px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis}.gmail-live{font-size:9px;font-weight:800;color:#14844b;white-space:nowrap}.gmail-sync-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf0f7;margin-top:10px;padding-top:9px;color:#858ba0;font-size:9px;font-weight:600}.day{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);font-weight:700;margin:22px 0 8px;padding:0 3px}
+.tx{display:flex;align-items:center;gap:12px;padding:13px 12px;margin:9px 0;background:#fff;border:1px solid #e9edf7;border-radius:18px;box-shadow:0 5px 16px #15265c0a;transition:transform .15s,border-color .15s}.tx:active{transform:scale(.99);border-color:#cbd5f5}
+.tx .ic{width:44px;height:44px;border-radius:15px;background:linear-gradient(145deg,#edf2ff,#f4f6fc);display:grid;place-items:center;font-weight:800;font-size:15px;color:var(--blue);flex:none}
+.tx .m{flex:1;min-width:0}.tx .m b{display:block;font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx .m small{display:block;color:#747b91;font-size:11px;line-height:1.5;margin-top:3px}.tx .m .tx-time{display:block;color:#a0a5b5;font-size:10px;font-weight:600;margin-top:3px}
 .pendnote{display:block;margin-top:6px;color:var(--muted);font-size:12px}.tx[data-act]{cursor:pointer}.tx.off .m b,.tx.off .v{text-decoration:line-through;opacity:.55}.rep table{width:100%;border-collapse:collapse;font-size:13px}.rep th{text-align:left;color:var(--muted);font-weight:600;padding:6px 4px}.rep td{padding:7px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.rep td:not(:first-child),.rep th:not(:first-child){text-align:right}.rep h4{margin:16px 0 4px;font-size:14px}
-.tx .v{flex:none;white-space:nowrap;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.tx .v.in{color:var(--good)}
+.tx .v{flex:none;white-space:nowrap;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.tx .v.in{color:var(--good)}
 .none{color:var(--muted);text-align:center;padding:26px 0;font-size:14px}
 
 /* ---------- CARDS ---------- */
@@ -368,6 +368,12 @@ function syncLabel(){
   return (m[i.state]||'ON')+(i.state==='retrying'&&i.code?' · '+String(i.code).replace(/^.*\//,'').slice(0,24):'');
 }
 window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel();if(view==='profile'&&window.XN&&XN.gmailState){var y=document.querySelector('#scr')?document.querySelector('#scr').scrollTop:0;render();var n=document.querySelector('#scr');if(n)n.scrollTop=y}});
+function gmailSyncHTML(){
+ var g=window.XN&&XN.gmailState?XN.gmailState():null;if(!g||!g.connected)return '';
+ var when=g.lastSyncAt?new Date(g.lastSyncAt).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Waiting for first sync';
+ return '<div class="gmail-sync"><div class="gmail-sync-head"><span class="gmail-sync-icon">✉</span><div><b>Bank email sync</b><small>'+esc(g.emailAddress||'Connected Gmail')+'</small></div><span class="gmail-live">● '+(g.initialComplete?'LIVE':'SCANNING')+'</span></div><div class="gmail-sync-foot"><span>Last sync: '+esc(when)+'</span><span>'+(g.lastBatchCount||0)+' emails checked · '+(g.scannedTotal||0)+' total</span></div></div>';
+}
+
 function txHTML(q){
   q=(q||'').toLowerCase();
   var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note].join(' ').toLowerCase().indexOf(q)>-1});
@@ -377,7 +383,8 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Detected':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+'</div>';
+    var time=d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),bank=t.bankName||(t.source==='gmail'?'Bank email':(t.sourceApp||'Manual'));
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((bank.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(bank)+' · '+esc(t.category||'Transfer')+(t.status==='detected'?' · Detected':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small><span class="tx-time">'+esc(time)+' · '+esc(t.source==='gmail'?'Gmail bank alert':(t.sourceApp||'Manual'))+'</span></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div>';
   });
   return out;
 }
@@ -400,7 +407,7 @@ function homeHTML(){
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
    +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
    +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
-   +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
+   +gmailSyncHTML()+'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
   var paths={
