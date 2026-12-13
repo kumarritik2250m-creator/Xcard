@@ -247,17 +247,22 @@ async function gmailApi(path,method='GET'){
  if(!response.ok)throw new Error(data.error||('Gmail server error '+response.status));
  return data;
 }
+const BANK_MAIL_DOMAINS=['kotak.bank.in','kotak.com','hdfcbank.com','hdfcbank.net','icicibank.com','sbi.co.in','onlinesbi.sbi','axisbank.com','axisbank.co.in','pnb.co.in','bankofbaroda.com','canarabank.com','unionbankofindia.bank.in','idfcfirstbank.com','federalbank.co.in','indusind.com','yesbank.in','rblbank.com','aubank.in','idbi.co.in','bandhanbank.com','indianbank.in','centralbankofindia.co.in','bankofindia.co.in','uco.bank.in','iob.in','dbs.com','hsbc.co.in','standardchartered.com'];
+function isBankGmailTransaction(t){
+ const source=String(t.bankDomain||t.bankEmail||t.sourceApp||'').toLowerCase();
+ return BANK_MAIL_DOMAINS.some(domain=>source.includes(domain));
+}
 async function fetchGmailTransactions(){
  const u=auth&&auth.currentUser;if(!u)return {added:0,more:false};
  const key='xcard.gmail.cursor.'+u.uid,cursor=LS(key)||'';
  const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
- const items=Array.isArray(data.items)?data.items:[];
- let added=0;
- if(items.length){
-  const current=A().get(),before=(current.transactions||[]).length;
-  current.transactions=mergeTransactions(current.transactions||[],items);
-  A().set(current);added=Math.max(0,current.transactions.length-before);
- }
+ const items=(Array.isArray(data.items)?data.items:[]).filter(isBankGmailTransaction);
+ const current=A().get(),before=(current.transactions||[]).length;
+ // Remove previously imported non-bank Gmail alerts (e.g. Groww digests) from local ledger.
+ const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||isBankGmailTransaction(t));
+ const merged=mergeTransactions(retained,items);
+ if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current)}
+ const added=Math.max(0,merged.length-before);
  if(data.lastCursor)LS(key,data.lastCursor);
  LS('xcard.gmail.more.'+u.uid,data.nextCursor?'1':null);
  return {added,more:!!data.nextCursor};
