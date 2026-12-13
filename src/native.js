@@ -324,7 +324,7 @@ async function importGmailTransactions({startup=false}={}){
             const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
             const from=header('From'),subject=header('Subject');
             const text=subject+'\n'+gmailPayloadText(msg.payload);
-            const completed=/\b(?:debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
+            const completed=/\b(?:debit(?:ed)?|credit(?:ed)?|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
             if(!completed){ignored++;return null;}
             const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
             const transaction=parsePaymentText(text,{
