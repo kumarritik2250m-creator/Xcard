@@ -18,10 +18,10 @@ const BANK_DOMAINS = {
 };
 function bankDomainInfo(value) {
   const raw=String(value||"").toLowerCase();
-  const email=(raw.match(/[a-z0-9._%+-]+@([a-z0-9.-]+\\.[a-z]{2,})/i)||[])[1];
-  const domain=(email||raw.match(/([a-z0-9.-]+\\.[a-z]{2,})/i)?.[1]||"").replace(/\\.$/,"");
+  const email=(raw.match(/[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})/i)||[])[1];
+  const domain=(email||raw.match(/([a-z0-9.-]+\.[a-z]{2,})/i)?.[1]||"").replace(/\.$/,"");
   const match=Object.keys(BANK_DOMAINS).sort((a,b)=>b.length-a.length).find(d=>domain===d||domain.endsWith("."+d));
-  return match?{domain,name:BANK_DOMAINS[match],email:(raw.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}/i)||[])[0]||""}:null;
+  return match?{domain,name:BANK_DOMAINS[match],email:(raw.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)||[])[0]||""}:null;
 }
 function bankSender(from) { return bankDomainInfo(from); }
 
