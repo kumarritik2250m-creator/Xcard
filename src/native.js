@@ -232,7 +232,7 @@ async function loadWholeApp(){
 }
 
 // ---- Gmail OAuth connection + server-side background transaction sync
-const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
+const GMAIL_API='https://xcard-gmail-backend.kumarritik2250m.workers.dev';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
  if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
@@ -321,7 +321,7 @@ async function importGmailTransactions({startup=false}={}){
   return {pending:true};
  }catch(e){
   if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
-  const msg=(e&&e.message==='Failed to fetch')?'XCard Gmail server is unreachable. Firebase Functions deployment and Gmail OAuth secrets must be configured.':(e.message||'Could not connect Gmail. Please try again.');
+  const msg=(e&&e.message==='Failed to fetch')?'XCard Gmail server is unreachable. Check the Cloudflare Worker deployment and Gmail OAuth configuration.':(e.message||'Could not connect Gmail. Please try again.');
   gmailPopup('Gmail connection error',msg);
   throw e;
  }
