@@ -26,7 +26,7 @@ public class XcardNotificationReaderPlugin extends Plugin {
   SharedPreferences p=getContext().getSharedPreferences("xcard_payment_notifications",android.content.Context.MODE_PRIVATE);
   String raw=p.getString("queue",null);if(TextUtils.isEmpty(raw))return;
   try{
-   JSONArray old=new JSONArray(raw);XcardNotificationStore store=new XcardNotificationStore(getContext());
+   JSONArray old=new JSONArray(raw);XcardNotificationStore store=XcardNotificationStore.get(getContext());
    for(int i=0;i<old.length();i++){
     JSONObject item=old.getJSONObject(i);
     if(!item.has("eventId")){
@@ -44,7 +44,7 @@ public class XcardNotificationReaderPlugin extends Plugin {
    Integer requestedLimit=call.getInt("limit");
    int limit=requestedLimit==null?200:requestedLimit;
    if(limit<1)limit=200;if(limit>500)limit=500;
-   JSONArray items=new XcardNotificationStore(getContext()).peek(limit);
+   JSONArray items=XcardNotificationStore.get(getContext()).peek(limit);
    JSArray out=new JSArray();
    for(int i=0;i<items.length();i++)out.put(JSObject.fromJSONObject(items.getJSONObject(i)));
    JSObject result=new JSObject();result.put("items",out);call.resolve(result);
@@ -57,7 +57,7 @@ public class XcardNotificationReaderPlugin extends Plugin {
   try{
    JSArray ids=call.getArray("ids");
    if(ids==null)ids=new JSArray();
-   int removed=new XcardNotificationStore(getContext()).ack(ids);
+   int removed=XcardNotificationStore.get(getContext()).ack(ids);
    JSObject result=new JSObject();result.put("removed",removed);call.resolve(result);
   }catch(Exception e){call.reject("Unable to acknowledge processed notifications",e);}
  }
