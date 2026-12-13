@@ -110,3 +110,10 @@ test("Gmail transaction is accepted only when suffix matches a saved bank or car
  assert.equal(matchesSavedAccount("9999",state),false);
  assert.equal(matchesSavedAccount("",state),false);
 });
+
+test("matches saved accounts from full encrypted card and bank fields when last4 is absent",()=>{
+ const state={cards:[{num:"4111111111110807"}],banks:[{acc:"1234567896548"}]};
+ assert.equal(matchesSavedAccount("0807",state),true);
+ assert.equal(matchesSavedAccount("6548",state),true);
+ assert.equal(matchesSavedAccount("9999",state),false);
+});
