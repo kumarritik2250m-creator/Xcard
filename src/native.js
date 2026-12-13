@@ -1,5 +1,6 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
+const KS=registerPlugin('XcardKeystore');
 import {App} from '@capacitor/app';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
@@ -12,6 +13,10 @@ import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
 import {parsePaymentText,mergeTransactions} from './payment-engine.js';
+import * as XLedger from './ledger.js';
+window.XLedger=XLedger;
+if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
+import {backoffMs,mergeAppState,syncState,isAuthError} from './sync-core.js';
 
 if(Capacitor.isNativePlatform()){
 const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
@@ -85,37 +90,62 @@ function ask(title){
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
-let cloudSyncBusy=false,cloudSyncTimer=null;
+// ---- offline-first sync: persistent dirty flag, retry with backoff + jitter, status, conflict-safe merge
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const tmo=(p,ms=20000)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
+let lastErr=null,failures=0,online=navigator.onLine!==false,syncing=false,syncT=null,retryT=null,ver=0,booted=false,reauthing=false;
+const isDirty=()=>LS('xcard.dirty')==='1';
+const notify=()=>window.dispatchEvent(new CustomEvent('xsync'));
+const syncInfo=()=>({state:syncState({online,dirty:isDirty(),failures,lastSync:+LS('xcard.lastSync')||0}),lastSync:+LS('xcard.lastSync')||0,failures});
+async function runSync(){
+  if(syncing||!cloud||!db||!user()||!online)return;
+  clearTimeout(retryT);syncing=true;const v=ver;notify();
+  try{
+    const a=await syncWholeApp(),t=await syncTransactionsCloud();
+    if(a===null)return;                       // passphrase not entered yet: keep changes pending, do not overwrite cloud
+    if(a&&t){failures=0;lastErr=null;if(ver===v)LS('xcard.dirty',null);LS('xcard.lastSync',String(Date.now()));if(ver!==v)syncT=setTimeout(runSync,300)}
+    else throw lastErr||new Error('sync incomplete');
+  }catch(e){
+    failures++;
+    if(isAuthError(e)&&!reauthing){reauthing=true;try{await login();failures=0;retryT=setTimeout(runSync,500)}catch(x){}finally{reauthing=false}}
+    else retryT=setTimeout(runSync,backoffMs(failures));
+  }finally{syncing=false;notify()}
+}
+window.addEventListener('online',()=>{online=true;failures=0;if(!booted)bootCloud();else if(isDirty())runSync();notify()});
+window.addEventListener('offline',()=>{online=false;notify()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&online&&isDirty())runSync()});
 async function syncTransactionsCloud(){
- if(!cloud||!db||!user()||cloudSyncBusy)return false;
- cloudSyncBusy=true;
+ if(!cloud||!db||!user())return false;
  try{
   const local=A().get().transactions||[];
-  const ref=transactionsDoc(),remote=await getDoc(ref);
+  const ref=transactionsDoc(),remote=await tmo(getDoc(ref));
   const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
-  await setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true});
+  await tmo(setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true}));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
   return true;
- }catch(e){console.warn('XCard transaction cloud sync failed',e);return false}
- finally{cloudSyncBusy=false}
+ }catch(e){lastErr=e;console.warn('XCard transaction cloud sync failed',e&&e.code);return false}
 }
 // ---- automatic cloud sync: card numbers, CVV, account numbers and extra details are encrypted on the phone first
 let vkey=null,vsalt=null,vcheck=null;
 const KC=()=>'xcard.vk.'+(user()?user().uid:'');
+const kEnc=async t=>(await KS.encrypt({text:t})).data,kDec=async d=>(await KS.decrypt({data:d})).text;
+async function readKeyCache(){const raw=LS(KC());if(!raw)return null;if(raw.startsWith('ks1:')){try{return await kDec(raw.slice(4))}catch(e){return null}}return raw}
+async function writeKeyCache(k){const raw=await exportKey(k);try{LS(KC(),'ks1:'+await kEnc(raw))}catch(e){LS(KC(),raw)}}
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
     vsalt=data.salt;vcheck=data.check;
-    const raw=localStorage.getItem(KC());
-    if(raw){try{const k=await importKey(raw);if(await verifyKey(k,vcheck)){vkey=k;return true}}catch(e){}localStorage.removeItem(KC())}
+    const raw=await readKeyCache();
+    if(raw){try{const k=await importKey(raw);if(await verifyKey(k,vcheck)){vkey=k;if(!(LS(KC())||'').startsWith('ks1:'))await writeKeyCache(k);return true}}catch(e){}}
+    LS(KC(),null);
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
       if(!p)return false;
       const k=await makeKey(p,vsalt);
-      if(await verifyKey(k,vcheck)){vkey=k;localStorage.setItem(KC(),await exportKey(k));return true}
+      if(await verifyKey(k,vcheck)){vkey=k;await writeKeyCache(k);return true}
       A().toast('Wrong passphrase, try again');
     }
   }
@@ -126,26 +156,27 @@ async function ensureKey(data){
     const p2=await ask('Confirm your passphrase');
     if(p2!==p){A().toast('Passphrases did not match');continue}
     vsalt=newSalt();const k=await makeKey(p,vsalt);vcheck=await sealWith(k,{ok:1});vkey=k;
-    localStorage.setItem(KC(),await exportKey(k));return true;
+    await writeKeyCache(k);return true;
   }
 }
 async function syncWholeApp(){
- if(!cloud||!db||!user()||!vkey)return false;
+ if(!cloud||!db||!user())return false;
+ if(!vkey)return null;
  try{
   const st=JSON.parse(JSON.stringify(A().get())),sec={cards:{},banks:{}};
   (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
   (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
-  await setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()});
+  await tmo(setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()}));
   return true;
- }catch(e){console.warn('XCard app data sync failed',e);return false}
+ }catch(e){lastErr=e;console.warn('XCard app data sync failed',e&&e.code);return false}
 }
-function queueCloudSync(){if(cloudSyncTimer)clearTimeout(cloudSyncTimer);cloudSyncTimer=setTimeout(()=>{if(cloudSyncBusy){queueCloudSync();return}syncWholeApp();syncTransactionsCloud()},1200)}
+function queueCloudSync(){LS('xcard.dirty','1');ver++;clearTimeout(syncT);syncT=setTimeout(runSync,1200);notify()}
 async function loadWholeApp(){
- const snap=await getDoc(appDataDoc());
+ const snap=await tmo(getDoc(appDataDoc()));
  const data=snap.exists()?snap.data():null;
  const ok=await ensureKey(data&&data.salt?data:null);
  if(data&&data.state&&A().replaceFromCloud){
-  const st=data.state;
+  let st=data.state;
   if(ok&&data.secrets){
    try{
     const sec=await openWith(vkey,data.secrets);
@@ -153,8 +184,10 @@ async function loadWholeApp(){
     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
    }catch(e){console.warn('XCard could not open secrets',e)}
   }
+  if(isDirty()){st=mergeAppState(A().get(),st);}   // unsynced offline changes: merge, never overwrite
   A().replaceFromCloud(st);
-  if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
+  if(isDirty())queueCloudSync();
+  else if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
   return true;
  }
  if(ok)await syncWholeApp();
@@ -167,7 +200,7 @@ window.XN={
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
-  queueCloudSync,
+  queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
@@ -233,6 +266,8 @@ window.XN={
     }catch(e){A().toast('Wrong passphrase or damaged backup');return null}
   },
   async signOut(){
+ if(isDirty()){await runSync();if(isDirty()&&!confirm('Some changes have not been backed up yet. Signing out will remove them from this phone. Sign out anyway?'))return false}
+ LS('xcard.dirty',null);LS('xcard.lastSync',null);failures=0;booted=false;
  vkey=null;vsalt=null;vcheck=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
@@ -240,27 +275,66 @@ window.XN={
  if(A().reset)A().reset();
  await login();
  const fresh=auth.currentUser;
- if(fresh){localStorage.setItem('xcard.auth.uid',fresh.uid);await loadWholeApp()}
+ if(fresh){localStorage.setItem('xcard.auth.uid',fresh.uid);try{await loadWholeApp();booted=true}catch(e){}}
+ return true;
 }
 };
 
-// ---- startup
+// ---- local at-rest protection: card numbers, CVV, account numbers and extra fields are stored encrypted with a hardware-backed Keystore key
+let secOn=LS('xcard.sec.on')==='1',hydrated=!secOn,sealQ=Promise.resolve();
+const SECF={cards:['num','cvv','extra'],banks:['acc','extra']};
+const secretsOf=s=>{const o={cards:{},banks:{}};for(const k of ['cards','banks'])(s[k]||[]).forEach(x=>{const r={};let any=false;SECF[k].forEach(f=>{if(x[f]&&(!Array.isArray(x[f])||x[f].length)){r[f]=x[f];any=true}});if(any)o[k][x.id]=r});return o};
+function strip(s){
+  if(!secOn)return s;
+  const c=JSON.parse(JSON.stringify(s));
+  for(const k of ['cards','banks'])(c[k]||[]).forEach(x=>SECF[k].forEach(f=>{x[f]=f==='extra'?[]:''}));
+  return c;
+}
+function seal(s){
+  if(!hydrated)return;
+  const snap=JSON.stringify(secretsOf(s));
+  sealQ=sealQ.then(async()=>{
+    try{
+      const enc=await kEnc(snap);
+      if(!secOn){if(await kDec(enc)!==snap)throw new Error('verify');LS('xcard.sec',enc);LS('xcard.sec.on','1');secOn=true;A().persist()}   // plaintext is removed only after a verified round trip
+      else LS('xcard.sec',enc);
+    }catch(e){if(secOn){secOn=false;LS('xcard.sec.on',null);A().persist()}}   // Keystore failed: fall back to the previous storage rather than lose data
+  });
+}
+async function hydrateLocal(){
+  if(!secOn){hydrated=true;return}
+  try{const enc=LS('xcard.sec');if(enc){const sec=JSON.parse(await kDec(enc));A().hydrate(sec)}}catch(e){console.warn('XCard local secrets unavailable; cloud restore will refill them')}
+  hydrated=true;
+}
+function wipeLocal(){LS('xcard.sec',null);LS('xcard.sec.on',null);secOn=false;hydrated=true}
+
+// ---- startup (offline tolerant: local data is always available, cloud work is retried when online)
+async function bootCloud(){
+  if(!cloud||!online||!auth||!auth.currentUser)return;
+  try{
+    const u=auth.currentUser;
+    const hasCloudState=await loadWholeApp();
+    const s=A().get();
+    const googleName=u.displayName||(u.email?u.email.split('@')[0]:'');
+    if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
+    await syncTransactionsCloud();
+    if(!hasCloudState)await syncWholeApp();
+    booted=true;
+    if(isDirty())runSync();
+  }catch(e){console.warn('XCard cloud boot postponed',e&&e.code||e&&e.message)}
+}
 async function start(){
+  await hydrateLocal();
   if(lockEl)await tryUnlock();
   if(!cloud)return;
   await window.XN.requestStartupPermissions();
   await window.XN.syncPaymentNotifications();
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
-  if(!u)u=await login();
+  if(!u){if(!online)return;u=await login()}   // offline without a saved session: keep working locally
   const previousUid=localStorage.getItem('xcard.auth.uid');
-  if(previousUid&&previousUid!==u.uid&&A().reset)A().reset();
+  if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
-  const hasCloudState=await loadWholeApp();
-  const s=A().get();
-  const googleName=u.displayName||(u.email?u.email.split('@')[0]:'');
-  if(googleName&&(!s.name||s.name==='Xcard User')){s.name=googleName;A().set(s)}
-  await syncTransactionsCloud();
-  if(!hasCloudState)await syncWholeApp();
+  await bootCloud();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);

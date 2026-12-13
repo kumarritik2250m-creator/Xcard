@@ -64,6 +64,7 @@ svg{display:block}
 .tx{display:flex;align-items:center;gap:12px;padding:11px 0}
 .tx .ic{width:42px;height:42px;border-radius:14px;background:var(--paper-2);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--blue);flex:none}
 .tx .m{flex:1;min-width:0}.tx .m b{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tx .m small{color:var(--muted);font-size:12px}
+.pendnote{display:block;margin-top:6px;color:var(--muted);font-size:12px}.tx[data-act]{cursor:pointer}.tx.off .m b,.tx.off .v{text-decoration:line-through;opacity:.55}.rep table{width:100%;border-collapse:collapse;font-size:13px}.rep th{text-align:left;color:var(--muted);font-weight:600;padding:6px 4px}.rep td{padding:7px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.rep td:not(:first-child),.rep th:not(:first-child){text-align:right}.rep h4{margin:16px 0 4px;font-size:14px}
 .tx .v{flex:none;white-space:nowrap;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.tx .v.in{color:var(--good)}
 .none{color:var(--muted);text-align:center;padding:26px 0;font-size:14px}
 
@@ -300,7 +301,8 @@ function seed(){
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
+function save(){persist();if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
 var view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
 var RATES={INR:1,USD:0.0119,EUR:0.0110};
@@ -341,6 +343,13 @@ function mini(c,i){
 }
 
 /* ---------- screens ---------- */
+function syncLabel(){
+  if(!(window.XN&&XN.cloud))return 'OFF';
+  var i=XN.syncInfo?XN.syncInfo():null;if(!i)return 'ON';
+  var m={synced:'SYNCED',idle:'ON',pending:'SYNCING',retrying:'RETRYING','offline-pending':'OFFLINE · PENDING',offline:'OFFLINE'};
+  return m[i.state]||'ON';
+}
+window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel()});
 function txHTML(q){
   q=(q||'').toLowerCase();
   var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note].join(' ').toLowerCase().indexOf(q)>-1});
@@ -349,8 +358,8 @@ function txHTML(q){
   rows.forEach(function(t){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
-    var incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
+    var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
   });
   return out;
 }
@@ -360,7 +369,7 @@ function homeHTML(){
   }).join('');
   var expenses=(S.transactions||[]).filter(function(t){return t.direction==='expense'&&t.status!=='failed'&&t.status!=='reversed'});
   var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
-  var summary=(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
+  var summary=window.XLedger?XLedger.summary(S.transactions||[]):(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
    +'<div class="pad"><div class="homebar"><img class="brandmark" src="/xcard-logo.svg" alt="X Cards"><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+(window.XN&&XN.user()&&XN.user().photoURL?'<img src="'+esc(XN.user().photoURL)+'" alt="">':'<span>'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span>')+'</button></div></div><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
    +'<div class="cur">'+cur+'</div>'
@@ -371,8 +380,8 @@ function homeHTML(){
    +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
-   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><button class="tag" data-act="addTx">+ Add</button></div>'
-   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
+   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
+   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' awaiting confirmation</small>':'')+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoHTML(){
@@ -486,7 +495,7 @@ function profileHTML(){
   var u=window.XN&&XN.user?XN.user():null;
   var displayName=(u&&u.name)||S.name||'Xcard User';
   var ini=esc(displayName.charAt(0).toUpperCase()||'X');
-  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="Google profile photo" referrerpolicy="no-referrer">':ini;
+  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="Google profile photo" referrerpolicy="no-referrer" decoding="async" onerror="this.parentNode.textContent=this.getAttribute(\'data-i\')" data-i="'+ini+'">':ini;
   return '<div class="screen more" id="scr"><div class="chead" style="padding-top:max(18px,env(safe-area-inset-top))"><button class="rb" style="background:#fff;box-shadow:0 1px 0 var(--line)" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><span class="sp"></span></div>'
    +'<div class="pad" style="text-align:center;margin-top:6px"><div class="av big google-avatar" id="avbig">'+avatar+'</div><label class="fld" style="margin-top:18px;text-align:left"><small>Your name</small><input id="pname" value="'+esc(displayName)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div>'
    +'<div class="stats"><div><b>'+S.cards.length+'</b><small>Cards</small></div><div><b>'+S.banks.length+'</b><small>Bank accounts</small></div></div>'
@@ -494,8 +503,8 @@ function profileHTML(){
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
-   +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+(XN.cloud?'ON':'OFF')+'</span></div></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Firebase access is account-restricted; data is not end-to-end encrypted. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
+   +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
+   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
@@ -775,6 +784,27 @@ function importSmsForm(){
     closeModal();render();toast('SMS transaction imported — please verify');
   };
 }
+function txFind(id){return (S.transactions||[]).find(function(x){return x.id===id})}
+function txSet(id,next){var x=txFind(id);if(!x)return;var ok;if(window.XLedger)ok=XLedger.transition(x,next);else if(x.status!==next){x.status=next;ok=true}if(ok){save();render();toast({confirmed:'Transaction confirmed',failed:'Marked as failed',reversed:'Marked as reversed'}[next])}else toast('Already '+(x.status||'confirmed'))}
+function txMenu(id){
+  var x=txFind(id);if(!x)return;var st=x.status||'confirmed',b='';
+  if(st==='detected'||st==='pending')b+='<button data-act="txConf" data-id="'+esc(id)+'">'+I.check+'Confirm</button><button data-act="txFail" data-id="'+esc(id)+'">'+I.minus+'Mark as failed</button>';
+  if(st==='confirmed')b+='<button data-act="txRev" data-id="'+esc(id)+'">'+I.conv+'Mark as reversed / refunded</button>';
+  b+='<button data-act="txEdit" data-id="'+esc(id)+'">'+I.id+'Edit</button><button class="danger" data-act="txDel" data-id="'+esc(id)+'">'+I.trash+'Delete</button>';
+  openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.reference?' · '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
+}
+function txEdit(id){
+  var x=txFind(id);if(!x)return;
+  var m=openModal('<h3>Edit transaction</h3><div class="form"><label class="fld"><small>Amount (₹)</small><input id="te-a" inputmode="decimal" value="'+esc(x.amount)+'"></label><label class="fld"><small>Person or merchant</small><input id="te-n" maxlength="80" value="'+esc(x.counterparty||'')+'"></label><label class="fld"><small>Category</small><input id="te-c" maxlength="30" value="'+esc(x.category||'Other')+'"></label><label class="fld"><small>Note</small><input id="te-t" maxlength="180" value="'+esc(x.note||'')+'"></label></div><button class="cta ready" id="te-s">Save changes</button>');
+  $('#te-s',m).onclick=function(){var a=Number($('#te-a',m).value);if(!Number.isFinite(a)||a<=0){toast('Enter a valid amount');return}x.amount=a;x.counterparty=$('#te-n',m).value.trim();x.category=$('#te-c',m).value.trim()||'Other';x.note=$('#te-t',m).value.trim();x.editedAt=Date.now();closeModal();save();render();toast('Transaction updated')};
+}
+function reportModal(){
+  if(!window.XLedger){toast('Reports are loading, try again');return}
+  var rows=S.transactions||[];
+  function tbl(list,k){return '<table><tr><th>'+k+'</th><th>In</th><th>Out</th><th>Net</th></tr>'+list.map(function(r){return '<tr><td>'+esc(r[k==='Account'?'account':'period'])+'</td><td>'+money(r.income)+'</td><td>'+money(r.expense)+'</td><td>'+money(r.net)+'</td></tr>'}).join('')+'</table>'}
+  if(!rows.length){toast('No transactions to report yet');return}
+  openModal('<h3>Reports</h3><p class="sub">Confirmed transactions only. Pending, failed and reversed are excluded.</p><div class="rep"><h4>Monthly</h4>'+tbl(XLedger.report(rows,'month').slice(0,12),'Month')+'<h4>Yearly</h4>'+tbl(XLedger.report(rows,'year'),'Year')+'<h4>By account / method</h4>'+tbl(XLedger.byAccount(rows),'Account')+'</div>');
+}
 function manualTxForm(){
   var m=openModal('<h3>Add transaction</h3><p class="sub">Enter an income or expense. Amounts are stored in INR.</p>'
    +'<div class="form"><div class="typ" id="tx-dir"><button class="on" data-dir="expense">Expense</button><button data-dir="income">Income</button></div>'
@@ -877,7 +907,14 @@ app.addEventListener('click',function(e){
     case 'bankSheet':bankForm();break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
     case 'addTx':manualTxForm();break;
-    case 'confirmTx':var item=(S.transactions||[]).find(function(x){return x.id===t.dataset.id});if(item){item.status='confirmed';item.verifiedAt=Date.now();save();render();toast('Transaction confirmed')}break;
+    case 'confirmTx':txSet(t.dataset.id,'confirmed');break;
+    case 'txMenu':txMenu(t.dataset.id);break;
+    case 'txFail':closeModal();txSet(t.dataset.id,'failed');break;
+    case 'txRev':closeModal();txSet(t.dataset.id,'reversed');break;
+    case 'txConf':closeModal();txSet(t.dataset.id,'confirmed');break;
+    case 'txEdit':txEdit(t.dataset.id);break;
+    case 'txDel':if(confirm('Delete this transaction? This also removes it from your cloud backup.')){S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted')}break;
+    case 'report':reportModal();break;
     case 'importSms':importSmsForm();break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
@@ -914,7 +951,7 @@ app.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
 
-window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();render()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()},reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()}};
+window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();render()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];persist();render()},hydrate:function(sec){(S.cards||[]).forEach(function(c){var x=sec.cards&&sec.cards[c.id];if(x)Object.assign(c,x)});(S.banks||[]).forEach(function(b){var x=sec.banks&&sec.banks[b.id];if(x)Object.assign(b,x)});render()},persist:persist,reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}if(window.XN&&XN.wipe)XN.wipe();view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()},rerender:function(){render()}};
 render();
 })();
 </script>

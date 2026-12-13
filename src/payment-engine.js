@@ -1,3 +1,4 @@
+import {isDuplicate} from "./ledger.js";
 const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\\.mms|miui\\.mms/i;
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
 const refPattern=/(?:utr|rrn|upi\s*ref(?:erence)?|txn\s*id|transaction\s*id|ref(?:erence)?\s*no)\s*[:#-]?\s*([a-z0-9]{8,})/i;
@@ -21,7 +22,7 @@ export function normalizeManual(t={}) {
 }
 export function mergeTransactions(existing=[],incoming=[]) {
  const rows=Array.isArray(existing)?existing.slice():[],keys=new Set(rows.map(x=>String(x.reference||x.id||"").toLowerCase()));
- for(const t of incoming){const k=String(t.reference||t.id||"").toLowerCase();if(!keys.has(k)){rows.push(t);keys.add(k)}}
+ for(const t of incoming){const k=String(t.reference||t.id||"").toLowerCase();if(!keys.has(k)&&!rows.some(r=>isDuplicate(r,t))){rows.push(t);keys.add(k)}}
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
 export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
