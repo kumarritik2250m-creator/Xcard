@@ -133,7 +133,7 @@ svg{display:block}
 .info-card .status-value{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:99px;background:#e5f8ed;color:#138a48!important}
 .info-card .status-value:before{content:"";width:9px;height:9px;border-radius:50%;background:#16a34a}
 .info-extra{margin-top:10px}
-.info-copy{margin:14px 0 0!important;width:100%!important;height:54px!important;border-radius:99px!important;background:linear-gradient(100deg,#315be8,#2349d8)!important;font-size:15px!important}
+.info-copy{margin:14px 0 0!important;width:100%!important;height:54px!important;border-radius:99px!important;background:#171717!important;color:#fff!important;font-size:15px!important}
 .info-card .row .cpb svg{width:17px;height:17px}
 .newcard{position:relative;z-index:1;text-align:center;padding:22px 30px 0}
 .newcard h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em}
@@ -423,7 +423,7 @@ function infoHTML(){
    +'<div class="row"><span>'+infoIcon('network')+'Network</span><b>'+esc(c.brand)+' '+esc(c.type)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('shield')+'Status</span><b style="color:'+(c.frozen?'var(--bad)':'var(--good)')+'">'+(c.frozen?'Frozen':'Active')+'</b></div>'
    +(c.sample?'<div class="row"><span>'+infoIcon('card')+'Data</span><b>Sample card</b></div>':'')
-   +extraRows(c,'card')+'</div><button class="cta ready info-copy" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc('Card: '+c.brand+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,c.brand):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c))+'">'+I.copy+' &nbsp; Copy all details</button></div>';
+   +extraRows(c,'card')+'</div><button class="cta ready info-copy" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc('Card: '+c.brand+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,c.brand):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c))+'">Copy all details</button></div>';
 }
 function cardsHTML(){
   var slides=S.cards.map(function(c){return '<div class="slide">'+cardP(c)+'</div>'}).join('')
