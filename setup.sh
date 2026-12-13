@@ -24,7 +24,7 @@ import re
 p = Path("android/app/src/main/AndroidManifest.xml")
 src = p.read_text()
 if "xcard://gmail-connected" not in src:
-    pattern = r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>)'
+    pattern = r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)'
     match = re.search(pattern, src)
     if not match:
         raise SystemExit("MainActivity entry not found in AndroidManifest.xml")
