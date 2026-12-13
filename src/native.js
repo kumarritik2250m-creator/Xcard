@@ -224,6 +224,101 @@ async function loadWholeApp(){
  return false;
 }
 
+// ---- Gmail transaction import (explicit user action; read-only, last 3 months)
+const GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.readonly';
+function gmailDecode(data=''){
+  const b64=String(data).replace(/-/g,'+').replace(/_/g,'/');
+  const bin=atob(b64+'='.repeat((4-b64.length%4)%4));
+  const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
+  return new TextDecoder('utf-8').decode(bytes);
+}
+function gmailPayloadText(payload){
+  const plain=[],html=[];
+  const walk=p=>{
+    if(!p)return;
+    const mime=String(p.mimeType||'').toLowerCase();
+    if(p.body&&p.body.data){
+      try{const value=gmailDecode(p.body.data);if(mime==='text/plain')plain.push(value);else if(mime==='text/html')html.push(value)}catch(e){}
+    }
+    (p.parts||[]).forEach(walk);
+  };
+  walk(payload);
+  const raw=plain.join('\n')||html.join('\n');
+  return raw.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi,' ')
+    .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi,'\n')
+    .replace(/<[^>]+>/g,' ')
+    .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
+    .replace(/&#39;|&apos;/gi,"'").replace(/&quot;/gi,'"')
+    .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+}
+async function gmailRequest(path,token){
+  const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{
+    headers:{Authorization:'Bearer '+token,Accept:'application/json'}
+  });
+  if(!response.ok){
+    let detail='Gmail request failed ('+response.status+')';
+    try{const body=await response.json();detail=body.error&&body.error.message||detail}catch(e){}
+    const error=new Error(detail);error.status=response.status;throw error;
+  }
+  return response.json();
+}
+async function importGmailTransactions(){
+  if(!Capacitor.isNativePlatform())throw new Error('Gmail import is available in the Android app');
+  hold();
+  try{
+    const authResult=await FirebaseAuthentication.signInWithGoogle({
+      scopes:[GMAIL_SCOPE],useCredentialManager:false,skipNativeAuth:true
+    });
+    const token=authResult&&authResult.credential&&authResult.credential.accessToken;
+    if(!token)throw new Error('Google did not return a Gmail access token. Please try connecting Gmail again.');
+    const messages=[];
+    let pageToken='';
+    // Gmail's server-side query limits the import to the most recent three months.
+    for(let page=0;page<3;page++){
+      const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
+      if(pageToken)query.set('pageToken',pageToken);
+      const list=await gmailRequest('messages?'+query.toString(),token);
+      messages.push(...(list.messages||[]));
+      pageToken=list.nextPageToken||'';
+      if(!pageToken)break;
+    }
+    const parsed=[];
+    // Small concurrency keeps API usage predictable and avoids flooding Gmail.
+    for(let i=0;i<messages.length;i+=4){
+      const batch=await Promise.all(messages.slice(i,i+4).map(async item=>{
+        try{
+          const msg=await gmailRequest('messages/'+encodeURIComponent(item.id)+'?format=full',token);
+          const headers=(msg.payload&&msg.payload.headers)||[];
+          const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
+          const from=header('From'),subject=header('Subject');
+          const text=subject+'\n'+gmailPayloadText(msg.payload);
+          // Exclude promotions and reward advertisements unless the message explicitly reports
+          // a completed debit/credit. A displayed offer amount is not a transaction.
+          const completed=/(debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)/i.test(text);
+          if(!completed&&/(special offer|offer|coupon|cashback up to|reward|refer now|confirm)/i.test(text))return null;
+          const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
+          const transaction=parsePaymentText(text,{
+            source:'gmail',sourceApp:'Gmail · '+sender,packageName:sender,
+            postTime:Number(msg.internalDate)||Date.now(),notificationId:'gmail:'+msg.id
+          });
+          if(!transaction)return null;
+          if(!transaction.reference)transaction.id='gmail:'+msg.id;
+          transaction.source='gmail';
+          transaction.sourceApp='Gmail · '+sender;
+          transaction.note='Detected from a bank/payment email';
+          return transaction;
+        }catch(e){console.warn('Skipping unreadable Gmail message',e&&e.message);return null}
+      }));
+      parsed.push(...batch.filter(Boolean));
+    }
+    const current=A().get();
+    const before=(current.transactions||[]).length;
+    current.transactions=mergeTransactions(current.transactions||[],parsed);
+    A().set(current);
+    return {scanned:messages.length,matched:parsed.length,added:Math.max(0,current.transactions.length-before)};
+  }finally{release()}
+}
+
 // ---- public API used by the app
 let notificationSyncing=false;
 window.XN={
