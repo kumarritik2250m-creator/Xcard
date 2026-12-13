@@ -9,7 +9,7 @@ import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
 import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
-import {getFirestore,doc,setDoc,getDoc,serverTimestamp,collection,getDocs} from 'firebase/firestore';
+import {getFirestore,doc,setDoc,getDoc,serverTimestamp,collection,getDocs,writeBatch} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
@@ -148,10 +148,30 @@ async function runSync(){
 window.addEventListener('online',()=>{online=true;failures=0;if(!booted)bootCloud();else if(isDirty())runSync();notify()});
 window.addEventListener('offline',()=>{online=false;notify()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&online&&isDirty())runSync()});
+async function readAllTransactionDocs(){
+ const col=collection(db,'users',user().uid,'transactionItems');
+ const pages=[];let cursor=null;
+ for(let page=0;page<100;page++){
+  const {query,orderBy,limit,startAfter}=await import('firebase/firestore');
+  const q=cursor?query(col,orderBy('timestamp','desc'),limit(400),startAfter(cursor)):query(col,orderBy('timestamp','desc'),limit(400));
+  const snap=await tmo(getDocs(q));if(snap.empty)break;
+  pages.push(...snap.docs.map(d=>d.data()));cursor=snap.docs[snap.docs.length-1];
+  if(snap.size<400)break;
+ }
+ return pages;
+}
+async function writeTransactionDocs(rows){
+ const uid=user().uid;
+ for(let i=0;i<rows.length;i+=400){
+  const batch=writeBatch(db);
+  rows.slice(i,i+400).forEach(t=>{if(t&&t.id)batch.set(doc(db,'users',uid,'transactionItems',String(t.id).replace(/\\//g,'_')),{...t,updatedAt:serverTimestamp()},{merge:true})});
+  await tmo(batch.commit());
+ }
+}
 async function syncGmailTransactions(){
  if(!db||!user())return 0;
  try{
-  const snap=await tmo(getDocs(collection(db,'users',user().uid,'gmailTransactions')));
+  const snap=await tmo(getDocs(collection(db,'users',user().uid,'transactionItems')));
   const imported=snap.docs.map(d=>d.data()).filter(x=>x&&x.id);
   if(imported.length){const state=A().get();state.transactions=mergeTransactions(state.transactions||[],imported);A().set(state)}
   return imported.length;
@@ -160,11 +180,11 @@ async function syncGmailTransactions(){
 async function syncTransactionsCloud(){
  if(!cloud||!db||!user())return false;
  try{
-  await syncGmailTransactions();
   const local=A().get().transactions||[];
-  const ref=transactionsDoc(),remote=await tmo(getDoc(ref));
-  const merged=mergeTransactions(remote.exists()?(remote.data().items||[]):[],local);
-  await tmo(setDoc(ref,{items:merged,updatedAt:serverTimestamp()},{merge:true}));
+  const [legacy,remote]=await Promise.all([tmo(getDoc(transactionsDoc())),tmo(readAllTransactionDocs())]);
+  const old=legacy.exists()?(legacy.data().items||[]):[];
+  const merged=mergeTransactions(mergeTransactions(old,remote),local);
+  await tmo(writeTransactionDocs(merged));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
   }
