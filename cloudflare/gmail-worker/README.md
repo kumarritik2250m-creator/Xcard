@@ -4,7 +4,7 @@ This replaces the Firebase Cloud Functions Gmail backend. Firebase Authenticatio
 
 ## Cloudflare Free limits to keep in mind
 
-Workers Free currently includes 100,000 requests/day, five Cron Triggers/account, and 10 ms CPU time per Worker/Cron invocation. D1 Free currently includes 5 million rows read/day and 100,000 rows written/day. Gmail mailbox size and Google Gmail API quotas still apply. The initial scan is limited to the previous three months and is deliberately incremental (up to 3 messages per scheduled run) so transactions can be retrieved in small pages while scanning continues. A large mailbox can still take time to finish. Monitor Cloudflare usage and Google API quota.
+Workers Free currently includes 100,000 requests/day, five Cron Triggers/account, and 10 ms CPU time per Worker/Cron invocation. D1 Free currently includes 5 million rows read/day and 100,000 rows written/day. Gmail mailbox size and Google Gmail API quotas still apply. The initial scan starts from the XCard account registration date and is deliberately incremental (up to 3 messages per scheduled run) so transactions can be retrieved in small pages while scanning continues. A large mailbox can still take time to finish. Monitor Cloudflare usage and Google API quota.
 
 ## 1. Create the D1 database
 
