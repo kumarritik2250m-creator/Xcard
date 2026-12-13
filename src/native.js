@@ -54,10 +54,9 @@ App.addListener('backButton',()=>{
   if(document.querySelector('.xo'))return;
   if(!(A().back&&A().back()))App.exitApp();
 });
-// Lock only after 2 minutes away from the app, or 2 minutes without touching it
-const LOCK_MS=120000;let leftAt=0,idleT=null;
-function armIdle(){clearTimeout(idleT);if(A().get().lock&&!lockEl)idleT=setTimeout(()=>{if(!busy&&A().get().lock&&!lockEl){showLock();tryUnlock()}},LOCK_MS)}
-['touchstart','pointerdown','keydown','scroll'].forEach(ev=>document.addEventListener(ev,armIdle,{passive:true,capture:true}));
+// Lock only after the app has been in the background for two minutes.
+const LOCK_MS=120000;let leftAt=0;
+function armIdle(){} // Foreground inactivity must never trigger the app lock.
 App.addListener('appStateChange',({isActive})=>{
   if(!isActive){if(!busy&&A().get().lock&&!lockEl)leftAt=Date.now();}
   else {if(A().get().lock&&leftAt&&Date.now()-leftAt>=LOCK_MS)showLock();leftAt=0;if(lockEl)tryUnlock();else armIdle();window.XN&&window.XN.syncPaymentNotifications&&window.XN.syncPaymentNotifications();}
@@ -249,34 +248,30 @@ async function gmailApi(path,method='GET'){
  return data;
 }
 async function fetchGmailTransactions(){
- const u=auth&&auth.currentUser;if(!u)return 0;
- const key='xcard.gmail.cursor.'+u.uid;
- let cursor=LS(key)||'',added=0;
- for(let page=0;page<1000;page++){
-  const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
-  const items=Array.isArray(data.items)?data.items:[];
-  if(items.length){
-   const current=A().get(),before=(current.transactions||[]).length;
-   current.transactions=mergeTransactions(current.transactions||[],items);
-   A().set(current);added+=Math.max(0,current.transactions.length-before);
-  }
-  if(data.lastCursor){cursor=data.lastCursor;LS(key,cursor)}
-  if(!data.nextCursor)break;
+ const u=auth&&auth.currentUser;if(!u)return {added:0,more:false};
+ const key='xcard.gmail.cursor.'+u.uid,cursor=LS(key)||'';
+ const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+ const items=Array.isArray(data.items)?data.items:[];
+ let added=0;
+ if(items.length){
+  const current=A().get(),before=(current.transactions||[]).length;
+  current.transactions=mergeTransactions(current.transactions||[],items);
+  A().set(current);added=Math.max(0,current.transactions.length-before);
  }
- return added;
+ if(data.lastCursor)LS(key,data.lastCursor);
+ LS('xcard.gmail.more.'+u.uid,data.nextCursor?'1':null);
+ return {added,more:!!data.nextCursor};
 }
 async function refreshGmailStatus({sync=true}={}){
  try{
-  const previous=Number(LS('xcard.gmail.batchAt.'+(user()?user().uid:'')))||0;
   gmailState=await gmailApi('gmailConnectionStatus');
   if(gmailState.connected&&!gmailState.initialComplete)gmailWasScanning=true;
   if(gmailWasScanning&&gmailState.initialComplete){gmailWasScanning=false;if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail history imported','The initial mailbox scan is complete. Future eligible transaction emails will sync automatically.')}
   if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}
   else if(!gmailState.lastError)gmailLastError='';
-  if(sync&&gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
-   const done=await fetchGmailTransactions();
-   LS('xcard.gmail.batchAt.'+user().uid,String(gmailState.lastBatchAt));
-   if(done)A().toast(done+' new Gmail transactions saved');
+  if(sync&&gmailState.connected){
+   const result=await fetchGmailTransactions();
+   if(result.added)A().toast(result.added+' new Gmail transactions saved');
   }
   notify();return gmailState;
  }catch(e){gmailState={...gmailState,error:e.message};notify();throw e}
@@ -295,7 +290,7 @@ App.addListener('appUrlOpen',async({url})=>{
    gmailPopup('Gmail connected','Google permission is saved. XCard is importing eligible transaction history and enabling automatic background sync.',true);
    await refreshGmailStatus({sync:true});
    if(gmailState.initialComplete){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail connected','Your Gmail account is connected. Automatic sync is active.')}
-   else{gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning all available Gmail history. Transactions are added automatically; you can continue using XCard.',true)}
+   else{gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history. Transactions are added automatically; you can continue using XCard.',true)}
   }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can connect later from Profile.':'Could not complete Gmail authorization. Check Google OAuth setup and try again.');
  }catch(e){gmailPopup('Gmail connection error',String(e.message||e))}
 });
@@ -304,10 +299,10 @@ async function importGmailTransactions({startup=false}={}){
  if(!online)throw new Error('Connect to the internet before connecting Gmail');
  try{
   const status=await refreshGmailStatus({sync:true});
-  if(status.connected){const added=await fetchGmailTransactions();if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning all available Gmail history in the background. You do not need to press Import.',true)}return {connected:true,added}}
+  if(status.connected){const added=await fetchGmailTransactions();if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history in the background. You do not need to press Import.',true)}return {connected:true,added}}
   if(startup&&LS('xcard.gmail.prompted')==='1')return {cancelled:true};
   const approved=await new Promise(resolve=>{
-   const o=ov('<h2>Connect Gmail</h2><p>Connect once to import available transaction history and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
+   const o=ov('<h2>Connect Gmail</h2><p>Connect once to import the last three months of transaction emails and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
    o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
    o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
   });
@@ -343,6 +338,7 @@ window.XN={
   importGmailTransactions,
   gmailState:()=>gmailState,
   refreshGmailStatus,
+  async refreshNow(){if(!online)throw new Error('No internet connection');await window.XN.syncPaymentNotifications();if(gmailState.connected)await refreshGmailStatus({sync:true});if(isDirty())await runSync();return true},
   disconnectGmail,
   markTransactionDeleted(id){
     const key=String(id||'');if(!key)return;
@@ -511,7 +507,7 @@ async function start(){
     try{await importGmailTransactions({startup:true});}
     catch(e){console.warn('XCard Gmail startup sync failed',e&&e.message)}
   }
-  if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},5*60*1000);
+  if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},15000);
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
