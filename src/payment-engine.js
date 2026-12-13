@@ -1,7 +1,7 @@
 import {isDuplicate} from "./ledger.js";
 const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\.mms|miui\.mms/i;
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
-const refPattern=/(?:utr|rrn|upi\s*ref(?:erence)?|txn\s*id|transaction\s*id|ref(?:erence)?\s*no)\s*[:#-]?\s*([a-z0-9]{8,})/i;
+const refPattern=/(?:utr|rrn|upi\s*ref(?:erence)?(?:\s*no\.?)?|upi\s*\/\s*credit|txn\s*id|transaction\s*id|ref(?:erence)?(?:\s*no\.?)?)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
@@ -14,7 +14,7 @@ export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
- const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credited|refund|got paid/i.test(all),outgoing=/paid|debited|sent|transferred/i.test(all);
+ const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\b(received|credited|refund(?:ed)?|cashback|deposited|deposit|money added|added to wallet)\b/i.test(all),outgoing=/\b(paid|debited|debit|sent|transferred|withdrawn|purchase|spent)\b/i.test(all);
  if(incoming===outgoing)return null;
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const notificationId=String(n.notificationId||"");
