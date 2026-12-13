@@ -372,7 +372,7 @@ function txHTML(q){
     var d=new Date(t.timestamp||Date.now()),day=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
     if(day!==last){last=day;out+='<div class="day"><span>'+esc(day)+'</span></div>'}
     var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='detected'?' · Verify':t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(t.status==='detected'?'<button class="tag" data-act="confirmTx" data-id="'+esc(t.id)+'">Confirm</button>':'')+'</div>';
+    out+='<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic">'+esc((label.charAt(0)||'T').toUpperCase())+'</div><div class="m"><b>'+esc(label)+'</b><small>'+esc(t.category||'Other')+' · '+esc(t.sourceApp||'Manual')+(t.status==='failed'?' · Failed':t.status==='reversed'?' · Reversed':'')+'</small></div><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+'</div>';
   });
   return out;
 }
@@ -394,7 +394,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
    +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' awaiting confirmation</small>':'')+'</div>'
+   +'<div class="spend"><small>Confirmed income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
