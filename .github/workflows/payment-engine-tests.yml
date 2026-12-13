@@ -1,9 +1,9 @@
 name: XCard payment engine tests
 on:
   push:
-    branches: [main, feat/gmail-transaction-import]
+    branches: [main, feat/gmail-transaction-import, fix/block-promotional-offer-notifications]
   pull_request:
-    branches: [main]
+    branches: [main, feat/gmail-transaction-import]
 jobs:
   test:
     runs-on: ubuntu-latest
