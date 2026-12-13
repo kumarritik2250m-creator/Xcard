@@ -27,7 +27,11 @@ export function parsePaymentNotice(n={}) {
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credit(?:ed)?|refund|got paid/i.test(all),outgoing=/paid|debit(?:ed)?|sent|transferred/i.test(all);
  if(incoming===outgoing)return null;
- const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
+ const raw=(body||title).replace(/(?:rs\\.?|inr|₹)\\s?[\\d,]+(?:\\.\\d{1,2})?/ig,"").trim(),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
+ const bankMatch=raw.match(/\\b(kotak|bank of india|boi|state bank of india|sbi|hdfc|icici|axis|punjab national bank|pnb|canara|union bank|bank of baroda|bob)\\b/i);
+ const bankName=bankMatch?({kotak:"Kotak Bank","bank of india":"Bank of India",boi:"Bank of India","state bank of india":"SBI",sbi:"SBI",hdfc:"HDFC Bank",icici:"ICICI Bank",axis:"Axis Bank","punjab national bank":"PNB",pnb:"PNB",canara:"Canara Bank","union bank":"Union Bank","bank of baroda":"Bank of Baroda",bob:"Bank of Baroda"})[bankMatch[1].toLowerCase()]||bankMatch[1]:"";
+ const partyMatch=raw.match(incoming?/(?:received|credited)\\s+(?:rs\\.?\\s*[\\d,.]+\\s+)?(?:in your [^ ]+ [^ ]+ )?from\\s+([A-Z][A-Z .]{1,50}?)(?:\\s+on\\s+|\\s+via\\s+|\\s+UPI\\b|\\s+Ref\\b|$)/i:/(?:credited to|paid to|sent to)\\s+([A-Z][A-Z .]{1,50}?)(?:\\s+via\\s+|\\s+on\\s+|\\s+UPI\\b|\\s+Ref\\b|$)/i);
+ const merchant=partyMatch?partyMatch[1].trim():raw.slice(0,90);
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const accountHint=extractAccountSuffix(all);
