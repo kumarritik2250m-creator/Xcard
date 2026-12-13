@@ -73,3 +73,24 @@ test("does not parse a Paytm special-offer amount as a transaction",()=>{
  });
  assert.equal(tx,null);
 });
+
+
+test("cloud merge keeps a user's confirmed status over an older detected copy",()=>{
+ const cloud={id:"tx-1",reference:"UTR9988776655",amount:100,direction:"income",status:"detected",source:"sms",timestamp:1000};
+ const local={id:"tx-1",reference:"UTR9988776655",amount:100,direction:"income",status:"confirmed",verifiedAt:2000,source:"sms",timestamp:1000};
+ const merged=mergeTransactions([cloud],[local]);
+ assert.equal(merged.length,1);
+ assert.equal(merged[0].status,"confirmed");
+ assert.equal(merged[0].verifiedAt,2000);
+});
+
+test("cloud merge preserves a reversal over an older confirmed copy",()=>{
+ const cloud={id:"tx-2",reference:"UTR1122334455",amount:50,direction:"expense",status:"confirmed",source:"sms",timestamp:1000};
+ const local={id:"tx-2",reference:"UTR1122334455",amount:50,direction:"expense",status:"reversed",reversedAt:2000,source:"sms",timestamp:1000};
+ assert.equal(mergeTransactions([cloud],[local])[0].status,"reversed");
+});
+
+test("rejects special-offer notification even when it contains a rupee amount",()=>{
+ const tx=parsePaymentNotice({packageName:"com.mobikwik_new",title:"🎁 Special offer +₹50.00 CONFIRM",text:"Other com.mobikwik_new Verify",postTime:1700000000000});
+ assert.equal(tx,null);
+});
