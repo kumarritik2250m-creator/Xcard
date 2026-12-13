@@ -35,7 +35,8 @@ export function mergeTransactions(existing=[],incoming=[]) {
    if(ar&&br)return ar===br;
    // Heuristic matching is only safe across different capture channels (e.g. SMS + app notification).
    // Two distinct notifications from the same source may be two real payments of the same amount.
-   return String(r.source||"")!==String(t.source||"")&&isDuplicate(r,t);
+   const sourceA=String(r.source||""),sourceB=String(t.source||"");
+   return (!sourceA||!sourceB||sourceA!==sourceB)&&isDuplicate(r,t);
   });
   if(!duplicate){rows.push(t);keys.add(k)}
  }
