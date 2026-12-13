@@ -17,6 +17,32 @@ fi
 echo "Syncing Capacitor plugins with Android..."
 npx cap sync android
 
+# Register Gmail OAuth return link in the generated Android activity.
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path("android/app/src/main/AndroidManifest.xml")
+src = p.read_text()
+if "xcard://gmail-connected" not in src:
+    pattern = r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>)'
+    match = re.search(pattern, src)
+    if not match:
+        raise SystemExit("MainActivity entry not found in AndroidManifest.xml")
+    intent = """
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="xcard" android:host="gmail-connected" />
+            </intent-filter>
+"""
+    end = src.find("</activity>", match.end())
+    if end < 0:
+        raise SystemExit("MainActivity closing tag not found")
+    src = src[:end] + intent + src[end:]
+    p.write_text(src)
+PY
+
 # Make XCard immersive: hide Android status and navigation bars while app is open.
 python3 - <<'PY'
 from pathlib import Path
