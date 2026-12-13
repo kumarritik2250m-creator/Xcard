@@ -27,18 +27,25 @@ export function normalizeManual(t={}) {
  return {id:t.id||("manual:"+Date.now()+":"+Math.random().toString(36).slice(2)),amount,direction:t.direction==="income"?"income":"expense",counterparty:String(t.counterparty||"").trim().slice(0,90),category:String(t.category||"Other"),account:String(t.account||"").trim().slice(0,50),paymentMethod:String(t.paymentMethod||"UPI"),reference:String(t.reference||"").trim().slice(0,80),source:"manual",sourceApp:"Manual",status:"confirmed",confidence:"user-entered",timestamp,note:String(t.note||"").trim().slice(0,240)};
 }
 export function mergeTransactions(existing=[],incoming=[]) {
- const rows=Array.isArray(existing)?existing.slice():[],keys=new Set(rows.map(x=>String(x.reference||x.id||"").toLowerCase()));
+ const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
+ const same=(a,b)=>{
+  const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
+  if(ar&&br)return ar===br;
+  if(String(a.id||"")===String(b.id||""))return true;
+  const sa=String(a.source||""),sb=String(b.source||"");
+  return (!sa||!sb||sa!==sb)&&isDuplicate(a,b);
+ };
  for(const t of incoming){
-  const k=String(t.reference||t.id||"").toLowerCase();
-  const duplicate=keys.has(k)||rows.some(r=>{
-   const ar=String(r.reference||"").toLowerCase(),br=String(t.reference||"").toLowerCase();
-   if(ar&&br)return ar===br;
-   // Heuristic matching is only safe across different capture channels (e.g. SMS + app notification).
-   // Two distinct notifications from the same source may be two real payments of the same amount.
-   const sourceA=String(r.source||""),sourceB=String(t.source||"");
-   return (!sourceA||!sourceB||sourceA!==sourceB)&&isDuplicate(r,t);
-  });
-  if(!duplicate){rows.push(t);keys.add(k)}
+  const i=rows.findIndex(r=>same(r,t));
+  if(i<0){rows.push({...t});continue}
+  const old=rows[i],oldRank=rank[old.status||"confirmed"]??1,newRank=rank[t.status||"confirmed"]??1;
+  const merged={...old,...t,id:old.id||t.id};
+  // Never let an older detected/pending cloud copy undo a user's confirmation.
+  if(oldRank>newRank){merged.status=old.status;merged.verifiedAt=old.verifiedAt;merged.reversedAt=old.reversedAt}
+  else if(oldRank===newRank&&old.verifiedAt&&!t.verifiedAt)merged.verifiedAt=old.verifiedAt;
+  // Preserve useful fields when the newer channel has blanks.
+  ["reference","upiId","accountHint","account","paymentMethod","sourceApp","counterparty","note"].forEach(k=>{if((merged[k]==null||merged[k]==="")&&old[k])merged[k]=old[k]});
+  rows[i]=merged;
  }
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
