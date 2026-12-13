@@ -362,7 +362,7 @@ function syncLabel(){
   var m={synced:'SYNCED',idle:'ON',pending:'SYNCING',retrying:'RETRYING','offline-pending':'OFFLINE · PENDING',offline:'OFFLINE'};
   return (m[i.state]||'ON')+(i.state==='retrying'&&i.code?' · '+String(i.code).replace(/^.*\//,'').slice(0,24):'');
 }
-window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel()});
+window.addEventListener('xsync',function(){var e=document.querySelector('.cloud-state');if(e)e.textContent=syncLabel();if(view==='profile'&&window.XN&&XN.gmailState){var y=document.querySelector('#scr')?document.querySelector('#scr').scrollTop:0;render();var n=document.querySelector('#scr');if(n)n.scrollTop=y}});
 function txHTML(q){
   q=(q||'').toLowerCase();
   var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note].join(' ').toLowerCase().indexOf(q)>-1});
