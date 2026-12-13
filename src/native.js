@@ -329,6 +329,7 @@ window.XN={
   queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
+  importGmailTransactions,
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
   async requestStartupPermissions(){
     try{await Camera.requestPermissions({permissions:['camera']})}catch(e){console.warn('Camera permission request',e)}
