@@ -30,7 +30,7 @@ document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
 const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
-let gmailOverlay=null,gmailState={connected:false,initialComplete:false};
+let gmailOverlay=null,gmailCallbackHandled=false,gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
  if(gmailOverlay)gmailOverlay.remove();
  gmailOverlay=ov((busy?'<div class="xspin"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p>'+(busy?'':'<button id="xgclose">OK</button>'));
@@ -49,15 +49,17 @@ async function refreshGmailStatus(){
   const previous=Number(LS('xcard.gmail.batchAt'))||0;
   gmailState=await gmailRequest('gmailConnectionStatus');
   if(gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
-    await syncTransactionsCloud();
-    LS('xcard.gmail.batchAt',String(gmailState.lastBatchAt));
+    const synced=await syncTransactionsCloud();
+    if(synced)LS('xcard.gmail.batchAt',String(gmailState.lastBatchAt));
   }
   notify();return gmailState
  }catch(e){gmailState={...gmailState,error:e.message};notify();return gmailState}
 }
+Browser.addListener('browserFinished',async()=>{if(!gmailCallbackHandled&&gmailOverlay){await refreshGmailStatus();if(gmailState.connected){gmailPopup('Gmail connected','Your Gmail account is connected. Automatic sync is active.')}else gmailPopup('Gmail setup cancelled','Google permission was not completed. You can reconnect from Profile.')}});
 App.addListener('appUrlOpen',async({url})=>{
  try{
   const u=new URL(url);if(u.protocol!=='xcard:'||u.hostname!=='gmail-connected')return;
+  gmailCallbackHandled=true;
   const status=u.searchParams.get('status')||'error';
   if(status==='connected'){
    gmailPopup('Gmail connected','Permission successful. XCard is preparing the full mailbox scan and automatic transaction sync.',true);
@@ -273,11 +275,11 @@ window.XN={
   async connectGmail(){
     try{
       gmailPopup('Connecting Gmail','Securely opening Google permission. Please wait…',true);
+      gmailCallbackHandled=false;
       const result=await gmailRequest('gmailAuthUrl','POST');
       if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
       gmailPopup('Approve Gmail access','Complete Google’s permission screen. XCard requests read-only access to transaction emails. Return to XCard after approval.',true);
       await Browser.open({url:result.url,presentationStyle:'fullscreen'});
-      if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
       return true;
     }catch(e){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail connection error',e.message||'Could not start Gmail connection.');return false}
   },
