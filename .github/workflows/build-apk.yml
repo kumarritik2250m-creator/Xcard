@@ -16,6 +16,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Validate Gmail backend
         run: npm --prefix functions install --no-audit --no-fund && node --check functions/index.js
+      - name: Validate Cloudflare Gmail Worker
+        run: npm --prefix cloudflare/gmail-worker install --no-audit --no-fund && npm --prefix cloudflare/gmail-worker run check
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run security and payment tests
