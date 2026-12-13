@@ -2,6 +2,7 @@ import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
 const KS=registerPlugin('XcardKeystore');
 import {App} from '@capacitor/app';
+import {Browser} from '@capacitor/browser';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
@@ -24,7 +25,7 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 const st=document.createElement('style');
-st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}`;
+st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}`;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
@@ -230,117 +231,101 @@ async function loadWholeApp(){
  return false;
 }
 
-// ---- Gmail transaction import (explicit user action; read-only, last 3 months)
-const GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.readonly';
-function gmailDecode(data=''){
-  const b64=String(data).replace(/-/g,'+').replace(/_/g,'/');
-  const bin=atob(b64+'='.repeat((4-b64.length%4)%4));
-  const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));
-  return new TextDecoder('utf-8').decode(bytes);
+// ---- Gmail OAuth connection + server-side background transaction sync
+const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
+let gmailOverlay=null,gmailCallbackHandled=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
+function gmailPopup(title,message,busy=false){
+ if(gmailOverlay)gmailOverlay.remove();
+ gmailOverlay=ov((busy?'<div class="xspin" aria-label="Processing"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p><button id="xgmail-close">'+(busy?'Continue in background':'OK')+'</button>');
+ gmailOverlay.querySelector('#xgmail-close').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
 }
-function gmailPayloadText(payload){
-  const plain=[],html=[];
-  const walk=p=>{
-    if(!p)return;
-    const mime=String(p.mimeType||'').toLowerCase();
-    if(p.body&&p.body.data){
-      try{const value=gmailDecode(p.body.data);if(mime==='text/plain')plain.push(value);else if(mime==='text/html')html.push(value)}catch(e){}
-    }
-    (p.parts||[]).forEach(walk);
-  };
-  walk(payload);
-  const raw=plain.join('\n')||html.join('\n');
-  return raw.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi,' ')
-    .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi,'\n')
-    .replace(/<[^>]+>/g,' ')
-    .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
-    .replace(/&#39;|&apos;/gi,"'").replace(/&quot;/gi,'"')
-    .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+async function gmailApi(path,method='GET'){
+ const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
+ const token=await u.getIdToken(true);
+ const response=await fetch(GMAIL_API+'/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+ let data={};try{data=await response.json()}catch(e){}
+ if(!response.ok)throw new Error(data.error||('Gmail server error '+response.status));
+ return data;
 }
-async function gmailRequest(path,token){
-  const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{
-    headers:{Authorization:'Bearer '+token,Accept:'application/json'}
-  });
-  if(!response.ok){
-    let detail='Gmail request failed ('+response.status+')';
-    try{const body=await response.json();detail=body.error&&body.error.message||detail}catch(e){}
-    const error=new Error(detail);error.status=response.status;throw error;
+async function fetchGmailTransactions(){
+ const u=auth&&auth.currentUser;if(!u)return 0;
+ const key='xcard.gmail.cursor.'+u.uid;
+ let cursor=LS(key)||'',added=0;
+ for(let page=0;page<1000;page++){
+  const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+  const items=Array.isArray(data.items)?data.items:[];
+  if(items.length){
+   const current=A().get(),before=(current.transactions||[]).length;
+   current.transactions=mergeTransactions(current.transactions||[],items);
+   A().set(current);added+=Math.max(0,current.transactions.length-before);
   }
-  return response.json();
+  if(data.lastCursor){cursor=data.lastCursor;LS(key,cursor)}
+  if(!data.nextCursor)break;
+ }
+ return added;
 }
+async function refreshGmailStatus({sync=true}={}){
+ try{
+  const previous=Number(LS('xcard.gmail.batchAt.'+(user()?user().uid:'')))||0;
+  gmailState=await gmailApi('gmailConnectionStatus');
+  if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}
+  else if(!gmailState.lastError)gmailLastError='';
+  if(sync&&gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
+   const done=await fetchGmailTransactions();
+   LS('xcard.gmail.batchAt.'+user().uid,String(gmailState.lastBatchAt));
+   if(done)A().toast(done+' new Gmail transactions saved');
+  }
+  notify();return gmailState;
+ }catch(e){gmailState={...gmailState,error:e.message};notify();throw e}
+}
+Browser.addListener('browserFinished',async()=>{
+ if(!gmailCallbackHandled&&gmailOverlay){
+  try{await refreshGmailStatus();if(gmailState.connected)gmailPopup('Gmail connected','Automatic Gmail transaction sync is active.')}catch(e){gmailPopup('Gmail setup cancelled','Google permission was not completed. You can reconnect from Profile.')}
+ }
+});
+App.addListener('appUrlOpen',async({url})=>{
+ try{
+  const u=new URL(url);if(u.protocol!=='xcard:'||u.hostname!=='gmail-connected')return;
+  gmailCallbackHandled=true;
+  const status=u.searchParams.get('status')||'error';
+  if(status==='connected'){
+   gmailPopup('Gmail connected','Google permission is saved. XCard is importing eligible transaction history and enabling automatic background sync.',true);
+   await refreshGmailStatus({sync:true});
+   if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+   gmailPopup('Gmail connected','Your Gmail account is connected. Historical transactions are importing in the background; new eligible emails will sync automatically.');
+  }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can connect later from Profile.':'Could not complete Gmail authorization. Check Google OAuth setup and try again.');
+ }catch(e){gmailPopup('Gmail connection error',String(e.message||e))}
+});
 async function importGmailTransactions({startup=false}={}){
-  if(!Capacitor.isNativePlatform())throw new Error('Gmail import is available in the Android app');
-  hold();
-  try{
-    const alreadyGranted=LS('xcard.gmail.enabled')==='1';
-    if(!alreadyGranted){
-      const approved=await new Promise(resolve=>{
-        const o=ov('<h2>Connect Gmail</h2><p>On this first launch, XCard can read bank and payment emails from the last 3 months. It cannot send, delete or modify emails. Google will ask you to approve read-only access.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
-        o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
-        o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
-      });
-      if(!approved)return {scanned:0,matched:0,added:0,cancelled:true};
-    }
-    const authResult=await FirebaseAuthentication.signInWithGoogle({
-      scopes:[GMAIL_SCOPE],
-      ...(alreadyGranted?{}:{customParameters:[{key:'prompt',value:'consent'}]}),
-      useCredentialManager:false,skipNativeAuth:true
-    });
-    const token=authResult&&authResult.credential&&authResult.credential.accessToken;
-    if(!token)throw new Error('Google did not return a Gmail access token. Please try connecting Gmail again.');
-    LS('xcard.gmail.enabled','1');
-    const messages=[];
-    let pageToken='';
-    // Fetch every message in the last three months; classify locally so bank-specific wording is not missed.
-    for(let page=0;page<100;page++){
-      const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
-      if(pageToken)query.set('pageToken',pageToken);
-      const list=await gmailRequest('messages?'+query.toString(),token);
-      messages.push(...(list.messages||[]));
-      pageToken=list.nextPageToken||'';
-      if(!pageToken)break;
-    }
-    const parsed=[];
-    // Small concurrency keeps API usage predictable and avoids flooding Gmail.
-    for(let i=0;i<messages.length;i+=4){
-      const batch=await Promise.all(messages.slice(i,i+4).map(async item=>{
-        try{
-          const msg=await gmailRequest('messages/'+encodeURIComponent(item.id)+'?format=full',token);
-          const headers=(msg.payload&&msg.payload.headers)||[];
-          const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
-          const from=header('From'),subject=header('Subject');
-          const text=subject+'\n'+gmailPayloadText(msg.payload);
-          // Exclude promotions and reward advertisements unless the message explicitly reports
-          // a completed debit/credit. A displayed offer amount is not a transaction.
-          const completed=/(debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)/i.test(text);
-          if(!completed&&/(special offer|offer|coupon|cashback up to|reward|refer now|confirm)/i.test(text))return null;
-          const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
-          const transaction=parsePaymentText(text,{
-            source:'gmail',sourceApp:'Gmail · '+sender,packageName:sender,
-            postTime:Number(msg.internalDate)||Date.now(),notificationId:'gmail:'+msg.id
-          });
-          if(!transaction)return null;
-          // Gmail imports are linked only when the email's masked account/card suffix
-          // matches a bank account or card the user has already saved in XCard.
-          const savedState=A().get();
-          if(!transaction.accountHint||!matchesSavedAccount(transaction.accountHint,savedState))return null;
-          if(!transaction.reference)transaction.id='gmail:'+msg.id;
-          transaction.source='gmail';
-          transaction.sourceApp='Gmail · '+sender;
-          transaction.note='Detected from a bank/payment email';
-          return transaction;
-        }catch(e){console.warn('Skipping unreadable Gmail message',e&&e.message);return null}
-      }));
-      parsed.push(...batch.filter(Boolean));
-    }
-    const current=A().get();
-    const before=(current.transactions||[]).length;
-    current.transactions=mergeTransactions(current.transactions||[],parsed);
-    A().set(current);
-    return {scanned:messages.length,matched:parsed.length,added:Math.max(0,current.transactions.length-before)};
-  }finally{release()}
+ if(!Capacitor.isNativePlatform())throw new Error('Gmail sync is available in the Android app');
+ if(!online)throw new Error('Connect to the internet before connecting Gmail');
+ try{
+  const status=await refreshGmailStatus({sync:true});
+  if(status.connected){const added=await fetchGmailTransactions();return {connected:true,added}}
+  if(startup&&LS('xcard.gmail.prompted')==='1')return {cancelled:true};
+  const approved=await new Promise(resolve=>{
+   const o=ov('<h2>Connect Gmail</h2><p>Connect once to import available transaction history and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
+   o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
+   o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
+  });
+  LS('xcard.gmail.prompted','1');
+  if(!approved)return {cancelled:true};
+  gmailPopup('Connecting Gmail','Preparing secure Google authorization…',true);
+  const result=await gmailApi('gmailAuthUrl','POST');
+  gmailCallbackHandled=false;
+  gmailPopup('Approve Gmail access','Complete Google’s read-only permission screen. Return to XCard after approval; the first full-history scan will continue automatically.',true);
+  await Browser.open({url:result.url,presentationStyle:'fullscreen'});
+  return {pending:true};
+ }catch(e){
+  if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+  gmailPopup('Gmail connection error',e.message||'Could not connect Gmail. Please try again.');
+  throw e;
+ }
 }
-
+async function disconnectGmail(){
+ try{await gmailApi('gmailDisconnect','POST');gmailState={connected:false,initialComplete:false};notify();gmailPopup('Gmail disconnected','Automatic Gmail transaction sync has been stopped.');return true}
+ catch(e){gmailPopup('Could not disconnect Gmail',e.message||'Please try again.');return false}
+}
 // ---- public API used by the app
 let notificationSyncing=false;
 window.XN={
@@ -352,6 +337,9 @@ window.XN={
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   importGmailTransactions,
+  gmailState:()=>gmailState,
+  refreshGmailStatus,
+  disconnectGmail,
   markTransactionDeleted(id){
     const key=String(id||'');if(!key)return;
     let ids=[];try{ids=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
@@ -514,9 +502,10 @@ async function start(){
   // Gmail permission + 3-month history import are part of first-run onboarding,
   // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
   if(online&&Capacitor.isNativePlatform()){
-    try{const result=await importGmailTransactions({startup:true});if(result&&!result.cancelled)A().toast('Gmail history checked: '+result.added+' new transactions added');}
-    catch(e){console.warn('XCard Gmail startup import failed',e&&e.message);A().toast('Gmail import could not finish. You can retry from Profile.')}
+    try{await importGmailTransactions({startup:true});}
+    catch(e){console.warn('XCard Gmail startup sync failed',e&&e.message)}
   }
+  if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},5*60*1000);
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
 setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
