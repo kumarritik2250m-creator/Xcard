@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="branding/logo.png" alt="Xcard logo" width="96" />
-
-# Xcard
+<img src="branding/banner.svg" alt="Xcard: your cards, banks and payments. Private by design." width="100%" />
 
 **A private, offline-first manager for your cards, bank accounts and payments.**
 
@@ -16,6 +14,14 @@ Live card scanning · Encrypted cloud backup · Biometric lock · Automatic paym
 
 </div>
 
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#testing">Testing</a> ·
+  <a href="docs/SECURITY.md">Security</a>
+</p>
+
 ---
 
 ## Overview
@@ -26,6 +32,7 @@ Xcard keeps your debit/credit cards, bank accounts and money movements in one pl
 |---|---|
 | **Cards & banks** | Carousel UI, unlimited items, custom extra fields, one-tap copy, search across every detail |
 | **Live scanner** | Camera auto-captures the 16-digit number (Luhn + network check), expiry and name in a few seconds; gallery upload as fallback |
+| **Gmail sync** | Optional read-only Gmail access detects bank transaction emails (Cloudflare Worker backend, no Firebase paid plan); polling pauses while the app is in the background |
 | **Payments** | Reads UPI and bank notifications into a durable queue, parses them into transactions, reports by month, year and account |
 | **Security** | Biometric / device-PIN lock with a 2-minute grace period, Android Keystore at-rest encryption, AES-GCM cloud encryption |
 | **Reliability** | Offline-first, retrying sync with exponential backoff and jitter, conflict-safe merging, never overwrites data with an empty copy |
@@ -51,7 +58,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · security model: [
 
 - **App:** vanilla JS single-page UI, [Vite](https://vite.dev), [Capacitor](https://capacitorjs.com)
 - **Native:** Java plugins (CameraX, ML Kit text recognition, NotificationListenerService, SQLite, Android Keystore)
-- **Backend:** Firebase Authentication (Google) and Cloud Firestore, no custom server
+- **Backend:** Firebase Authentication (Google) and Cloud Firestore; optional Cloudflare Worker (D1) for Gmail sync
 - **Crypto:** Web Crypto API (AES-GCM, PBKDF2 250k iterations) in the app, hardware-backed Keystore on device
 - **CI:** GitHub Actions builds a signed-consistent debug APK on every push
 
@@ -111,6 +118,13 @@ Covers exact money arithmetic, reports and reconciliation, duplicate rules (same
 
 Details and known trade-offs (for example, CVV storage) are in [`docs/SECURITY.md`](docs/SECURITY.md).
 
+## Roadmap
+
+- [ ] Local database for very large transaction histories
+- [ ] Notification-tap navigation to the matching transaction
+- [ ] Android instrumented UI tests
+- [ ] Optional end-to-end encryption of all synced fields
+
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Small, focused pull requests with tests are preferred.
@@ -118,3 +132,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Small, focused pull requests with test
 ## License
 
 Copyright © Ritik Kumar. All rights reserved. This is a private project; no license is granted to copy or redistribute it.
+
+## Gmail automatic transaction sync
+
+Optional and opt-in. Setup (Google OAuth, Worker secrets, deployment, Android deep link) is in [`GMAIL_SYNC_SETUP.md`](GMAIL_SYNC_SETUP.md). The privacy policy page is `public/privacy.html`.

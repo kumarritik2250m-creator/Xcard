@@ -17,6 +17,38 @@ fi
 echo "Syncing Capacitor plugins with Android..."
 npx cap sync android
 
+# Register Gmail OAuth return link in the generated Android launcher activity.
+python3 - <<'PY'
+from pathlib import Path
+import xml.etree.ElementTree as ET
+p = Path("android/app/src/main/AndroidManifest.xml")
+ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+tree = ET.parse(p)
+root = tree.getroot()
+android = "{http://schemas.android.com/apk/res/android}"
+activity = None
+for candidate in root.findall(".//activity"):
+    actions = [node.get(android + "name") for node in candidate.findall("./intent-filter/action")]
+    categories = [node.get(android + "name") for node in candidate.findall("./intent-filter/category")]
+    if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in categories:
+        activity = candidate
+        break
+if activity is None:
+    raise SystemExit("Android launcher activity not found in AndroidManifest.xml")
+already = any(
+    data.get(android + "scheme") == "xcard" and data.get(android + "host") == "gmail-connected"
+    for intent in activity.findall("./intent-filter")
+    for data in intent.findall("./data")
+)
+if not already:
+    intent = ET.SubElement(activity, "intent-filter")
+    ET.SubElement(intent, "action", {android + "name": "android.intent.action.VIEW"})
+    ET.SubElement(intent, "category", {android + "name": "android.intent.category.DEFAULT"})
+    ET.SubElement(intent, "category", {android + "name": "android.intent.category.BROWSABLE"})
+    ET.SubElement(intent, "data", {android + "scheme": "xcard", android + "host": "gmail-connected"})
+    tree.write(p, encoding="utf-8", xml_declaration=True)
+PY
+
 # Make XCard immersive: hide Android status and navigation bars while app is open.
 python3 - <<'PY'
 from pathlib import Path

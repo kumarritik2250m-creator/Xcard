@@ -1,7 +1,7 @@
 name: XCard payment engine tests
 on:
   push:
-    branches: [main]
+    branches: [main, feat/gmail-transaction-import]
   pull_request:
     branches: [main]
 jobs:

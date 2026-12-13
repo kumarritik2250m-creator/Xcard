@@ -23,7 +23,8 @@
     "firebase": "12.19.0",
     "@xcard/notification-reader": "file:plugins/xcard-notification-reader",
     "xcard-scanner": "file:plugins/xcard-scanner",
-    "xcard-keystore": "file:plugins/xcard-keystore"
+    "xcard-keystore": "file:plugins/xcard-keystore",
+    "@capacitor/browser": "^8.0.0"
   },
   "devDependencies": {
     "vite": "8.4.2"
