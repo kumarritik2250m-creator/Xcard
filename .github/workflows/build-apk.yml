@@ -3,8 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, security-hardening]
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/pull_request_template.md']
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/pull_request_template.md']
 jobs:
   build:
     runs-on: ubuntu-latest
