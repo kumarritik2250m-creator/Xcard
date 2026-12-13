@@ -120,9 +120,9 @@ function collectParts(part,out=[]) {
   return out;
 }
 function header(headers,name) {return (headers||[]).find(h=>String(h.name).toLowerCase()===name.toLowerCase())?.value||"";}
-function threeMonthsAgoQueryDate(now=Date.now()) {
-  const d=new Date(now);d.setUTCMonth(d.getUTCMonth()-3);
-  return d.getUTCFullYear()+"/"+String(d.getUTCMonth()+1).padStart(2,"0")+"/"+String(d.getUTCDate()).padStart(2,"0");
+function dateFromTimestamp(timestamp=Date.now()) {
+  const value=Number(timestamp);
+  return String(Math.floor((Number.isFinite(value)&&value>0?Math.min(value,Date.now()):Date.now())/1000));
 }
 function parseEmail(message) {
   const p=message.payload||{},headers=p.headers||[],subject=header(headers,"subject"),from=header(headers,"from"),date=header(headers,"date");
