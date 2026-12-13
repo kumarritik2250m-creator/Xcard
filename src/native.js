@@ -310,10 +310,11 @@ async function importGmailTransactions({startup=false}={}){
           const header=name=>(headers.find(h=>String(h.name).toLowerCase()===name.toLowerCase())||{}).value||'';
           const from=header('From'),subject=header('Subject');
           const text=subject+'\n'+gmailPayloadText(msg.payload);
-          // Exclude promotions and reward advertisements unless the message explicitly reports
-          // a completed debit/credit. A displayed offer amount is not a transaction.
-          const completed=/(debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)/i.test(text);
-          if(!completed&&/(special offer|offer|coupon|cashback up to|reward|refer now|confirm)/i.test(text))return null;
+          // Promotions must never become ledger entries. Whole-word matching avoids
+          // treating "postpaid" as the completed-payment verb "paid".
+          if(/\b(?:offer|coupon|voucher|promo(?:tional)?\s*code|discount|scratch\s*card|reward\s*offer|refer(?:ral)?\s+bonus|claim\s+(?:your\s+)?(?:reward|cashback)|limited[- ]time)\b|\b(?:get|flat|extra|instant|up to)\s+(?:flat\s+)?cashback\b|cashback.{0,40}\b(?:offer|claim|use\s+code)\b/i.test(text))return null;
+          const completed=/\b(?:debited|credited|received|sent|spent|paid|transferred|transaction successful|payment successful)\b/i.test(text);
+          if(!completed)return null;
           const sender=(from.match(/@([a-z0-9.-]+)/i)||[])[1]||from;
           const transaction=parsePaymentText(text,{
             source:'gmail',sourceApp:'Gmail · '+sender,packageName:sender,
