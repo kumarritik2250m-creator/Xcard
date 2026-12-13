@@ -115,7 +115,7 @@ function parseEmail(message) {
   const reference=(body.match(/(?:UTR|RRN|UPI\s*Ref(?:erence)?|Txn\s*ID|Transaction\s*ID|Ref(?:erence)?\s*(?:No|Number))\s*[:#-]?\s*([A-Z0-9]{8,})/i)||[])[1]||"";
   const timestamp=Date.parse(date)||Number(message.internalDate)||Date.now();
   const clean=body.replace(/\s+/g," ").slice(0,180);
-  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+((from.match(/@([^> ]+)/)||[])[1]||"Bank email"),status:"detected",confidence:reference?"high":"medium",timestamp,note:"Detected from a Gmail transaction email. Verify before confirming."};
+  return {id:"gmail:"+message.id,amount,direction:incoming?"income":"expense",counterparty:(subject||from||"Bank transaction").slice(0,90),category:/food|swiggy|zomato|restaurant/i.test(clean)?"Food":/amazon|flipkart|shopping/i.test(clean)?"Shopping":"Transfer",account:"",paymentMethod:"Gmail",reference,source:"gmail",sourceApp:"Gmail · "+((from.match(/@([^> ]+)/)||[])[1]||"Bank email"),status:"detected",confidence:reference?"high":"medium",timestamp,note:"Automatically detected from a Gmail transaction email. Check the details against your bank record."};
 }
 async function saveMessage(uid,accessToken,messageId,env) {
   try {
