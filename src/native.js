@@ -30,11 +30,11 @@ document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
 const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
-let gmailOverlay=null,gmailCallbackHandled=false,gmailState={connected:false,initialComplete:false};
+let gmailOverlay=null,gmailCallbackHandled=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
  if(gmailOverlay)gmailOverlay.remove();
- gmailOverlay=ov((busy?'<div class="xspin"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p>'+(busy?'':'<button id="xgclose">OK</button>'));
- if(!busy)gmailOverlay.querySelector('#xgclose').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
+ gmailOverlay=ov((busy?'<div class="xspin"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p>'+(busy?'<button id="xgclose">Continue in background</button>':'<button id="xgclose">OK</button>'));
+ gmailOverlay.querySelector('#xgclose').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
 }
 async function gmailRequest(path,method='GET'){
  const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
@@ -48,6 +48,7 @@ async function refreshGmailStatus(){
  try{
   const previous=Number(LS('xcard.gmail.batchAt'))||0;
   gmailState=await gmailRequest('gmailConnectionStatus');
+  if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}else if(!gmailState.lastError)gmailLastError='';
   if(gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
     const synced=await syncTransactionsCloud();
     if(synced)LS('xcard.gmail.batchAt',String(gmailState.lastBatchAt));
