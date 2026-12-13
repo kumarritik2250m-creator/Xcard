@@ -126,20 +126,25 @@ async function syncTransactionsCloud(){
   }
   const local=A().get().transactions||[];
   const ref=transactionsDoc(),remote=await tmo(getDoc(ref));
-  let remoteItems=[];
+  let remoteItems=[],remoteDeleted=[];
   if(remote.exists()){
    const record=remote.data();
    if(record.encrypted){
     // Never overwrite data if an existing encrypted record cannot be decrypted.
     const opened=await openWith(vkey,record.encrypted);
     remoteItems=Array.isArray(opened.items)?opened.items:[];
+    remoteDeleted=Array.isArray(opened.deletedIds)?opened.deletedIds:[];
    }else if(Array.isArray(record.items)){
     // One-time migration path for older plaintext transaction documents.
     remoteItems=record.items;
    }
   }
-  const merged=mergeTransactions(remoteItems,local);
-  const encrypted=await sealWith(vkey,{items:merged});
+  let localDeleted=[];
+  try{localDeleted=JSON.parse(LS('xcard.tx.deleted')||'[]')}catch(e){}
+  const deleted=[...new Set([...remoteDeleted,...localDeleted].map(String))];
+  const deletedSet=new Set(deleted);
+  const merged=mergeTransactions(remoteItems,local).filter(x=>!deletedSet.has(String(x.id)));
+  const encrypted=await sealWith(vkey,{items:merged,deletedIds:deleted});
   await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
    const state=A().get();state.transactions=merged;A().set(state);
@@ -266,8 +271,16 @@ async function importGmailTransactions(){
   if(!Capacitor.isNativePlatform())throw new Error('Gmail import is available in the Android app');
   hold();
   try{
+    const approved=await new Promise(resolve=>{
+      const o=ov('<h2>Connect Gmail</h2><p>XCard will read only bank and payment emails from the last 3 months. It cannot send, delete or modify your emails. You can cancel at any time.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Cancel</button>');
+      o.querySelector('#xgmail-continue').onclick=()=>{o.remove();resolve(true)};
+      o.querySelector('#xgmail-cancel').onclick=()=>{o.remove();resolve(false)};
+    });
+    if(!approved)return {scanned:0,matched:0,added:0,cancelled:true};
     const authResult=await FirebaseAuthentication.signInWithGoogle({
-      scopes:[GMAIL_SCOPE],useCredentialManager:false,skipNativeAuth:true
+      scopes:[GMAIL_SCOPE],
+      customParameters:[{key:'prompt',value:'consent'}],
+      useCredentialManager:false,skipNativeAuth:true
     });
     const token=authResult&&authResult.credential&&authResult.credential.accessToken;
     if(!token)throw new Error('Google did not return a Gmail access token. Please try connecting Gmail again.');
@@ -330,6 +343,12 @@ window.XN={
   parseSms(text){return parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'})},
   importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[t]);A().set(current);return true},
   importGmailTransactions,
+  markTransactionDeleted(id){
+    const key=String(id||'');if(!key)return;
+    let ids=[];try{ids=JSON.parse(LS('xcard.tx.deleted')||'[]')}catch(e){}
+    if(!ids.includes(key)){ids.push(key);LS('xcard.tx.deleted',JSON.stringify(ids))}
+    queueCloudSync();
+  },
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
   async requestStartupPermissions(){
     try{await Camera.requestPermissions({permissions:['camera']})}catch(e){console.warn('Camera permission request',e)}
