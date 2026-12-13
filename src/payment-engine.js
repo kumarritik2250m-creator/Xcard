@@ -5,7 +5,14 @@ const refPattern=/(?:\butr\b|\brrn\b|\bupi\s*ref(?:erence)?\b|\btxn\s*id\b|\btra
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
 const accountSuffixPattern=/(?:account|a\/c|card)(?:\s*(?:no\.?|number))?\s*(?:ending|ends?\s*with|xx+|x{1,4})\s*[-:]*\s*(\d{4,6})\b|\b(?:account|a\/c|card)\s*(?:xx+|x{1,4})\s*(\d{4,6})\b/i;
 export function extractAccountSuffix(text=""){const m=String(text).match(accountSuffixPattern);return m?(m[1]||m[2]||"").slice(-4):"";}
-export function matchesSavedAccount(suffix,state={}){if(!suffix)return false;const cards=Array.isArray(state.cards)?state.cards:[],banks=Array.isArray(state.banks)?state.banks:[];return cards.some(x=>String(x.last4||"").slice(-4)===suffix)||banks.some(x=>String(x.last4||"").slice(-4)===suffix)}
+export function matchesSavedAccount(suffix,state={}) {
+ const target=String(suffix||"").replace(/\D/g,"").slice(-4);
+ if(!/^\d{4}$/.test(target))return false;
+ const cards=Array.isArray(state.cards)?state.cards:[];
+ const banks=Array.isArray(state.banks)?state.banks:[];
+ const last4=value=>String(value||"").replace(/\D/g,"").slice(-4);
+ return cards.some(x=>last4(x.last4||x.num)===target)||banks.some(x=>last4(x.last4||x.acc)===target);
+}
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
 function hashText(value=""){
