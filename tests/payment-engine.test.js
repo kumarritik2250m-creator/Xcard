@@ -53,3 +53,23 @@ test("recognizes Android MMS package IDs with a dotted package name",()=>{
  const t=parsePaymentNotice({packageName:"com.android.mms",title:"Payment debited",text:"₹250 debited from your account",postTime:1700000000000});
  assert.equal(t&&t.amount,250);
 });
+
+
+test("parses an IPPB Gmail debit alert with a sender-domain hint",()=>{
+ const tx=parsePaymentText("A/C X2928 Debit Rs.189.15 for UPI to Indian Railway Ref 3212822290671. Avl Bal Rs.322.44",{
+  source:"gmail",sourceApp:"Gmail · ippbonline.com",packageName:"alerts@ippbonline.com",
+  postTime:1797084000000,notificationId:"gmail:message-1"
+ });
+ assert.equal(tx.amount,189.15);
+ assert.equal(tx.direction,"expense");
+ assert.equal(tx.reference,"3212822290671");
+ assert.equal(tx.source,"gmail");
+});
+
+test("does not parse a Paytm special-offer amount as a transaction",()=>{
+ const tx=parsePaymentText("🎁 Special offer +₹50.00 CONFIRM Other com.mobikwik_new Verify",{
+  source:"gmail",sourceApp:"Gmail · offers@paytm.com",packageName:"offers@paytm.com",
+  postTime:1797084000000,notificationId:"gmail:offer-1"
+ });
+ assert.equal(tx,null);
+});
