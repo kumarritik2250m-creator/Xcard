@@ -17,7 +17,8 @@ function hashText(value=""){
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
  if(promotionalMessage.test(all))return null;
- if(!knownApps.test(pkg+" "+title)||!/(\bpaid\b|\bpayment\b|\bdebited\b|\bcredited\b|\breceived\b|\bsent\b|\btransferred\b|\bsuccess(?:ful)?\b|₹|\binr\b|\brs\.?)/i.test(all))return null;
+ const source=String(n.source||"notification");
+ if((source!=="gmail"&&!knownApps.test(pkg+" "+title))||!/(\bpaid\b|\bpayment\b|\bdebit(?:ed)?\b|\bcredit(?:ed)?\b|\breceived\b|\bsent\b|\btransferred\b|\bsuccess(?:ful)?\b|₹|\binr\b|\brs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/\b(?:received|credit(?:ed)?|refund|got paid)\b/i.test(all),outgoing=/\b(?:paid|debit(?:ed)?|sent|transferred)\b/i.test(all);
  if(incoming===outgoing)return null;
