@@ -70,6 +70,19 @@ export function mergeTransactions(existing=[],incoming=[]) {
   ["reference","upiId","accountHint","account","paymentMethod","sourceApp","counterparty","note"].forEach(k=>{if((merged[k]==null||merged[k]==="")&&old[k])merged[k]=old[k]});
   rows[i]=merged;
  }
+ // Link the two sides of an own-account transfer without collapsing either bank record.
+ const byReference=new Map();
+ for(const row of rows){
+  const ref=String(row.reference||"").toLowerCase(),account=String(row.accountHint||"").slice(-4);
+  if(!ref||!account)continue;
+  const key=ref;
+  const prior=byReference.get(key);
+  if(prior&&prior.account!==account&&prior.direction!==row.direction){
+   const group="internal:"+ref;
+   prior.row.transferGroup=group;prior.row.isInternalTransfer=true;
+   row.transferGroup=group;row.isInternalTransfer=true;
+  }else if(!prior)byReference.set(key,{account,direction:row.direction,row});
+ }
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
 export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
