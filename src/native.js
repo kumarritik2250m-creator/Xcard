@@ -274,8 +274,8 @@ async function importGmailTransactions(){
     const messages=[];
     let pageToken='';
     // Gmail's server-side query limits the import to the most recent three months.
-    for(let page=0;page<3;page++){
-      const query=new URLSearchParams({q:'newer_than:3m',maxResults:'100'});
+    for(let page=0;page<50;page++){
+      const query=new URLSearchParams({q:'newer_than:3m {debit debited credit credited received sent spent transferred payment transaction UPI}',maxResults:'100'});
       if(pageToken)query.set('pageToken',pageToken);
       const list=await gmailRequest('messages?'+query.toString(),token);
       messages.push(...(list.messages||[]));
