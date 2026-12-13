@@ -89,6 +89,7 @@ function ask(title){
 }
 const vaultDoc=()=>doc(db,'users',user().uid,'vault','main');
 const transactionsDoc=()=>doc(db,'users',user().uid,'transactions','main');
+const txDeletedKey=()=> 'xcard.tx.deleted.'+(user()?user().uid:'local');
 const appDataDoc=()=>doc(db,'users',user().uid,'appdata','main');
 // ---- offline-first sync: persistent dirty flag, retry with backoff + jitter, status, conflict-safe merge
 const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
@@ -140,7 +141,7 @@ async function syncTransactionsCloud(){
    }
   }
   let localDeleted=[];
-  try{localDeleted=JSON.parse(LS('xcard.tx.deleted')||'[]')}catch(e){}
+  try{localDeleted=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
   const deleted=[...new Set([...remoteDeleted,...localDeleted].map(String))];
   const deletedSet=new Set(deleted);
   const merged=mergeTransactions(remoteItems,local).filter(x=>!deletedSet.has(String(x.id)));
@@ -345,8 +346,8 @@ window.XN={
   importGmailTransactions,
   markTransactionDeleted(id){
     const key=String(id||'');if(!key)return;
-    let ids=[];try{ids=JSON.parse(LS('xcard.tx.deleted')||'[]')}catch(e){}
-    if(!ids.includes(key)){ids.push(key);LS('xcard.tx.deleted',JSON.stringify(ids))}
+    let ids=[];try{ids=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
+    if(!ids.includes(key)){ids.push(key);LS(txDeletedKey(),JSON.stringify(ids))}
     queueCloudSync();
   },
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
