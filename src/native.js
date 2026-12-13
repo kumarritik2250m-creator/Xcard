@@ -299,7 +299,7 @@ async function importGmailTransactions({startup=false}={}){
  if(!online)throw new Error('Connect to the internet before connecting Gmail');
  try{
   const status=await refreshGmailStatus({sync:true});
-  if(status.connected){const added=await fetchGmailTransactions();if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history in the background. You do not need to press Import.',true)}return {connected:true,added}}
+  if(status.connected){if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning the last three months of Gmail history in the background. You do not need to press Import.',true)}return {connected:true}}
   if(startup&&LS('xcard.gmail.prompted')==='1')return {cancelled:true};
   const approved=await new Promise(resolve=>{
    const o=ov('<h2>Connect Gmail</h2><p>Connect once to import the last three months of transaction emails and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
