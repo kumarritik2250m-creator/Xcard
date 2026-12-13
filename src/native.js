@@ -433,6 +433,8 @@ window.XN={
   },
   async signOut(){
  if(isDirty()){await runSync();if(isDirty()&&!confirm('Some changes have not been backed up yet. Signing out will remove them from this phone. Sign out anyway?'))return false}
+ try{if(gmailState&&gmailState.connected)await gmailApi('gmailDisconnect','POST')}catch(e){console.warn('Gmail disconnect during sign-out failed',e.message)}
+ gmailState={connected:false,initialComplete:false};
  LS('xcard.dirty',null);LS('xcard.lastSync',null);failures=0;booted=false;
  vkey=null;vsalt=null;vcheck=null;
  try{await FirebaseAuthentication.signOut()}catch(e){}
