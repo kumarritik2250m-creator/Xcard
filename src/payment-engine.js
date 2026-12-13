@@ -30,7 +30,7 @@ export function parsePaymentNotice(n={}) {
  const raw=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim(),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
  const bankMatch=raw.match(/\b(kotak|bank of india|boi|state bank of india|sbi|hdfc|icici|axis|punjab national bank|pnb|canara|union bank|bank of baroda|bob)\b/i);
  const bankName=bankMatch?({kotak:"Kotak Bank","bank of india":"Bank of India",boi:"Bank of India","state bank of india":"SBI",sbi:"SBI",hdfc:"HDFC Bank",icici:"ICICI Bank",axis:"Axis Bank","punjab national bank":"PNB",pnb:"PNB",canara:"Canara Bank","union bank":"Union Bank","bank of baroda":"Bank of Baroda",bob:"Bank of Baroda"})[bankMatch[1].toLowerCase()]||bankMatch[1]:"";
- const partyMatch=raw.match(incoming?/(?:received|credited)\\b.*?\\bfrom\\s+([A-Z][A-Z .]{1,50}?)(?:\\s+on\\s+|\\s+via\\s+|\\s+UPI\\b|\\s+Ref\\b|$)/i:/(?:credited to|paid to|sent to)\\s+([A-Z][A-Z .]{1,50}?)(?:\\s+via\\s+|\\s+on\\s+|\\s+UPI\\b|\\s+Ref\\b|$)/i);
+ const partyMatch=raw.match(incoming?/(?:received|credited)\b.*?\bfrom\s+([A-Z][A-Z .]{1,50}?)(?:\s+on\s+|\s+via\s+|\s+UPI\b|\s+Ref\b|$)/i:/(?:credited to|paid to|sent to)\s+([A-Z][A-Z .]{1,50}?)(?:\s+via\s+|\s+on\s+|\s+UPI\b|\s+Ref\b|$)/i);
  const merchant=partyMatch?partyMatch[1].trim():raw.slice(0,90);
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
