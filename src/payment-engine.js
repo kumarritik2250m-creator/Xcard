@@ -24,7 +24,7 @@ export function mergeTransactions(existing=[],incoming=[]) {
  for(const t of incoming){const k=String(t.reference||t.id||"").toLowerCase();if(!keys.has(k)){rows.push(t);keys.add(k)}}
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
-export function summarize(rows=[]) {return rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0})}
+export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
 
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase();

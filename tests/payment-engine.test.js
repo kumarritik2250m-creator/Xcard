@@ -20,3 +20,8 @@ test("deduplicates by reference",()=>{
 test("summarizes income and expense",()=>{
  assert.deepEqual(summarize([{amount:500,direction:"income"},{amount:200,direction:"expense"},{amount:100,direction:"expense",status:"reversed"}]),{income:500,expense:200});
 });
+
+test('summarize avoids floating point drift', () => {
+  const rows = [0.1, 0.2, 0.1, 0.2].map(amount => ({ amount, direction: 'expense', status: 'confirmed' }));
+  assert.equal(summarize(rows).expense, 0.6);
+});
