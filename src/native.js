@@ -235,9 +235,9 @@ async function loadWholeApp(){
 const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
- if(gmailOverlay)gmailOverlay.remove();
- gmailOverlay=ov((busy?'<div class="xspin" aria-label="Processing"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p><button id="xgmail-close">'+(busy?'Continue in background':'OK')+'</button>');
- gmailOverlay.querySelector('#xgmail-close').onclick=()=>{gmailOverlay.remove();gmailOverlay=null};
+ // Gmail status/progress is non-blocking: never cover the app with a full-screen animated dialog.
+ if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
+ if(!busy&&title)A().toast(title+(message?' · '+message:''));
 }
 async function gmailApi(path,method='GET'){
  const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
@@ -506,8 +506,8 @@ async function start(){
   // Gmail permission + 3-month history import are part of first-run onboarding,
   // after the user's Google account is authenticated. Profile remains a manual re-sync entry.
   if(online&&Capacitor.isNativePlatform()){
-    try{await importGmailTransactions({startup:true});}
-    catch(e){console.warn('XCard Gmail startup sync failed',e&&e.message)}
+    // Do not call Gmail endpoints or show connection errors on every app launch.
+    // Gmail connection is initiated only when the user opens the Profile setting.
   }
   if(online&&Capacitor.isNativePlatform())setInterval(()=>{if(document.visibilityState==='visible'&&gmailState.connected)refreshGmailStatus().catch(()=>{})},5*60*1000);
 }
