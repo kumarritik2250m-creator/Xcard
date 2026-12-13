@@ -126,6 +126,13 @@ async function saveMessage(uid,accessToken,messageId,env) {
 }
 async function syncOne(uid,conn,env) {
   const access=await getAccessToken(conn,env);
+  const pending=conn.pending_ids?JSON.parse(conn.pending_ids):[];
+  if(pending.length) {
+    const batch=pending.splice(0,20);
+    for(const id of batch)await saveMessage(uid,access,id,env);
+    await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(pending.length?JSON.stringify(pending):null,Date.now(),batch.length,batch.length,uid).run();
+    return batch.length;
+  }
   if(!conn.initial_complete) {
     const url=new URL("/users/me/messages",GMAIL_API);url.searchParams.set("q","in:anywhere after:1970/01/01");url.searchParams.set("maxResults","20");
     if(conn.page_token)url.searchParams.set("pageToken",conn.page_token);
@@ -135,17 +142,33 @@ async function syncOne(uid,conn,env) {
     if(next)await env.DB.prepare("UPDATE gmail_connections SET page_token=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(next,Date.now(),(page.messages||[]).length,(page.messages||[]).length,uid).run();
     else {
       const profile=await gmailFetch("/users/me/profile",access);
-      await env.DB.prepare("UPDATE gmail_connections SET initial_complete=1,page_token=NULL,history_id=?,initial_history_id=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(profile.historyId||conn.initial_history_id,profile.historyId||conn.initial_history_id,Date.now(),(page.messages||[]).length,(page.messages||[]).length,uid).run();
+      await env.DB.prepare("UPDATE gmail_connections SET initial_complete=1,page_token=NULL,history_id=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(conn.initial_history_id||profile.historyId,Date.now(),(page.messages||[]).length,(page.messages||[]).length,uid).run();
     }
     return (page.messages||[]).length;
   }
-  let path="/users/me/history?startHistoryId="+encodeURIComponent(conn.history_id||"")+"&historyTypes=messageAdded&maxResults=20";
-  const page=await gmailFetch(path,access);
+  let path="/users/me/history?startHistoryId="+encodeURIComponent(conn.history_id||"")+"&historyTypes=messageAdded&maxResults=500";
+  if(conn.history_page_token)path+="&pageToken="+encodeURIComponent(conn.history_page_token);
+  let page;
+  try {page=await gmailFetch(path,access);}
+  catch(e) {
+    if(e.status===404) {
+      const profile=await gmailFetch("/users/me/profile",access);
+      await env.DB.prepare("UPDATE gmail_connections SET initial_complete=0,page_token=NULL,history_page_token=NULL,pending_ids=NULL,initial_history_id=?,history_id=?,last_error=? WHERE uid=?").bind(profile.historyId,profile.historyId,"Gmail history cursor expired; restarting safe full scan",uid).run();
+      return 0;
+    }
+    throw e;
+  }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  for(const id of ids)await saveMessage(uid,access,id,env);
-  const profile=await gmailFetch("/users/me/profile",access);
-  await env.DB.prepare("UPDATE gmail_connections SET history_id=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(profile.historyId||page.historyId||conn.history_id,Date.now(),ids.size,ids.size,uid).run();
-  return ids.size;
+  const all=[...ids],batch=all.slice(0,20),remaining=all.slice(20);
+  for(const id of batch)await saveMessage(uid,access,id,env);
+  const nextHistoryPage=page.nextPageToken||null;
+  let newHistoryId=conn.history_id;
+  if(!remaining.length&&!nextHistoryPage) {
+    const profile=await gmailFetch("/users/me/profile",access);
+    newHistoryId=profile.historyId||page.historyId||conn.history_id;
+  }
+  await env.DB.prepare("UPDATE gmail_connections SET history_id=?,history_page_token=?,pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(newHistoryId,nextHistoryPage,remaining.length?JSON.stringify(remaining):null,Date.now(),batch.length,batch.length,uid).run();
+  return batch.length;
 }
 async function route(request,env) {
   const url=new URL(request.url),path=url.pathname.replace(/\/$/,"");
@@ -172,8 +195,8 @@ async function route(request,env) {
       return json({url:auth.toString()},200,headers);
     }
     if(path==="/gmailConnectionStatus"&&request.method==="GET") {
-      const row=await env.DB.prepare("SELECT email,initial_complete,last_batch_at,last_batch_count,scanned_total,last_error FROM gmail_connections WHERE uid=?").bind(user.sub).first();
-      return json(row?{connected:true,emailAddress:row.email,initialComplete:!!row.initial_complete,lastBatchAt:row.last_batch_at||null,lastBatchCount:row.last_batch_count||0,scannedTotal:row.scanned_total||0,lastError:row.last_error||null}:{connected:false},200,headers);
+      const row=await env.DB.prepare("SELECT email,initial_complete,last_batch_at,last_batch_count,scanned_total,last_error,connected FROM gmail_connections WHERE uid=?").bind(user.sub).first();
+      return json(row&&row.connected?{connected:true,emailAddress:row.email,initialComplete:!!row.initial_complete,lastBatchAt:row.last_batch_at||null,lastBatchCount:row.last_batch_count||0,scannedTotal:row.scanned_total||0,lastError:row.last_error||null}:{connected:false},200,headers);
     }
     if(path==="/gmailGetTransactions"&&request.method==="GET") {
       const cursor=url.searchParams.get("cursor")||"";
@@ -204,7 +227,7 @@ async function route(request,env) {
 export default {
   async fetch(request,env) {return route(request,env);},
   async scheduled(controller,env,ctx) {
-    const row=await env.DB.prepare("SELECT uid FROM gmail_connections ORDER BY connected_at LIMIT 1").first();
+    const row=await env.DB.prepare("SELECT uid FROM gmail_connections WHERE connected=1 ORDER BY connected_at LIMIT 1").first();
     if(!row)return;
     const conn=await env.DB.prepare("SELECT * FROM gmail_connections WHERE uid=?").bind(row.uid).first();
     if(!conn)return;
