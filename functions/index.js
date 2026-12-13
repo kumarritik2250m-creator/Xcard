@@ -49,7 +49,7 @@ async function processUser(uid,ref,conn){const {gmail,client}=await getGmail(uid
    const {data}=await gmail.users.messages.list(q);const ids=(data.messages||[]).map(x=>x.id);
    for(let i=0;i<ids.length;i+=10)await Promise.all(ids.slice(i,i+10).map(id=>saveMessage(uid,gmail,id)));
    scanned=ids.length;
-   if(data.nextPageToken)await ref.set({pageToken:data.nextPageToken,lastBatchAt:admin.firestore.FieldValue.serverTimestamp(),lastBatchCount:scanned,scannedTotal:(Number(conn.scannedTotal)||0)+scanned},{merge:true});
+   if(data.nextPageToken)await ref.set({pageToken:data.nextPageToken,lastBatchAt:admin.firestore.FieldValue.serverTimestamp(),lastBatchCount:scanned,scannedTotal:(Number(conn.scannedTotal)||0)+scanned,lastError:null},{merge:true});
    else {const profile=await gmail.users.getProfile({userId:"me"});await ref.set({initialComplete:true,pageToken:null,historyId:conn.initialHistoryId||conn.historyId,lastBatchAt:admin.firestore.FieldValue.serverTimestamp(),lastBatchCount:scanned},{merge:true})}
  }else{
    let data;
