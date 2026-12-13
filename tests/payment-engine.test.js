@@ -25,3 +25,31 @@ test('summarize avoids floating point drift', () => {
   const rows = [0.1, 0.2, 0.1, 0.2].map(amount => ({ amount, direction: 'expense', status: 'confirmed' }));
   assert.equal(summarize(rows).expense, 0.6);
 });
+
+
+test("keeps 1,000 distinct same-value notifications as separate transactions",()=>{
+ const rows=Array.from({length:1000},(_,i)=>parsePaymentNotice({
+  packageName:"com.phonepe.app",title:"Payment debited",text:"Paid ₹1,000 to Same Shop",
+  postTime:1700000000000+i,notificationId:"event-"+i
+ }));
+ assert.equal(rows.filter(Boolean).length,1000);
+ assert.equal(mergeTransactions([],rows).length,1000);
+});
+
+test("replayed notification event is idempotent",()=>{
+ const notice={packageName:"com.phonepe.app",title:"Payment debited",text:"Paid ₹1,000 to Same Shop",postTime:1700000000000,notificationId:"stable-event"};
+ const first=parsePaymentNotice(notice),replay=parsePaymentNotice(notice);
+ assert.equal(first.id,replay.id);
+ assert.equal(mergeTransactions([first],[replay]).length,1);
+});
+
+test("does not collapse two same-source payments with identical amount and payee",()=>{
+ const a=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment debited",text:"Paid ₹1,000 to Same Shop",postTime:1700000000000,notificationId:"one"});
+ const b=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment debited",text:"Paid ₹1,000 to Same Shop",postTime:1700000001000,notificationId:"two"});
+ assert.equal(mergeTransactions([a],[b]).length,2);
+});
+
+test("recognizes Android MMS package IDs with a dotted package name",()=>{
+ const t=parsePaymentNotice({packageName:"com.android.mms",title:"Payment debited",text:"₹250 debited from your account",postTime:1700000000000});
+ assert.equal(t&&t.amount,250);
+});

@@ -1,10 +1,15 @@
 import {isDuplicate} from "./ledger.js";
-const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\\.mms|miui\\.mms/i;
+const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|idfc|bank-sms|messaging|android\.mms|miui\.mms/i;
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
 const refPattern=/(?:utr|rrn|upi\s*ref(?:erence)?|txn\s*id|transaction\s*id|ref(?:erence)?\s*no)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
+function hashText(value=""){
+ let a=2166136261,b=2246822519;
+ for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
+ return (a>>>0).toString(36)+(b>>>0).toString(36);
+}
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
@@ -12,7 +17,8 @@ export function parsePaymentNotice(n={}) {
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"",incoming=/received|credited|refund|got paid/i.test(all),outgoing=/paid|debited|sent|transferred/i.test(all);
  if(incoming===outgoing)return null;
  const merchant=(body||title).replace(/(?:rs\.?|inr|₹)\s?[\d,]+(?:\.\d{1,2})?/ig,"").trim().slice(0,90),source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
- const id=ref?("utr:"+ref.toLowerCase()):["notice",pkg,amount,incoming?"in":"out",Math.floor(timestamp/120000),merchant.toLowerCase()].join(":");
+ const notificationId=String(n.notificationId||"");
+ const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  return {id,amount,direction:incoming?"income":"expense",counterparty:merchant||title||source,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
@@ -22,7 +28,17 @@ export function normalizeManual(t={}) {
 }
 export function mergeTransactions(existing=[],incoming=[]) {
  const rows=Array.isArray(existing)?existing.slice():[],keys=new Set(rows.map(x=>String(x.reference||x.id||"").toLowerCase()));
- for(const t of incoming){const k=String(t.reference||t.id||"").toLowerCase();if(!keys.has(k)&&!rows.some(r=>isDuplicate(r,t))){rows.push(t);keys.add(k)}}
+ for(const t of incoming){
+  const k=String(t.reference||t.id||"").toLowerCase();
+  const duplicate=keys.has(k)||rows.some(r=>{
+   const ar=String(r.reference||"").toLowerCase(),br=String(t.reference||"").toLowerCase();
+   if(ar&&br)return ar===br;
+   // Heuristic matching is only safe across different capture channels (e.g. SMS + app notification).
+   // Two distinct notifications from the same source may be two real payments of the same amount.
+   return String(r.source||"")!==String(t.source||"")&&isDuplicate(r,t);
+  });
+  if(!duplicate){rows.push(t);keys.add(k)}
+ }
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
 export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
@@ -30,5 +46,5 @@ export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);co
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase();
  if(meta.source==="notification" && !knownApps.test(pkg)) return null;
- return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:String(text||""),text:"",postTime:meta.postTime,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
+ return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:String(text||""),text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }

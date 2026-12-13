@@ -197,6 +197,7 @@ async function loadWholeApp(){
 }
 
 // ---- public API used by the app
+let notificationSyncing=false;
 window.XN={
   canScan:true,cloud,user,
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
@@ -219,15 +220,36 @@ window.XN={
     }catch(e){console.warn('Notification permission check',e)}
   },
   async syncPaymentNotifications(){
+    if(notificationSyncing)return 0;
+    notificationSyncing=true;
+    let added=0;
     try{
       const state=await XcardNotificationReader.status();
       if(!state.enabled)return 0;
-      const batch=await XcardNotificationReader.drain();
-      const found=(batch.items||[]).map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{packageName:n.packageName,postTime:n.postTime,source:'notification',sourceApp:n.packageName})).filter(Boolean);
-      if(!found.length)return 0;
-      const current=A().get();const before=(current.transactions||[]).length;current.transactions=mergeTransactions(current.transactions||[],found);A().set(current);
-      return current.transactions.length-before;
-    }catch(e){return 0}
+      // Read bounded batches, persist transactions first, then acknowledge queue IDs.
+      // A crash or storage error before ack leaves the batch available for retry.
+      for(let pass=0;pass<20;pass++){
+        const batch=await XcardNotificationReader.peek({limit:200});
+        const items=batch.items||[];
+        if(!items.length)break;
+        const found=items.map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{
+          packageName:n.packageName,postTime:n.postTime,notificationId:n.eventId||n.queueId,
+          source:'notification',sourceApp:n.packageName
+        })).filter(Boolean);
+        if(found.length){
+          const current=A().get();
+          const before=(current.transactions||[]).length;
+          current.transactions=mergeTransactions(current.transactions||[],found);
+          A().set(current);
+          added+=Math.max(0,current.transactions.length-before);
+        }
+        const ids=items.map(n=>n.queueId).filter(Boolean);
+        if(ids.length)await XcardNotificationReader.ack({ids});
+        if(items.length<200)break;
+      }
+      return added;
+    }catch(e){console.warn('XCard notification processing paused; queued items will retry',e&&e.message);return added}
+    finally{notificationSyncing=false}
   },
   async scanLive(){
     hold();
@@ -339,5 +361,5 @@ async function start(){
   await bootCloud();
 }
 document.readyState==='complete'?start():window.addEventListener('load',start);
-setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},20000);
+setInterval(()=>{if(document.visibilityState==='visible')window.XN.syncPaymentNotifications()},5000);
 }
