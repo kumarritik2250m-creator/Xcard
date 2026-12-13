@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS gmail_connections (
   refresh_token TEXT NOT NULL,
   history_id TEXT,
   initial_history_id TEXT,
+  initial_after TEXT,
   initial_complete INTEGER NOT NULL DEFAULT 0,
   page_token TEXT,
   history_page_token TEXT,
