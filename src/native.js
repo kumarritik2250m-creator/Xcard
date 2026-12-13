@@ -233,7 +233,7 @@ async function loadWholeApp(){
 
 // ---- Gmail OAuth connection + server-side background transaction sync
 const GMAIL_API='https://us-central1-xpord-8a5e5.cloudfunctions.net';
-let gmailOverlay=null,gmailCallbackHandled=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
+let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function gmailPopup(title,message,busy=false){
  if(gmailOverlay)gmailOverlay.remove();
  gmailOverlay=ov((busy?'<div class="xspin" aria-label="Processing"></div>':LOGO)+'<h2>'+title+'</h2><p>'+message+'</p><button id="xgmail-close">'+(busy?'Continue in background':'OK')+'</button>');
@@ -268,6 +268,8 @@ async function refreshGmailStatus({sync=true}={}){
  try{
   const previous=Number(LS('xcard.gmail.batchAt.'+(user()?user().uid:'')))||0;
   gmailState=await gmailApi('gmailConnectionStatus');
+  if(gmailState.connected&&!gmailState.initialComplete)gmailWasScanning=true;
+  if(gmailWasScanning&&gmailState.initialComplete){gmailWasScanning=false;if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail history imported','The initial mailbox scan is complete. Future eligible transaction emails will sync automatically.')}
   if(gmailState.lastError&&gmailState.lastError!==gmailLastError){gmailLastError=gmailState.lastError;gmailPopup('Gmail sync error',gmailLastError)}
   else if(!gmailState.lastError)gmailLastError='';
   if(sync&&gmailState.connected&&gmailState.lastBatchAt&&gmailState.lastBatchAt>previous){
@@ -291,8 +293,8 @@ App.addListener('appUrlOpen',async({url})=>{
   if(status==='connected'){
    gmailPopup('Gmail connected','Google permission is saved. XCard is importing eligible transaction history and enabling automatic background sync.',true);
    await refreshGmailStatus({sync:true});
-   if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}
-   gmailPopup('Gmail connected','Your Gmail account is connected. Historical transactions are importing in the background; new eligible emails will sync automatically.');
+   if(gmailState.initialComplete){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}gmailPopup('Gmail connected','Your Gmail account is connected. Automatic sync is active.')}
+   else{gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning all available Gmail history. Transactions are added automatically; you can continue using XCard.',true)}
   }else gmailPopup('Gmail connection failed',status==='denied'?'Google permission was cancelled. You can connect later from Profile.':'Could not complete Gmail authorization. Check Google OAuth setup and try again.');
  }catch(e){gmailPopup('Gmail connection error',String(e.message||e))}
 });
@@ -301,7 +303,7 @@ async function importGmailTransactions({startup=false}={}){
  if(!online)throw new Error('Connect to the internet before connecting Gmail');
  try{
   const status=await refreshGmailStatus({sync:true});
-  if(status.connected){const added=await fetchGmailTransactions();return {connected:true,added}}
+  if(status.connected){const added=await fetchGmailTransactions();if(!status.initialComplete){gmailWasScanning=true;gmailPopup('Importing Gmail history','XCard is scanning all available Gmail history in the background. You do not need to press Import.',true)}return {connected:true,added}}
   if(startup&&LS('xcard.gmail.prompted')==='1')return {cancelled:true};
   const approved=await new Promise(resolve=>{
    const o=ov('<h2>Connect Gmail</h2><p>Connect once to import available transaction history and automatically detect future bank/payment emails. XCard uses read-only Gmail access and never sends, deletes or modifies your emails.</p><button id="xgmail-continue">Continue with Google</button><button class="g" id="xgmail-cancel">Not now</button>');
