@@ -334,7 +334,23 @@ function money(inr,c){
   if(S.hide) return '••••••';
   try{return new Intl.NumberFormat(c==='INR'?'en-IN':'en-US',{style:'currency',currency:c,maximumFractionDigits:2}).format(inr*RATES[c])}catch(e){return inr.toFixed(2)}
 }
-function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)}
+function bankAccountBalance(b){
+  if(!b||!b.balanceSet)return null;
+  var base=Number(b.openingBalance)||0,from=Number(b.balanceAsOf)||0;
+  var matches=(S.transactions||[]).filter(function(t){
+    if(t.status&&t.status!=='confirmed')return false;
+    if((Number(t.timestamp)||0)<from)return false;
+    if(t.bankAccountId)return t.bankAccountId===b.id;
+    var suffix=String(t.accountHint||'').replace(/\\D/g,'').slice(-4);
+    var name=String(t.bankName||'').trim().toLowerCase();
+    var candidates=S.banks.filter(function(x){return String(x.last4||x.acc||'').replace(/\\D/g,'').slice(-4)===suffix&&String(x.bank||'').trim().toLowerCase()===name});
+    return candidates.length===1&&candidates[0].id===b.id;
+  });
+  var minor=Math.round(base*100);
+  matches.forEach(function(t){minor+=(t.direction==='income'?1:-1)*Math.round((Number(t.amount)||0)*100)});
+  return minor/100;
+}
+function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)+S.banks.reduce(function(a,b){return a+(bankAccountBalance(b)||0)},0)}
 
 /* ---------- card visuals ---------- */
 function brandMark(b){
@@ -529,7 +545,8 @@ function bankInfo(){
   }
   var b=S.banks[bidx];
   var all='Bank: '+b.bank+'\nHolder: '+b.holder+'\nAccount type: '+b.kind+'\nAccount number: '+(b.acc||'•••• '+b.last4)+'\nIFSC: '+b.ifsc+extraText(b);
-  return '<div class="cbal"><h1 style="font-size:28px;padding:0 20px">'+esc(b.bank)+'</h1><small>'+esc(b.kind)+' account'+(b.primary?' · Primary':'')+(b.sample?' · Sample':'')+'</small></div>'
+  var currentBalance=bankAccountBalance(b);
+  return '<div class="cbal"><h1 style="font-size:28px;padding:0 20px">'+esc(b.bank)+'</h1><small>'+esc(b.kind)+' account'+(b.primary?' · Primary':'')+(b.sample?' · Sample':'')+'</small><div style="padding:14px 20px 0;color:#fff;text-align:left"><small style="opacity:.72">Current balance</small><div style="font-size:30px;font-weight:800">'+(currentBalance===null?'Not set':money(currentBalance))+'</div><button class="cta ready" style="margin:10px 0 0;width:auto;padding:0 18px;height:42px" data-act="bankBalance" data-id="'+esc(b.id)+'">'+(b.balanceSet?'Update balance':'Add balance')+'</button></div></div>'
    +'<div class="info"><h3>Account info</h3><div class="info-card">'
    +'<div class="row"><span>Account number</span><b class="cp">'+(b.acc?(rev[b.id]?esc(fmtAcc(b.acc)):'•••• '+esc(b.last4))+'<button class="cpb" data-act="reveal" data-id="'+b.id+'">'+(rev[b.id]?'Hide':'Show')+'</button>'+cpb(b.acc):'•••• '+esc(b.last4))+'</b></div>'
    +'<div class="row"><span>IFSC</span><b class="cp">'+esc(b.ifsc)+cpb(b.ifsc)+'</b></div>'
@@ -735,6 +752,7 @@ function bankForm(){
    +'<label class="fld" id="g-holder"><small>Account holder</small><input id="b-holder" placeholder="Name as per bank records" autocomplete="off" maxlength="40"></label>'
    +'<label class="fld" id="g-acc"><small>Account number</small><input id="b-acc" inputmode="numeric" placeholder="9 to 18 digits" autocomplete="off" maxlength="18"></label>'
    +'<label class="fld" id="g-ifsc"><small>IFSC code</small><input id="b-ifsc" placeholder="HDFC0001234" autocomplete="off" maxlength="11" style="text-transform:uppercase"></label>'
+   +'<label class="fld"><small>Opening balance (₹, optional)</small><input id="b-balance" inputmode="decimal" placeholder="Enter current bank balance"></label>'
    +'<div class="typ" style="align-self:start;width:max-content" id="b-kind"><button class="on" data-kind="Savings">Savings</button><button data-kind="Current">Current</button></div></div>'
    +'<button class="cta ready" id="b-save">Save account</button>');
   var kind='Savings';
@@ -745,7 +763,9 @@ function bankForm(){
     var ok={bank:bank.length>1,holder:holder.length>1,acc:/^\d{9,18}$/.test(acc),ifsc:/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)};
     Object.keys(ok).forEach(function(k){$('#g-'+k,m).classList.toggle('bad',!ok[k])});
     if(!(ok.bank&&ok.holder&&ok.acc&&ok.ifsc)){toast('Check the highlighted fields');return}
-    S.banks.push({id:'b'+Date.now(),bank:bank,holder:holder,last4:acc.slice(-4),acc:acc,ifsc:ifsc,kind:kind,primary:S.banks.length===0,sample:false});
+    var openingRaw=$('#b-balance',m).value.trim(),opening=openingRaw===''?null:Number(openingRaw);
+    if(openingRaw!==''&&(!Number.isFinite(opening)||opening<0)){toast('Enter a valid opening balance');return}
+    S.banks.push({id:'b'+Date.now(),bank:bank,holder:holder,last4:acc.slice(-4),acc:acc,ifsc:ifsc,kind:kind,primary:S.banks.length===0,sample:false,balanceSet:opening!==null,openingBalance:opening===null?0:opening,balanceAsOf:Date.now()});
     save();closeModal();view='bank';bidx=S.banks.length-1;render();toast('Bank account added');
   });
 }
@@ -760,6 +780,16 @@ function askRemove(kind,id){
   var label=kind==='card'?'card':'bank account';
   openModal('<h3>Remove this '+label+'?</h3><p class="sub">It will be deleted from Xcard on this device. You can add it again any time.</p>'
    +'<button class="cta" style="background:var(--bad)" data-act="doRemove" data-k="'+kind+'" data-id="'+(id||'')+'">Remove</button><button class="cta" style="background:var(--paper-2);color:var(--text);margin-top:10px" data-act="closeModal">Cancel</button>');
+}
+function bankBalanceForm(id){
+  var b=S.banks.filter(function(x){return x.id===id})[0];if(!b)return;
+  var current=bankAccountBalance(b),m=openModal('<h3>'+(b.balanceSet?'Update':'Add')+' bank balance</h3><p class="sub">'+esc(b.bank)+' · •••• '+esc(b.last4)+'</p><div class="form"><label class="fld" id="bb-field"><small>Current balance (₹)</small><input id="bb-value" inputmode="decimal" placeholder="0.00" value="'+(current===null?'':String(current))+'"></label></div><p class="sub">This amount becomes the new starting balance from now. Only future confirmed transactions will change it.</p><button class="cta ready" id="bb-save">Save balance</button>');
+  $('#bb-save',m).onclick=function(){
+    var raw=$('#bb-value',m).value.trim(),v=Number(raw);
+    if(raw===''||!Number.isFinite(v)||v<0){$('#bb-field',m).classList.add('bad');toast('Enter a valid balance');return}
+    b.openingBalance=v;b.balanceAsOf=Date.now();b.balanceSet=true;
+    save();closeModal();render();toast('Bank balance updated');
+  };
 }
 function bankMenu(id){
   var b=S.banks.filter(function(x){return x.id===id})[0];if(!b)return;
@@ -890,7 +920,12 @@ function reportModal(){
   var rows=S.transactions||[];
   function tbl(list,k){return '<table><tr><th>'+k+'</th><th>In</th><th>Out</th><th>Net</th></tr>'+list.map(function(r){return '<tr><td>'+esc(r[k==='Account'?'account':'period'])+'</td><td>'+money(r.income)+'</td><td>'+money(r.expense)+'</td><td>'+money(r.net)+'</td></tr>'}).join('')+'</table>'}
   if(!rows.length){toast('No transactions to report yet');return}
-  openModal('<h3>Reports</h3><p class="sub">Confirmed transactions only. Pending, failed and reversed are excluded.</p><div class="rep"><h4>Monthly</h4>'+tbl(XLedger.report(rows,'month').slice(0,12),'Month')+'<h4>Yearly</h4>'+tbl(XLedger.report(rows,'year'),'Year')+'<h4>By account / method</h4>'+tbl(XLedger.byAccount(rows),'Account')+'</div>');
+  var pending=rows.filter(function(t){return t.status==='detected'||t.status==='pending'});
+  var pIn=pending.filter(function(t){return t.direction==='income'}).reduce(function(a,t){return a+(Number(t.amount)||0)},0);
+  var pOut=pending.filter(function(t){return t.direction!=='income'}).reduce(function(a,t){return a+(Number(t.amount)||0)},0);
+  var confirmed=rows.filter(function(t){return !t.status||t.status==='confirmed'});
+  var reportBody=confirmed.length?'<h4>Monthly</h4>'+tbl(XLedger.report(confirmed,'month').slice(0,12),'Month')+'<h4>Yearly</h4>'+tbl(XLedger.report(confirmed,'year'),'Year')+'<h4>By account / method</h4>'+tbl(XLedger.byAccount(confirmed),'Account'):'<p class="sub">No confirmed transactions yet. Confirm detected payments to include them in reports.</p>';
+  openModal('<h3>Reports</h3><p class="sub">Reports include confirmed transactions only. Pending, failed and reversed transactions do not affect totals.</p>'+(pending.length?'<div class="info-card" style="margin:12px 0;padding:14px"><b>Awaiting confirmation: '+pending.length+'</b><p class="sub" style="margin:6px 0 0">Income +'+money(pIn)+' · Expense −'+money(pOut)+'</p></div>':'')+'<div class="rep">'+reportBody+'</div>');
 }
 function manualTxForm(){
   var m=openModal('<h3>Add transaction</h3><p class="sub">Enter an income or expense. Amounts are stored in INR.</p>'
@@ -1024,6 +1059,7 @@ app.addEventListener('click',function(e){
     case 'viewNew':closeOverlay();view='cards';render();break;
     case 'doneNew':closeOverlay();view='home';render();break;
     case 'bankSheet':bankForm();break;
+    case 'bankBalance':bankBalanceForm(t.dataset.id);break;
     case 'toggleHide':S.hide=!S.hide;save();render();break;
     case 'addTx':manualTxForm();break;
     case 'txMenu':txMenu(t.dataset.id);break;
