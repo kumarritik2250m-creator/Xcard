@@ -34,7 +34,7 @@ function attachSavedAccount(tx,state=A().get()){
  return tx;
 }
 const st=document.createElement('style');
-st.textContent=\`
+st.textContent=`
 .xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(150deg,#12082c 0%,#351078 58%,#6635dc 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Manrope',system-ui,sans-serif}
 .xo h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.04em}
 .xo p{margin:0;color:#ffffffb8;font-size:14px;line-height:1.6;max-width:300px}
