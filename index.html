@@ -633,6 +633,34 @@ button,input{font-family:'Manrope',system-ui,sans-serif}
   .home .mini{width:148px;flex-basis:148px}
 }
 
+
+/* Approved XCard Home refresh — navigation/scanner styles intentionally untouched. */
+.xhome{background:#f5f7f5;color:#17221b;padding-bottom:130px}
+.xhome-head{background:radial-gradient(ellipse at 90% 0%,#ffffff20,transparent 42%),linear-gradient(145deg,#071b13,#174b35 58%,#0d3826);color:#fff;padding-top:env(safe-area-inset-top,0px);padding-bottom:22px;border-radius:0 0 30px 30px}
+.xhome .homebar{padding-top:18px}
+.xhome-brand{display:flex;align-items:center;gap:9px;color:#fff;font-size:18px;font-weight:800}
+.xhome-brand .brandmark{width:38px;height:38px;border-radius:10px;background:#000;object-fit:contain}
+.xhome .top{padding-top:18px}
+.xhome .search{background:#ffffff18;border:1px solid #ffffff32;border-radius:14px;height:44px}
+.xhome-greet{font-size:13px;color:#d7e5dc;margin-top:20px}
+.xhome-label{font-size:12px;color:#d7e5dc;margin-top:14px}
+.xhome .bal{font-size:36px;font-weight:800;letter-spacing:-1px;margin:4px 0 4px;color:#fff}
+.xhome .cur{margin-top:14px}
+.xhome .cur button{border-bottom-color:#ffffff35}
+.xhome .cur button.on{border-color:#fff}
+.xhome .actions{margin-top:20px;gap:8px}
+.xhome .act{background:#fff;border:1px solid #ffffff40;border-radius:15px;padding:11px 8px;gap:15px;box-shadow:0 5px 16px #001b0d22}
+.xhome .act i{background:#174b35;color:#fff;border-radius:10px;width:30px;height:30px}
+.xhome .act span{color:#26372d;font-size:9px}
+.xhome-content{padding:18px 16px 30px}
+.xhome-section{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 10px}
+.xhome-title{font-size:16px;font-weight:800;color:#18251c}
+.xhome-link{font-size:11px;font-weight:800;color:#174b35}
+.xhome-minis{padding:4px 0 14px}
+.xhome .mini{box-shadow:0 3px 10px #0c2b1918}
+.xhome-txhead{margin-top:10px}
+.xhome .spend{background:#fff;border:1px solid #e7ece7;box-shadow:0 5px 18px #153b2410}
+.xhome .sheet{background:transparent}
 </style>
 
 </head><body><div id="app"></div>
@@ -806,20 +834,22 @@ function homeHTML(){
   var cur=['INR','USD','EUR'].map(function(c){
     return '<button class="'+(S.cur===c?'on':'')+'" data-act="cur" data-c="'+c+'"><span class="flag '+c+'">'+(c==='INR'?'':c==='USD'?'$':'€')+'</span><span>'+c+'<small>'+money(total(),c)+'</small></span></button>';
   }).join('');
-  var expenses=(S.transactions||[]).filter(function(t){return t.direction==='expense'&&t.status!=='failed'&&t.status!=='reversed'});
-  var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
   var summary=window.XLedger?XLedger.summary(S.transactions||[]):(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
-  return '<div class="screen home" id="scr">'
-   +'<div class="pad"><div class="homebar"><img class="brandmark" src="/xcard-logo.svg" alt="X Cards"><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+(window.XN&&XN.user()&&XN.user().photoURL?'<img src="'+esc(XN.user().photoURL)+'" alt="">':'<span>'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span>')+'</button></div></div><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
+  var u=window.XN&&XN.user?XN.user():null;
+  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="">':'<span>'+esc((S.name||'X').charAt(0).toUpperCase())+'</span>';
+  return '<div class="screen home xhome" id="scr">'
+   +'<div class="xhome-head"><div class="pad"><div class="homebar"><div class="xhome-brand"><img class="brandmark" src="/xcard-logo.svg" alt="XCard"><b>XCard</b></div><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+avatar+'</button></div></div>'
+   +'<div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
+   +'<div class="xhome-greet">Good to see you, '+esc((S.name||'there').split(' ')[0])+'</div><div class="xhome-label">Total balance · '+esc(S.cur||'INR')+'</div><div class="bal">'+money(total())+'</div>'
    +'<div class="cur">'+cur+'</div>'
-   +'<div class="bal">'+money(total())+'</div>'
-   +'<div class="minis">'+S.cards.map(mini).join('')+'<button class="mini plus" data-act="addCard" aria-label="Add card">'+I.plus+'</button></div>'
    +'<div class="actions">'
    +'<button class="act" data-act="addCard"><i>'+I.plus+'</i><span>ADD</span></button>'
    +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
-   +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div>'
-   +'<div class="sheet"><div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
+   +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div></div>'
+   +'<div class="xhome-content"><div class="xhome-section"><div class="xhome-title">My Cards</div><button class="xhome-link" data-act="go" data-v="cards">View all</button></div>'
+   +'<div class="minis xhome-minis">'+S.cards.map(mini).join('')+'<button class="mini plus" data-act="addCard" aria-label="Add card">'+I.plus+'</button></div>'
+   +'<div class="xhome-section xhome-txhead"><div class="xhome-title">Recent transactions</div><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
    +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' detected payment'+(summary.pendingCount>1?'s':'')+' not confirmed yet · tap one to confirm</small>':'')+'</div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
