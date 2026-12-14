@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -127,7 +127,8 @@ function login(){
     const finish=user=>{if(settled)return;settled=true;phoneListeners.forEach(x=>{try{x.remove()}catch(e){}});o.remove();resolve(user)};
     const busy=(yes,label)=>{['xl-submit','xl-phone','xg','xl-forgot','xl-create'].forEach(id=>{const b=$(id);if(b)b.disabled=yes});if(label&&$('xl-submit'))$('xl-submit').textContent=label};
     $('xl-eye').onclick=()=>{const p=$('xl-pass');p.type=p.type==='password'?'text':'password';$('xl-eye').textContent=p.type==='password'?'◉':'◎'};
-    $('xl-create').onclick=()=>{creating=!creating;$('xl-title').textContent=creating?'Create your account':'Welcome back';$('xl-sub').textContent=creating?'Create an XCard account to securely access your data.':'Sign in to continue where you left off.';$('xl-confirm-wrap').hidden=!creating;$('xl-submit').textContent=creating?'Create account':'Sign in';$('xl-forgot').hidden=creating;$('xl-switch').innerHTML=creating?'Already have an account? <button id="xl-create" type="button">Sign in</button>':'New to XCard? <button id="xl-create" type="button">Create an account</button>';$('xl-create').onclick=()=>{$('xl-title').textContent=creating?'Welcome back':'Create your account';creating=!creating;$('xl-sub').textContent=creating?'Create an XCard account to securely access your data.':'Sign in to continue where you left off.';$('xl-confirm-wrap').hidden=!creating;$('xl-submit').textContent=creating?'Create account':'Sign in';$('xl-forgot').hidden=creating;$('xl-switch').innerHTML=creating?'Already have an account? <button id="xl-create" type="button">Sign in</button>':'New to XCard? <button id="xl-create" type="button">Create an account</button>';$('xl-create').onclick=arguments.callee};};
+    const toggleCreate=()=>{creating=!creating;$('xl-title').textContent=creating?'Create your account':'Welcome back';$('xl-sub').textContent=creating?'Create an XCard account to securely access your data.':'Sign in to continue where you left off.';$('xl-confirm-wrap').hidden=!creating;$('xl-submit').textContent=creating?'Create account':'Sign in';$('xl-forgot').hidden=creating;$('xl-switch').innerHTML=creating?'Already have an account? <button id="xl-create" type="button">Sign in</button>':'New to XCard? <button id="xl-create" type="button">Create an account</button>';$('xl-create').onclick=toggleCreate;};
+    $('xl-create').onclick=toggleCreate;
     $('xl-submit').onclick=async()=>{
       const email=$('xl-email').value.trim(),password=$('xl-pass').value;
       if(!email||!password){$('xe').textContent='Enter your email address and password.';return}
@@ -167,9 +168,9 @@ function login(){
         if(state==='sent'){
           const code=window.prompt('Enter the SMS verification code sent to '+phone);
           if(!code){busy(false,'Sign in');$('xe').textContent='Verification cancelled.';return}
-          const result=await FirebaseAuthentication.confirmVerificationCode({verificationId,verificationCode:code.trim()});
-          if(result.credential){const c=await signInWithCredential(auth,result.credential);finish(c.user)}
-          else if(result.user)finish(result.user);
+          await FirebaseAuthentication.confirmVerificationCode({verificationId,verificationCode:code.trim()});
+          const credential=PhoneAuthProvider.credential(verificationId,code.trim());
+          const c=await signInWithCredential(auth,credential);finish(c.user);
         }else if(state&&state.credential){const c=await signInWithCredential(auth,state.credential);finish(c.user)}
         else if(state&&state.user)finish(state.user);
       }catch(e){error(e);busy(false,creating?'Create account':'Sign in')}
