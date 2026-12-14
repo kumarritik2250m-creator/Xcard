@@ -20,7 +20,17 @@ function hashText(value=""){
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
-const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;\nconst PROMOTIONAL_NOTICE=/(?:get up to|up to\\s*(?:₹|rs\\.?|inr)|additional cashback|cashback.{0,55}(?:offer|with your|on your|know more)|(?:know more|learn more).{0,30}(?:cashback|reward)|t\\s*&\\s*c\\s*apply|limited.?time|claim your reward)/i;\nconst BILL_REMINDER=/(?:pay your|payment of your|reminder.{0,35})(?:\\s+(?:credit|debit))?\\s*card\\s*bill|(?:credit|debit)\\s*card\\s*bill.{0,70}(?:before|due|by\\s+\\d|pay now)|minimum amount due|statement due|bill due date/i;\nconst REFUND_SUCCESS=/(?:refund(?:ed)?\\s+(?:of\\s+)?(?:₹|rs\\.?|inr)|refund.{0,45}(?:credited|processed|successful|completed)|(?:credited|received).{0,45}refund|successfully refunded)/i;\nfunction isNonTransactionNotice(text){\n const value=String(text||\"\");\n if(PROMOTIONAL_NOTICE.test(value)||BILL_REMINDER.test(value))return true;\n // A bare “Refund ₹200” label is not proof that money reached the account.\n if(/\\brefund\\b/i.test(value)&&!REFUND_SUCCESS.test(value)&&!/\\brefunded\\b/i.test(value))return true;\n return false;\n}
+const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
+const PROMOTIONAL_NOTICE=/(?:get up to|up to\s*(?:₹|rs\.?|inr)|additional cashback|cashback.{0,55}(?:offer|with your|on your|know more)|(?:know more|learn more).{0,30}(?:cashback|reward)|t\s*&\s*c\s*apply|limited.?time|claim your reward)/i;
+const BILL_REMINDER=/(?:pay your|payment of your|reminder.{0,35})(?:\s+(?:credit|debit))?\s*card\s*bill|(?:credit|debit)\s*card\s*bill.{0,70}(?:before|due|by\s+\d|pay now)|minimum amount due|statement due|bill due date/i;
+const REFUND_SUCCESS=/(?:refund(?:ed)?\s+(?:of\s+)?(?:₹|rs\.?|inr)|refund.{0,45}(?:credited|processed|successful|completed)|(?:credited|received).{0,45}refund|successfully refunded)/i;
+function isNonTransactionNotice(text){
+ const value=String(text||"");
+ if(PROMOTIONAL_NOTICE.test(value)||BILL_REMINDER.test(value))return true;
+ // A bare “Refund ₹200” label is not proof that money reached the account.
+ if(/\brefund\b/i.test(value)&&!REFUND_SUCCESS.test(value)&&!/\brefunded\b/i.test(value))return true;
+ return false;
+}
 const IN_PHRASE=/\b(?:credited|credit received|money received|received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received))\b/i;
 const OUT_PHRASE=/\b(?:debited|debit|paid|you sent|sent to|withdrawn|spent|purchase|deducted|transferred to)\b/i;
 function detectDirection(all){
