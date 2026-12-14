@@ -155,12 +155,14 @@ function login(){
       if(!/^\+[1-9]\d{7,14}$/.test(phone)){$('xe').textContent='Enter a valid number with country code, e.g. +91…';return}
       busy(true);$('xe').textContent='Sending verification code…';
       try{
-        const sent=new Promise((res,rej)=>{
-          FirebaseAuthentication.addListener('phoneCodeSent',async ev=>{verificationId=ev.verificationId;res('sent')}).then(h=>phoneListeners.push(h));
-          FirebaseAuthentication.addListener('phoneVerificationCompleted',ev=>{res(ev.result)}).then(h=>phoneListeners.push(h));
-          FirebaseAuthentication.addListener('phoneVerificationFailed',ev=>rej(new Error(ev.message||'Phone verification failed.'))).then(h=>phoneListeners.push(h));
+        const sent=new Promise(async (res,rej)=>{
+          try{
+            phoneListeners.push(await FirebaseAuthentication.addListener('phoneCodeSent',ev=>{verificationId=ev.verificationId;res('sent')}));
+            phoneListeners.push(await FirebaseAuthentication.addListener('phoneVerificationCompleted',ev=>res(ev.result)));
+            phoneListeners.push(await FirebaseAuthentication.addListener('phoneVerificationFailed',ev=>rej(new Error(ev.message||'Phone verification failed.'))));
+            await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:60,skipNativeAuth:true});
+          }catch(e){rej(e)}
         });
-        await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:60,skipNativeAuth:true});
         const state=await sent;
         if(state==='sent'){
           const code=window.prompt('Enter the SMS verification code sent to '+phone);
