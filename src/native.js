@@ -46,6 +46,73 @@ st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradi
 .xo.xgmail{background:#100720c9;backdrop-filter:blur(12px)}
 .xo.xgmail .xgmail-card{background:linear-gradient(155deg,#2b145e,#140a2b);border:1px solid #ffffff25;border-radius:28px;box-shadow:0 24px 70px #05010d99}
 .xo.xgmail .xgmail-card h2{font-size:21px}
+
+/* Reference-matched XCard authentication screen: purple brand canvas + white rounded sign-in sheet. */
+.xo.xlogin{
+  display:block;overflow:hidden;padding:0;text-align:left;gap:0;
+  color:#201735;background:
+   radial-gradient(ellipse at 80% 18%,#8e5cf4 0%,transparent 42%),
+   radial-gradient(ellipse at 15% 58%,#5522c4 0%,transparent 48%),
+   linear-gradient(150deg,#170936 0%,#351078 55%,#5b28ca 100%);
+  font-family:'Manrope',system-ui,sans-serif;
+}
+.xlogin-brand{
+  position:absolute;inset:0 0 37% 0;padding:calc(env(safe-area-inset-top,0px) + 38px) 26px 18px;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  color:#fff;text-align:center;overflow:hidden;
+}
+.xlogin-logo svg{width:50px;height:42px;filter:drop-shadow(0 8px 18px #05010c66)}
+.xlogin-word{margin-top:8px;font-size:25px;font-weight:800;letter-spacing:-.055em}
+.xlogin-brand>p{margin:7px 0 0;color:#ffffffbd;font-size:12px;font-weight:600;letter-spacing:.015em}
+.xlogin-art{
+  position:absolute;left:0;right:0;bottom:14px;height:44%;
+  display:flex;align-items:center;justify-content:center;perspective:700px;
+}
+.xlogin-art:before{
+  content:"";position:absolute;width:230px;height:170px;border-radius:50%;
+  background:#9b6cff65;filter:blur(42px);
+}
+.xlogin-card{
+  position:relative;width:min(78%,300px);height:148px;border-radius:20px;
+  padding:18px 20px;color:#fff;text-align:left;overflow:hidden;
+  background:linear-gradient(135deg,#a78aff 0%,#7040e7 45%,#32106f 100%);
+  border:1px solid #ffffff5c;box-shadow:0 25px 48px #09021880;
+  transform:rotate(-9deg);
+}
+.xlogin-card:after{
+  content:"";position:absolute;width:190px;height:190px;right:-70px;top:-90px;
+  border:1px solid #ffffff55;border-radius:50%;box-shadow:0 0 0 20px #ffffff0c,0 0 0 42px #ffffff0a;
+}
+.xlogin-chip{display:block;width:27px;height:21px;border-radius:5px;background:linear-gradient(135deg,#fff4d0,#d9c38d);box-shadow:inset 0 0 0 1px #fff8}
+.xlogin-card b{position:absolute;right:19px;top:18px;font-size:10px;letter-spacing:.15em}
+.xlogin-card i{display:block;margin-top:20px;font-style:normal;font-size:12px;letter-spacing:.13em;font-weight:700}
+.xlogin-card small{display:block;margin-top:9px;font-size:7px;letter-spacing:.17em;color:#ffffffb5}
+.xlogin-sheet{
+  position:absolute;left:0;right:0;bottom:0;min-height:38%;
+  padding:28px 25px max(28px,env(safe-area-inset-bottom));
+  border-radius:30px 30px 0 0;background:#fff;color:#1d1730;
+  box-shadow:0 -12px 38px #0b031d30;
+}
+.xlogin-sheet h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.045em;color:#171326}
+.xlogin-sheet>p{margin:7px 0 22px;color:#8b8498;font-size:12px;line-height:1.55}
+.xlogin-google{
+  display:flex;align-items:center;justify-content:center;gap:11px;
+  width:100%;height:52px!important;min-width:0!important;
+  border-radius:14px!important;background:#fff!important;color:#231b34!important;
+  border:1px solid #e9e5ef!important;box-shadow:0 5px 16px #2610440d!important;
+  font:800 13px 'Manrope',system-ui,sans-serif!important;
+}
+.xlogin-google:disabled{opacity:.7}
+.xgoogle-g{font-size:18px;font-weight:800;color:#4285f4}
+.xlogin-error{min-height:17px;margin:9px 0 0!important;color:#c83e58!important;font-size:11px!important}
+.xlogin-foot{display:block;margin-top:12px;text-align:center;color:#a39bad;font-size:9px;font-weight:600}
+@media(max-height:680px){
+ .xlogin-brand{inset:0 0 42% 0;padding-top:calc(env(safe-area-inset-top,0px) + 18px)}
+ .xlogin-art{height:38%}
+ .xlogin-card{height:125px}
+ .xlogin-sheet{min-height:43%;padding-top:20px}
+}
+
 `;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
@@ -90,14 +157,16 @@ armIdle();
 // ---- Google login via Firebase
 function login(){
   return new Promise(res=>{
-    const o=ov(LOGO+'<h2>Welcome to Xcard</h2><p>Sign in with Google to keep your cards and banks backed up.</p><button id="xg">Continue with Google</button><p id="xe" style="color:#ff8a80"></p>');
+    const o=ov('<div class="xlogin-brand"><div class="xlogin-logo">'+LOGO+'</div><div class="xlogin-word">XCard</div><p>Modern tools for modern finance</p><div class="xlogin-art"><div class="xlogin-card"><span class="xlogin-chip"></span><b>XCARD</b><i>••••  ••••  ••••  2048</i><small>SMART MONEY TRACKER</small></div></div></div><section class="xlogin-sheet"><h2>Welcome back</h2><p>Sign in to keep your cards and bank details safely backed up.</p><button id="xg" class="xlogin-google"><span class="xgoogle-g">G</span>Continue with Google</button><p id="xe" class="xlogin-error"></p><small class="xlogin-foot">Your financial details stay protected with XCard.</small></section>');
+    o.classList.add('xlogin');
     o.querySelector('#xg').onclick=async()=>{
       hold();
+      const btn=o.querySelector('#xg');btn.disabled=true;btn.textContent='Connecting to Google…';
       try{
         const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
         const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
         o.remove();res(c.user);
-      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e)}
+      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e);btn.disabled=false;btn.innerHTML='<span class="xgoogle-g">G</span>Continue with Google'}
       finally{release()}
     };
   });
