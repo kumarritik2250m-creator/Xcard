@@ -395,6 +395,12 @@ function dayLabel(d){
  var a=new Date();a.setHours(0,0,0,0);var b=new Date(d);b.setHours(0,0,0,0);var n=Math.round((a-b)/864e5);
  return n===0?'Today':n===1?'Yesterday':d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 }
+function partyName(t,incoming){
+  var c=String(t.counterparty||'').trim();
+  if(c&&c.length<=40&&!/received|successfully|credited|debited|check|upi payment|payment (sent|received)|^(unknown|bank|upi|sms|gmail)$/i.test(c))return c;
+  if(t.type==='atm')return 'ATM withdrawal';if(t.type==='charge')return t.category||'Bank charges';if(t.type==='refund')return 'Refund';
+  return t.type==='upi'||t.upiId||/upi/i.test(c)||/phonepe|paisa|paytm|bhim/i.test(String(t.sourceApp||''))?(incoming?'UPI payment received':'UPI payment sent'):(t.category&&t.category!=='Other'?t.category:(incoming?'Payment received':'Payment sent'));
+}
 function txHTML(q){
   q=(q||'').toLowerCase();
   var rows=(S.transactions||[]).filter(function(t){return !q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1});
@@ -405,8 +411,8 @@ function txHTML(q){
   return groups.map(function(g){
     var head='<div class="day"><span>'+esc(dayLabel(g.d))+'</span><span class="dsum">'+(g.i?'<b class="in">+'+money(g.i)+'</b>':'')+(g.o?'<b>−'+money(g.o)+'</b>':'')+'</span></div>';
     return head+g.rows.map(function(t){
-      var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=t.counterparty||t.category||'Transaction';
-      var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4);
+      var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=partyName(t,incoming);
+      var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=(t.sources&&t.sources.length>1)?t.sources.join(' + '):srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4);
       var line2=[bank,account?'•••• '+account:'',t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · ');
       var st=ST[t.status||'confirmed']||ST.confirmed,ref=t.reference?String(t.reference):'';
       return '<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic '+(incoming?'in':'out')+'">'+(incoming?'↙':'↗')+'</div><div class="m"><b>'+esc(label)+'</b>'

@@ -141,3 +141,27 @@ test("identical payments with distinct notification ids stay separate",()=>{
   assert.equal(mergeTransactions([],rows).length,100);
   assert.equal(mergeTransactions(mergeTransactions([],rows),rows).length,100);
 });
+
+import {mergeTransactions as mergeTx,extractAccountSuffix as suffix,fuseChannels as _f} from "../src/payment-engine.js";
+test("last-4 extraction from many bank SMS formats",()=>{
+ for(const [t,x] of [["Rs.1 credited to A/c XX6548 on 14-12","6548"],["Rs 1 received in a/c *6548","6548"],["Acct XXXXXXXX6548 credited","6548"],["Kotak Bank AC X6548 credited","6548"],["a/c ending 6548","6548"],["account ending with 6548","6548"],["Sent Rs.5000 to a/c 5000","" ]])assert.equal(suffix(t),x,t);
+});
+const ACC={banks:[{id:"b1",bank:"Kotak Mahindra Bank",last4:"6548"},{id:"b2",bank:"HDFC Bank",last4:"1111"}],cards:[]};
+const T=(o)=>({amount:1,amountMinor:100,direction:"income",status:"detected",timestamp:1e12,...o});
+test("PhonePe + SMS + Gmail for the same payment become one",()=>{
+ const rows=mergeTx([],[T({id:"n1",source:"notification",sourceApp:"com.phonepe.app",counterparty:"UPI payment received",bankKey:"kotak"}),
+  T({id:"s1",source:"sms",sourceApp:"Bank SMS",accountHint:"6548",reference:"123456789012",timestamp:1e12+20000}),
+  T({id:"g1",source:"gmail",accountHint:"6548",reference:"123456789012",counterparty:"RAHUL KUMAR",timestamp:1e12+90000})],ACC);
+ assert.equal(rows.length,1);const r=rows[0];
+ assert.equal(r.reference,"123456789012");assert.equal(r.counterparty,"RAHUL KUMAR");assert.equal(r.status,"confirmed");assert.equal(r.channels.length,3);
+ // reprocessing the same notifications changes nothing
+ const again=mergeTx(rows,[T({id:"n1",source:"notification",sourceApp:"com.phonepe.app",bankKey:"kotak"}),T({id:"s1",source:"sms",accountHint:"6548",reference:"123456789012"})],ACC);
+ assert.equal(again.length,1);
+});
+test("100 identical payments stay 100, different account is not fused",()=>{
+ let rows=[];for(let i=0;i<100;i++)rows=mergeTx(rows,[T({id:"n"+i,source:"notification",sourceApp:"com.phonepe.app",bankKey:"kotak",timestamp:1e12+i*1000}),T({id:"s"+i,source:"sms",accountHint:"6548",timestamp:1e12+i*1000+500})],ACC);
+ assert.equal(rows.length,100);
+ const x=mergeTx([],[T({id:"a",source:"notification",sourceApp:"com.phonepe.app",bankKey:"hdfc"}),T({id:"b",source:"sms",accountHint:"6548"})],ACC);
+ assert.equal(x.length,2);
+ assert.equal(mergeTx([],[T({id:"a",source:"notification",sourceApp:"com.phonepe.app"}),T({id:"b",source:"sms"})],ACC).length,2);
+});

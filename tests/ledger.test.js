@@ -21,10 +21,11 @@ test("duplicate detection",()=>{
   assert.equal(findDuplicates([T({id:"a",amount:5,timestamp:1}),T({id:"b",amount:5,timestamp:2}),T({id:"c",amount:9})]).length,1);
 });
 test("merge never double-counts same payment from two sources",()=>{
-  const a=[T({id:"n1",amount:250,counterparty:"Swiggy",timestamp:2e12,status:"detected"})];
-  const m=mergeTransactions(a,[T({id:"s1",amount:250,counterparty:"swiggy",timestamp:2e12+30000,status:"detected"})]);
+  const acc={banks:[{id:"b",bank:"HDFC Bank",last4:"4321"}],cards:[]};
+  const a=[T({id:"n1",amount:250,counterparty:"Swiggy",timestamp:2e12,status:"detected",source:"notification",accountHint:"4321"})];
+  const m=mergeTransactions(a,[T({id:"s1",amount:250,counterparty:"swiggy",timestamp:2e12+30000,status:"detected",source:"sms",accountHint:"4321"})],acc);
   assert.equal(m.length,1);
-  assert.equal(mergeTransactions(m,m).length,1);
+  assert.equal(mergeTransactions(m,m,acc).length,1);
 });
 test("status transitions are idempotent and guarded",()=>{
   const t=T({status:"detected"});assert.ok(transition(t,"confirmed"));const at=t.verifiedAt;assert.ok(!transition(t,"confirmed"));assert.equal(t.verifiedAt,at);

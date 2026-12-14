@@ -1,10 +1,38 @@
-import {isDuplicate} from "./ledger.js";
 const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|bankofindia|\bboi\b|ippb|india.?post.?payments|idfc|bank-sms|messaging|android\.mms|miui\.mms/i;
 const amountPatterns=[/(?:rs\.?|inr|₹)\s?([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s?(?:rs\.?|inr|₹)/i];
 const refPattern=/(?:\butr\b|\brrn\b|\bupi\s*ref(?:erence)?\b|\btxn\s*id\b|\btransaction\s*id\b|\bref(?:erence)?(?:\s*no)?\b)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
-const accountSuffixPattern=/(?:account|a\/c|card)(?:\s*(?:no\.?|number))?\s*(?:ending|ends?\s*with|xx+|x{1,4})\s*[-:]*\s*(\d{4,6})\b|\b(?:account|a\/c|card)\s*(?:xx+|x{1,4})\s*(\d{4,6})\b/i;
-export function extractAccountSuffix(text=""){const m=String(text).match(accountSuffixPattern);return m?(m[1]||m[2]||"").slice(-4):"";}
+const ACCT_WORD=/(?:a\/c|\bac\b|a\.c\.?|acct|account|acc\b|card)\b/ig;
+/** Last 4 digits of the account/card a message talks about: "A/c XX6548", "a/c *6548", "account ending 6548", "card ending with 1234", "Kotak Bank AC X6548", "XXXXXXXX6548". */
+export function extractAccountSuffix(text=""){
+ const t=String(text);let m;
+ ACCT_WORD.lastIndex=0;
+ while((m=ACCT_WORD.exec(t))){
+  const seg=t.slice(m.index+m[0].length,m.index+m[0].length+40);
+  const r=seg.match(/^[\s.:#-]*(?:no\.?|number)?[\s.:#-]*((?:ending|ends?)(?:\s*(?:with|in))?|last\s*4(?:\s*digits?)?|digits?)?[\s:.-]*([x*•.\-\s]{0,14}?)(\d{4,})\b/i);
+  if(!r)continue;
+  const masked=/[x*•]/i.test(r[2]||"")||!!r[1]||r[3].length>=9;   // a bare "a/c 5000" is not an account
+  if(masked)return r[3].slice(-4);
+ }
+ const x=t.match(/(?:^|[^a-z0-9])(?:[x*•]{1,}\s?[x*•]*)(\d{4})\b/i);   // standalone mask: XX6548, ****6548
+ return x?x[1]:"";
+}
+const BANKS=[["kotak",/kotak/i],["hdfc",/hdfc/i],["icici",/icici/i],["sbi",/\bsbi\b|state bank/i],["axis",/\baxis\b/i],["pnb",/\bpnb\b|punjab national/i],["boi",/bank of india|\bboi\b/i],["bob",/bank of baroda|\bbob\b/i],["canara",/canara/i],["union",/union bank/i],["idfc",/idfc/i],["yes",/yes bank/i],["indusind",/indusind/i],["federal",/federal bank/i],["idbi",/idbi/i],["bandhan",/bandhan/i],["ippb",/ippb|india post/i],["airtel",/airtel payments/i]];
+/** Normalised bank key from any text ("Kotak Mahindra Bank" -> "kotak"). */
+export function bankKey(text=""){const m=BANKS.find(([,re])=>re.test(String(text)));return m?m[0]:""}
+const last4=v=>String(v||"").replace(/\D/g,"").slice(-4);
+const minorOf=t=>Number.isInteger(t.amountMinor)?t.amountMinor:Math.round((Number(t.amount)||0)*100);
+export const channelOf=t=>t.source==="gmail"?"gmail":(t.source==="sms"||/messaging|\.mms|bank-sms/i.test(String(t.sourceApp||"")))?"sms":"app";
+const LABELS=[[/nbu\.paisa|googlepay|gpay/i,"Google Pay"],[/phonepe/i,"PhonePe"],[/paytm/i,"Paytm"],[/bhim/i,"BHIM"],[/amazon/i,"Amazon Pay"],[/mobikwik/i,"MobiKwik"],[/freecharge/i,"Freecharge"]];
+export function sourceLabel(t){const c=channelOf(t);if(c==="gmail")return "Gmail";if(c==="sms")return "SMS";const p=String(t.sourceApp||"");const m=LABELS.find(([re])=>re.test(p));return m?m[1]:(p&&!p.includes(".")?p:"Notification")}
+/** Which saved bank/card a transaction belongs to: by the last 4 digits, else by a bank name that matches exactly one saved account. */
+export function accountKeyOf(t,acc={}){
+ const all=[...(acc.banks||[]).map(x=>({k:"b:"+x.id,l:last4(x.last4||x.acc),b:bankKey(x.bank)})),...(acc.cards||[]).map(x=>({k:"c:"+x.id,l:last4(x.last4||x.num),b:bankKey(x.bank)}))];
+ const s=last4(t.accountHint),bk=t.bankKey||bankKey(t.bankName||"");
+ if(/^\d{4}$/.test(s)){const m=all.filter(a=>a.l===s);if(m.length===1)return m[0].k;if(m.length>1&&bk){const n=m.filter(a=>a.b===bk);if(n.length===1)return n[0].k}return ""}
+ if(bk){const m=all.filter(a=>a.b===bk);if(m.length===1)return m[0].k}
+ return "";
+}
 export function matchesSavedAccount(suffix,state={}) {
  const target=String(suffix||"").replace(/\D/g,"").slice(-4);
  if(!/^\d{4}$/.test(target))return false;
@@ -61,14 +89,14 @@ export function parsePaymentNotice(n={}) {
  const notificationId=String(n.notificationId||"");
  const id=ref?("utr:"+ref.toLowerCase()):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const accountHint=extractAccountSuffix(all);
- return {id,accountHint,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification"};
+ return {id,accountHint,bankKey:bankKey(pkg+" "+all),amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification"};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
  const timestamp=Number(t.timestamp)||Date.now();
  return {id:t.id||("manual:"+Date.now()+":"+Math.random().toString(36).slice(2)),amount,direction:t.direction==="income"?"income":"expense",counterparty:String(t.counterparty||"").trim().slice(0,90),category:String(t.category||"Other"),account:String(t.account||"").trim().slice(0,50),paymentMethod:String(t.paymentMethod||"UPI"),reference:String(t.reference||"").trim().slice(0,80),source:"manual",sourceApp:"Manual",status:"confirmed",confidence:"user-entered",timestamp,note:String(t.note||"").trim().slice(0,240)};
 }
-export function mergeTransactions(existing=[],incoming=[]) {
+export function mergeTransactions(existing=[],incoming=[],accounts=null) {
  const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
  const same=(a,b)=>{
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
@@ -81,14 +109,22 @@ export function mergeTransactions(existing=[],incoming=[]) {
    return true;
   }
   if(String(a.id||"")===String(b.id||""))return true;
-  const sa=String(a.source||""),sb=String(b.source||"");
-  return (!sa||!sb||sa!==sb)&&isDuplicate(a,b);
+  return (a.mergedIds||[]).includes(b.id)||(b.mergedIds||[]).includes(a.id);
  };
  for(const t of incoming){
   const i=rows.findIndex(r=>same(r,t));
   if(i<0){rows.push({...t});continue}
-  const old=rows[i],oldRank=rank[old.status||"confirmed"]??1,newRank=rank[t.status||"confirmed"]??1;
+  const old=rows[i];
+  if((old.mergedIds||[]).includes(t.id)&&old.id!==t.id){   // already fused into this payment: only fill blanks
+   ["reference","upiId","accountHint","account","bankName","counterparty"].forEach(k=>{if(!old[k]&&t[k])old[k]=t[k]});continue}
+  const oldRank=rank[old.status||"confirmed"]??1,newRank=rank[t.status||"confirmed"]??1;
   const merged={...old,...t,id:old.id||t.id};
+  if(old.id!==t.id||channelOf(old)!==channelOf(t)){   // same payment seen on another channel
+   merged.channels=[...new Set([...(old.channels||[channelOf(old)]),...(t.channels||[channelOf(t)])])];
+   merged.sources=[...new Set([...(old.sources||[sourceLabel(old)]),...(t.sources||[sourceLabel(t)])])];
+   merged.mergedIds=[...new Set([...(old.mergedIds||[]),...(t.mergedIds||[]),...(old.id!==t.id?[t.id]:[])])];
+   if(isGenericParty(merged.counterparty)&&!isGenericParty(old.counterparty))merged.counterparty=old.counterparty;
+  }
   // Never let an older detected/pending cloud copy undo a user's confirmation.
   if(oldRank>newRank){merged.status=old.status;merged.verifiedAt=old.verifiedAt;merged.reversedAt=old.reversedAt}
   else if(oldRank===newRank&&old.verifiedAt&&!t.verifiedAt)merged.verifiedAt=old.verifiedAt;
@@ -96,6 +132,7 @@ export function mergeTransactions(existing=[],incoming=[]) {
   ["reference","upiId","accountHint","account","paymentMethod","sourceApp","counterparty","note"].forEach(k=>{if((merged[k]==null||merged[k]==="")&&old[k])merged[k]=old[k]});
   rows[i]=merged;
  }
+ if(accounts)fuseChannels(rows,accounts);
  // Link the two sides of an own-account transfer without collapsing either bank record.
  const byReference=new Map();
  for(const row of rows){
@@ -110,6 +147,40 @@ export function mergeTransactions(existing=[],incoming=[]) {
   }else if(!prior)byReference.set(key,{account,direction:row.direction,row});
  }
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
+}
+const GENERIC_PARTY=/received|successfully|credited|debited|check|upi payment|payment (?:sent|received)|^(?:unknown|bank|upi|sms|gmail)$/i;
+export const isGenericParty=v=>{const x=String(v||"").trim();return !x||x.length>40||GENERIC_PARTY.test(x)};
+/**
+ * One real payment can be reported by up to three channels (UPI app notification, bank SMS, bank e-mail).
+ * Records are fused only when direction + amount match, the times are close, and BOTH resolve to the
+ * same saved bank/card. A channel contributes at most one record, so identical repeated payments stay separate.
+ */
+export function fuseChannels(rows,accounts){
+ const cand=[];
+ rows.forEach(r=>{r._k=accountKeyOf(r,accounts);r.channels=r.channels||[channelOf(r)];r.sources=r.sources||[sourceLabel(r)]});
+ for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+  const a=rows[i],b=rows[j];
+  if(!a._k||a._k!==b._k||a.direction!==b.direction||minorOf(a)!==minorOf(b))continue;
+  if(a.channels.some(c=>b.channels.includes(c)))continue;
+  const gm=a.channels.includes("gmail")||b.channels.includes("gmail"),win=(gm?10:3)*60000,d=Math.abs((a.timestamp||0)-(b.timestamp||0));
+  if(d<=win)cand.push([d,a,b]);
+ }
+ cand.sort((x,y)=>x[0]-y[0]);
+ const dead=new Set();
+ for(const [,a,b] of cand){
+  if(dead.has(a)||dead.has(b)||a.channels.some(c=>b.channels.includes(c)))continue;
+  const [p,q]=(b.reference&&!a.reference)||(!a.reference&&channelOf(b)==="app"&&channelOf(a)!=="app")?[b,a]:[a,b];
+  const ids=[...(p.mergedIds||[]),...(q.mergedIds||[]),q.id].filter(x=>x&&x!==p.id);
+  ["reference","upiId","accountHint","account","bankName","paymentMethod"].forEach(k=>{if(!p[k]&&q[k])p[k]=q[k]});
+  if(isGenericParty(p.counterparty)&&!isGenericParty(q.counterparty))p.counterparty=q.counterparty;
+  p.mergedIds=[...new Set(ids)];p.channels=[...new Set([...p.channels,...q.channels])];p.sources=[...new Set([...p.sources,...q.sources])];
+  p.timestamp=Math.min(p.timestamp||Infinity,q.timestamp||Infinity);
+  if(p.channels.length>1&&["detected","pending",undefined].includes(p.status)){p.status="confirmed";p.verifiedAt=p.verifiedAt||Date.now();p.autoMatched=true}
+  dead.add(q);
+ }
+ for(let i=rows.length-1;i>=0;i--){if(dead.has(rows[i]))rows.splice(i,1)}
+ rows.forEach(r=>delete r._k);
+ return rows;
 }
 export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);const r=rows.reduce((a,t)=>{if(t.status==="failed"||t.status==="reversed")return a;if(t.direction==="income")a.income+=p(t.amount);else a.expense+=p(t.amount);return a},{income:0,expense:0});return {income:r.income/100,expense:r.expense/100}}
 

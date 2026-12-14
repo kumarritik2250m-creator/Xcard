@@ -155,7 +155,7 @@ async function syncTransactionsCloud(){
   try{localDeleted=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
   const deleted=[...new Set([...remoteDeleted,...localDeleted].map(String))];
   const deletedSet=new Set(deleted);
-  const merged=mergeTransactions(remoteItems,local).filter(x=>!deletedSet.has(String(x.id)));
+  const merged=mergeTransactions(remoteItems,local,A().get()).filter(x=>!deletedSet.has(String(x.id)));
   const encrypted=await sealWith(vkey,{items:merged,deletedIds:deleted});
   await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
@@ -284,7 +284,7 @@ async function fetchGmailTransactions(){
  const items=(Array.isArray(data.items)?data.items:[]).filter(t=>isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),savedState)).map(t=>attachSavedAccount(t,savedState));
  const current=A().get(),before=(current.transactions||[]).length;
  const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||(isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),current)));
- const merged=mergeTransactions(retained,items);
+ const merged=mergeTransactions(retained,items,A().get());
  if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current)}
  const added=Math.max(0,merged.length-before);
  if(data.lastCursor)LS(key,data.lastCursor);
@@ -353,7 +353,7 @@ window.XN={
   async syncCloudNow(){return await syncTransactionsCloud()},
   queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
   parseSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});return t?attachSavedAccount(t):null},
-  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)]);A().set(current);return true},
+  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)],current);A().set(current);return true},
   importGmailTransactions,
   gmailState:()=>gmailState,
   refreshGmailStatus,gmailTick,
@@ -398,7 +398,7 @@ window.XN={
         if(found.length){
           const current=A().get();
           const before=(current.transactions||[]).length;
-          current.transactions=mergeTransactions(current.transactions||[],found);
+          current.transactions=mergeTransactions(current.transactions||[],found,current);
           A().set(current);
           added+=Math.max(0,current.transactions.length-before);
         }
