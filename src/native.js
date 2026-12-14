@@ -159,20 +159,16 @@ function login(){
         const sent=new Promise(async (res,rej)=>{
           try{
             phoneListeners.push(await FirebaseAuthentication.addListener('phoneCodeSent',ev=>{verificationId=ev.verificationId;res('sent')}));
-            phoneListeners.push(await FirebaseAuthentication.addListener('phoneVerificationCompleted',ev=>res(ev.result)));
             phoneListeners.push(await FirebaseAuthentication.addListener('phoneVerificationFailed',ev=>rej(new Error(ev.message||'Phone verification failed.'))));
-            await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:60,skipNativeAuth:true});
+            await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:0,skipNativeAuth:true});
           }catch(e){rej(e)}
         });
-        const state=await sent;
-        if(state==='sent'){
-          const code=window.prompt('Enter the SMS verification code sent to '+phone);
-          if(!code){busy(false,'Sign in');$('xe').textContent='Verification cancelled.';return}
-          await FirebaseAuthentication.confirmVerificationCode({verificationId,verificationCode:code.trim()});
-          const credential=PhoneAuthProvider.credential(verificationId,code.trim());
-          const c=await signInWithCredential(auth,credential);finish(c.user);
-        }else if(state&&state.credential){const c=await signInWithCredential(auth,state.credential);finish(c.user)}
-        else if(state&&state.user)finish(state.user);
+        await sent;
+        const code=window.prompt('Enter the SMS verification code sent to '+phone);
+        if(!code){busy(false,'Sign in');$('xe').textContent='Verification cancelled.';return}
+        await FirebaseAuthentication.confirmVerificationCode({verificationId,verificationCode:code.trim()});
+        const credential=PhoneAuthProvider.credential(verificationId,code.trim());
+        const c=await signInWithCredential(auth,credential);finish(c.user);
       }catch(e){error(e);busy(false,creating?'Create account':'Sign in')}
     };
   });
