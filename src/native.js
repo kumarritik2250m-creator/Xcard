@@ -47,6 +47,11 @@ st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradi
 .xo.xgmail .xgmail-card{background:linear-gradient(155deg,#2b145e,#140a2b);border:1px solid #ffffff25;border-radius:28px;box-shadow:0 24px 70px #05010d99}
 .xo.xgmail .xgmail-card h2{font-size:21px}
 
+/* Approved XCard app-lock colour refresh: preserve existing lock content and biometric flow. */
+.xo.xlock{background:radial-gradient(ellipse at 50% 18%,#20352a 0%,#111714 48%,#050706 100%);color:#f7faf7;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;gap:16px}
+.xo.xlock h2{font-size:25px;font-weight:750;letter-spacing:-.7px;color:#fff}
+.xo.xlock p{font-size:14px;line-height:1.6;color:#b9c5bd}
+.xo.xlock button{height:54px;min-width:240px;border-radius:28px;background:linear-gradient(105deg,#1d563d 0%,#123b2a 100%);color:#fff;font:650 15px Inter,system-ui,sans-serif;box-shadow:0 5px 14px #174b3538}
 /* Approved XCard login preview: black hero, white rounded form sheet, forest-green primary action. */
 .xo.xlogin{
  display:block;overflow:hidden;padding:0;text-align:left;gap:0;color:#171821;
@@ -104,7 +109,8 @@ async function tryUnlock(){
 }
 function showLock(){
   if(lockEl)return;
-  lockEl=ov(LOGO+'<h2>Xcard is locked</h2><p>Use your fingerprint, face or phone PIN to continue.</p><button id="xu">Unlock</button>');
+  lockEl=ov('<h2>Xcard is locked</h2><p>Use your fingerprint, face or phone PIN to continue.</p><button id="xu">Unlock</button>');
+  lockEl.classList.add('xlock');
   lockEl.querySelector('#xu').onclick=tryUnlock;
 }
 // Android back button: close sheet, go back a screen, exit from Home
