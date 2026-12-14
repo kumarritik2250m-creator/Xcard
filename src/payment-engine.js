@@ -34,8 +34,8 @@ function detectDirection(all){
  if(debit&&credit)return debit.index<credit.index?"out":"in";
  if(debit)return "out";
  if(credit)return "in";
- const incoming=text.search(/\b(?:received|deposited|refund(?:ed)?|cashback received|sent you|paid you)\b/i);
- const outgoing=text.search(/\b(?:you paid|you sent|sent to|withdrawn|spent|purchase|deducted|transferred to)\b/i);
+ const incoming=text.search(IN_PHRASE);
+ const outgoing=text.search(OUT_PHRASE);
  if(incoming>=0&&outgoing<0)return "in";
  if(outgoing>=0&&incoming<0)return "out";
  if(incoming>=0&&outgoing>=0)return incoming<outgoing?"in":"out";
