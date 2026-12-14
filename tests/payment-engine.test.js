@@ -143,3 +143,27 @@ test("identical payments with distinct notification ids stay separate",()=>{
   assert.equal(mergeTransactions([],rows).length,100);
   assert.equal(mergeTransactions(mergeTransactions([],rows),rows).length,100);
 });
+
+
+test("rejects IDFC-style promotional cashback notifications",()=>{
+ const notice={packageName:"com.idfcfirstbank.optimus",title:"AutoPay on. Cashback offer",text:"Get up to ₹200/month + ₹100 additional cashback with your Credit Card. Know more. T&C Apply.",postTime:1700000000000,source:"notification"};
+ assert.equal(parsePaymentNotice(notice),null);
+ assert.equal(parsePaymentText(notice.title+" "+notice.text,{source:"gmail",packageName:"idfcfirstbank.com"}),null);
+});
+
+test("rejects credit-card bill payment reminders as transactions",()=>{
+ const body="Pay your Credit Card bill of ₹1500 for card ending 0807 before 16-Dec-2026. Pay now";
+ assert.equal(parsePaymentNotice({packageName:"com.idfcfirstbank.optimus",title:body,text:"",postTime:1700000000000}),null);
+ assert.equal(parsePaymentText(body,{source:"gmail",packageName:"idfcfirstbank.com"}),null);
+});
+
+test("rejects a generic refund label without proof of credit",()=>{
+ assert.equal(parsePaymentNotice({packageName:"com.idfcfirstbank.optimus",title:"Refund",text:"+₹200.00",postTime:1700000000000}),null);
+});
+
+test("accepts an actually credited refund confirmation",()=>{
+ const tx=parsePaymentText("Refund of ₹200 has been credited to your account successfully",{source:"sms",sourceApp:"Bank SMS"});
+ assert.ok(tx);
+ assert.equal(tx.direction,"income");
+ assert.equal(tx.amount,200);
+});
