@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -52,43 +52,28 @@ st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradi
 .xo.xlock h2{font-size:25px;font-weight:750;letter-spacing:-.7px;color:#fff}
 .xo.xlock p{font-size:14px;line-height:1.6;color:#b9c5bd}
 .xo.xlock button{height:54px;min-width:240px;border-radius:28px;background:linear-gradient(105deg,#1d563d 0%,#123b2a 100%);color:#fff;font:650 15px Inter,system-ui,sans-serif;box-shadow:0 5px 14px #174b3538}
-/* Approved XCard login preview: black hero, white rounded form sheet, forest-green primary action. */
-.xo.xlogin{
- display:block;overflow:hidden;padding:0;text-align:left;gap:0;color:#171821;
- background:radial-gradient(ellipse at 50% 38%,#202321 0%,#111312 48%,#050606 100%);
- font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;
-}
-.xlogin-brand{
- position:absolute;inset:0 0 35% 0;display:flex;align-items:center;justify-content:center;
- padding:38px 24px 34px;color:#fff;text-align:center;overflow:hidden;
-}
-.xlogin-brand:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#ffffff05,transparent 48%,#0005);pointer-events:none}
-.xlogin-lockup{position:relative;z-index:1;display:flex;align-items:center;gap:13px;margin-top:17px}
-.xlogin-logo{width:74px;height:74px;background:#000;border-radius:22px;overflow:hidden;display:grid;place-items:center;box-shadow:0 8px 20px #0007}
-.xlogin-logo svg{width:100%;height:100%}
-.xlogin-word{color:#fff;font-size:29px;font-weight:700;letter-spacing:-1.25px}
-.xlogin-sheet{
- position:absolute;left:0;right:0;bottom:0;min-height:68%;padding:34px 24px max(24px,env(safe-area-inset-bottom));
- border-radius:34px 34px 0 0;background:#fff;color:#171821;box-shadow:0 -10px 32px #0002;
-}
-.xlogin-sheet h2{font-size:27px;line-height:1.2;letter-spacing:-1.15px;font-weight:700;margin:4px 0 7px;color:#111217}
-.xlogin-sheet>p{font-size:13px;line-height:1.5;color:#a1a2aa;margin:0 0 25px;font-weight:400}
-.xlogin-google{
- display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:55px!important;min-width:0!important;
- border:0!important;border-radius:28px!important;background:linear-gradient(105deg,#1d563d 0%,#123b2a 100%)!important;
- color:#fff!important;font:600 15px Inter,system-ui,sans-serif!important;letter-spacing:.05px;
- box-shadow:0 5px 12px #174b3530!important;
-}
-.xlogin-google:disabled{opacity:.7}
-.xgoogle-g{font-size:19px;font-weight:800;color:#fff}
-.xlogin-error{min-height:17px;margin:9px 3px 0!important;color:#c83e58!important;font-size:11px!important}
-.xlogin-foot{display:block;margin-top:28px;text-align:center;color:#a0a1a9;font-size:12px;font-weight:400}
-@media(max-height:700px){
- .xlogin-brand{inset:0 0 40% 0}
- .xlogin-sheet{min-height:64%;padding-top:26px}
- .xlogin-sheet>p{margin-bottom:18px}
- .xlogin-foot{margin-top:20px}
-}
+/* Approved XCard login layout with Firebase email, phone and Google actions. */
+.xlogin-brand{inset:0 0 58% 0}
+.xlogin-sheet{min-height:80%;padding:28px 24px max(20px,env(safe-area-inset-bottom))}
+.xlogin-sheet>p{margin-bottom:18px}
+.xlogin-field{height:52px;border:1.4px solid #d9dce0;border-radius:14px;margin:0 0 11px;display:flex;align-items:center;padding:0 14px;gap:10px;color:#969ba0;font-size:16px}
+.xlogin-field input{flex:1;min-width:0;color:#171821;font:500 15px Inter,system-ui,sans-serif}
+.xlogin-field input::placeholder{color:#8e9298}
+.xlogin-field button{color:#858b87;font-size:17px}
+.xlogin-confirm[hidden]{display:none}
+.xlogin-forgot{text-align:right;margin:0 2px 18px}
+.xlogin-forgot button,.xlogin-switch button{color:#344c3d;font-size:13px;font-weight:700}
+.xlogin-primary{width:100%;height:54px;border-radius:28px;background:linear-gradient(105deg,#1d563d,#123b2a);color:#fff;font:700 15px Inter,system-ui,sans-serif;box-shadow:0 5px 14px #174b3538}
+.xlogin-social{display:grid;gap:10px;margin-top:22px}
+.xlogin-phone{height:52px;width:100%;border-radius:28px;background:#050505;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font:600 14px Inter,system-ui,sans-serif}
+.xlogin-phone span{font-size:19px}
+.xlogin-google{height:52px!important;width:100%;border:1px solid #e2e5e1!important;border-radius:28px!important;background:#fff!important;color:#30342f!important;box-shadow:none!important;font:600 14px Inter,system-ui,sans-serif!important}
+.xlogin-google .xgoogle-g{font-size:19px;background:conic-gradient(from -45deg,#4285f4 0 25%,#34a853 25% 50%,#fbbc05 50% 75%,#ea4335 75%);color:transparent;background-clip:text}
+.xlogin-error{min-height:17px;margin:8px 2px 0!important;color:#c83e58!important;font-size:11px!important}
+.xlogin-switch{text-align:center;color:#999da3;font-size:12px;margin-top:16px}
+.xlogin-switch button{font-size:13px}
+@media(max-height:700px){.xlogin-brand{inset:0 0 64% 0}.xlogin-sheet{min-height:84%;padding-top:20px}.xlogin-sheet>p{margin-bottom:12px}.xlogin-social{margin-top:15px}.xlogin-foot{margin-top:14px}}
+
 `;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
@@ -133,18 +118,59 @@ armIdle();
 
 // ---- Google login via Firebase
 function login(){
-  return new Promise(res=>{
-    const o=ov('<div class="xlogin-brand"><div class="xlogin-lockup"><div class="xlogin-logo">'+LOGO+'</div><div class="xlogin-word">XCard</div></div></div><section class="xlogin-sheet"><h2>Welcome back</h2><p>Sign in to continue where you left off.</p><button id="xg" class="xlogin-google"><span class="xgoogle-g">G</span>Continue with Google</button><p id="xe" class="xlogin-error"></p><small class="xlogin-foot">Your financial details stay protected with XCard.</small></section>');
+  return new Promise(resolve=>{
+    let creating=false,phoneMode=false,verificationId=null,settled=false,phoneListeners=[];
+    const o=ov('<div class="xlogin-brand"><div class="xlogin-lockup"><div class="xlogin-logo">'+LOGO+'</div><div class="xlogin-word">XCard</div></div></div><section class="xlogin-sheet"><h2 id="xl-title">Welcome back</h2><p id="xl-sub">Sign in to continue where you left off.</p><label class="xlogin-field"><span>✉</span><input id="xl-email" type="email" placeholder="Email address" autocomplete="email"></label><label class="xlogin-field"><span>▣</span><input id="xl-pass" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="xl-eye" aria-label="Show password">◉</button></label><label class="xlogin-field xlogin-confirm" id="xl-confirm-wrap" hidden><span>▣</span><input id="xl-confirm" type="password" placeholder="Confirm password" autocomplete="new-password"></label><div class="xlogin-forgot"><button id="xl-forgot" type="button">Forgot password?</button></div><button id="xl-submit" class="xlogin-primary" type="button">Sign in</button><div class="xlogin-social"><button id="xl-phone" class="xlogin-phone" type="button"><span>☎</span>Continue with Phone</button><button id="xg" class="xlogin-google" type="button"><span class="xgoogle-g">G</span>Continue with Google</button></div><p id="xe" class="xlogin-error" role="alert"></p><div class="xlogin-switch" id="xl-switch">New to XCard? <button id="xl-create" type="button">Create an account</button></div></section>');
     o.classList.add('xlogin');
-    o.querySelector('#xg').onclick=async()=>{
-      hold();
-      const btn=o.querySelector('#xg');btn.disabled=true;btn.textContent='Connecting to Google…';
+    const $=id=>o.querySelector('#'+id);
+    const error=e=>{const code=e&&e.code||'',msg=({ 'auth/invalid-credential':'Email or password is incorrect.','auth/email-already-in-use':'This email is already registered.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'Enter a valid email address.','auth/too-many-requests':'Too many attempts. Please try again later.','auth/network-request-failed':'Network unavailable. Check your internet connection.'})[code];$('xe').textContent=msg||((e&&e.message)||'Something went wrong. Please try again.');};
+    const finish=user=>{if(settled)return;settled=true;phoneListeners.forEach(x=>{try{x.remove()}catch(e){}});o.remove();resolve(user)};
+    const busy=(yes,label)=>{['xl-submit','xl-phone','xg','xl-forgot','xl-create'].forEach(id=>{const b=$(id);if(b)b.disabled=yes});if(label&&$('xl-submit'))$('xl-submit').textContent=label};
+    $('xl-eye').onclick=()=>{const p=$('xl-pass');p.type=p.type==='password'?'text':'password';$('xl-eye').textContent=p.type==='password'?'◉':'◎'};
+    $('xl-create').onclick=()=>{creating=!creating;$('xl-title').textContent=creating?'Create your account':'Welcome back';$('xl-sub').textContent=creating?'Create an XCard account to securely access your data.':'Sign in to continue where you left off.';$('xl-confirm-wrap').hidden=!creating;$('xl-submit').textContent=creating?'Create account':'Sign in';$('xl-forgot').hidden=creating;$('xl-switch').innerHTML=creating?'Already have an account? <button id="xl-create" type="button">Sign in</button>':'New to XCard? <button id="xl-create" type="button">Create an account</button>';$('xl-create').onclick=()=>{$('xl-title').textContent=creating?'Welcome back':'Create your account';creating=!creating;$('xl-sub').textContent=creating?'Create an XCard account to securely access your data.':'Sign in to continue where you left off.';$('xl-confirm-wrap').hidden=!creating;$('xl-submit').textContent=creating?'Create account':'Sign in';$('xl-forgot').hidden=creating;$('xl-switch').innerHTML=creating?'Already have an account? <button id="xl-create" type="button">Sign in</button>':'New to XCard? <button id="xl-create" type="button">Create an account</button>';$('xl-create').onclick=arguments.callee};};
+    $('xl-submit').onclick=async()=>{
+      const email=$('xl-email').value.trim(),password=$('xl-pass').value;
+      if(!email||!password){$('xe').textContent='Enter your email address and password.';return}
+      if(creating&&password!==$('xl-confirm').value){$('xe').textContent='Passwords do not match.';return}
+      if(creating&&password.length<6){$('xe').textContent='Password must be at least 6 characters.';return}
+      busy(true,creating?'Creating account…':'Signing in…');$('xe').textContent='';
+      try{const result=creating?await createUserWithEmailAndPassword(auth,email,password):await signInWithEmailAndPassword(auth,email,password);finish(result.user)}
+      catch(e){error(e);busy(false,creating?'Create account':'Sign in')}
+    };
+    $('xl-forgot').onclick=async()=>{
+      const email=$('xl-email').value.trim();if(!email){$('xe').textContent='Enter your email address first.';return}
+      busy(true);$('xe').textContent='';
+      try{await sendPasswordResetEmail(auth,email);$('xe').textContent='Password reset email sent. Check your inbox.'}
+      catch(e){error(e)}finally{busy(false,creating?'Create account':'Sign in')}
+    };
+    $('xg').onclick=async()=>{
+      busy(true);$('xe').textContent='';
+      try{const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));finish(c.user)}
+      catch(e){error(e);busy(false,creating?'Create account':'Sign in')}
+    };
+    $('xl-phone').onclick=async()=>{
+      const number=window.prompt('Enter your mobile number with country code (example: +919876543210)');
+      if(!number)return;
+      const phone=number.replace(/[\s()-]/g,'');
+      if(!/^\+[1-9]\d{7,14}$/.test(phone)){$('xe').textContent='Enter a valid number with country code, e.g. +91…';return}
+      busy(true);$('xe').textContent='Sending verification code…';
       try{
-        const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
-        const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
-        o.remove();res(c.user);
-      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e);btn.disabled=false;btn.innerHTML='<span class="xgoogle-g">G</span>Continue with Google'}
-      finally{release()}
+        const sent=new Promise((res,rej)=>{
+          FirebaseAuthentication.addListener('phoneCodeSent',async ev=>{verificationId=ev.verificationId;res('sent')}).then(h=>phoneListeners.push(h));
+          FirebaseAuthentication.addListener('phoneVerificationCompleted',ev=>{res(ev.result)}).then(h=>phoneListeners.push(h));
+          FirebaseAuthentication.addListener('phoneVerificationFailed',ev=>rej(new Error(ev.message||'Phone verification failed.'))).then(h=>phoneListeners.push(h));
+        });
+        await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:60,skipNativeAuth:true});
+        const state=await sent;
+        if(state==='sent'){
+          const code=window.prompt('Enter the SMS verification code sent to '+phone);
+          if(!code){busy(false,'Sign in');$('xe').textContent='Verification cancelled.';return}
+          const result=await FirebaseAuthentication.confirmVerificationCode({verificationId,verificationCode:code.trim()});
+          if(result.credential){const c=await signInWithCredential(auth,result.credential);finish(c.user)}
+          else if(result.user)finish(result.user);
+        }else if(state&&state.credential){const c=await signInWithCredential(auth,state.credential);finish(c.user)}
+        else if(state&&state.user)finish(state.user);
+      }catch(e){error(e);busy(false,creating?'Create account':'Sign in')}
     };
   });
 }
