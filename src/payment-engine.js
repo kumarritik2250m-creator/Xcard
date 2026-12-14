@@ -20,7 +20,7 @@ function hashText(value=""){
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
-const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
+const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;\nconst PROMOTIONAL_NOTICE=/(?:get up to|up to\\s*(?:₹|rs\\.?|inr)|additional cashback|cashback.{0,55}(?:offer|with your|on your|know more)|(?:know more|learn more).{0,30}(?:cashback|reward)|t\\s*&\\s*c\\s*apply|limited.?time|claim your reward)/i;\nconst BILL_REMINDER=/(?:pay your|payment of your|reminder.{0,35})(?:\\s+(?:credit|debit))?\\s*card\\s*bill|(?:credit|debit)\\s*card\\s*bill.{0,70}(?:before|due|by\\s+\\d|pay now)|minimum amount due|statement due|bill due date/i;\nconst REFUND_SUCCESS=/(?:refund(?:ed)?\\s+(?:of\\s+)?(?:₹|rs\\.?|inr)|refund.{0,45}(?:credited|processed|successful|completed)|(?:credited|received).{0,45}refund|successfully refunded)/i;\nfunction isNonTransactionNotice(text){\n const value=String(text||\"\");\n if(PROMOTIONAL_NOTICE.test(value)||BILL_REMINDER.test(value))return true;\n // A bare “Refund ₹200” label is not proof that money reached the account.\n if(/\\brefund\\b/i.test(value)&&!REFUND_SUCCESS.test(value)&&!/\\brefunded\\b/i.test(value))return true;\n return false;\n}
 const IN_PHRASE=/\b(?:credited|credit received|money received|received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received))\b/i;
 const OUT_PHRASE=/\b(?:debited|debit|paid|you sent|sent to|withdrawn|spent|purchase|deducted|transferred to)\b/i;
 function detectDirection(all){
@@ -54,7 +54,7 @@ export function cleanParty(all,incoming,upi,type){
 }
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
- if(/special offer|coupon|voucher|reward offer|pre-?approved|loan offer|limited time/i.test(all))return null;
+ if(/special offer|coupon|voucher|reward offer|pre-?approved|loan offer|limited time/i.test(all)||isNonTransactionNotice(all))return null;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
@@ -124,6 +124,6 @@ export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);co
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase(),body=String(text||"");
  if(meta.source==="notification" && !knownApps.test(pkg)) return null;
- if(meta.source==="gmail" && /(special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer)/i.test(body))return null;
+ if(isNonTransactionNotice(body)|| (meta.source==="gmail" && /(special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer)/i.test(body)))return null;
  return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:body,text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }
