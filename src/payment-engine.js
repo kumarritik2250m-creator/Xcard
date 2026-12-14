@@ -21,17 +21,24 @@ function hashText(value=""){
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
 const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
-const IN_PHRASE=/credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
-const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
+const IN_PHRASE=/\b(?:credited|credit received|money received|received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received))\b/i;
+const OUT_PHRASE=/\b(?:debited|debit|paid|you sent|sent to|withdrawn|spent|purchase|deducted|transferred to)\b/i;
 function detectDirection(all){
- if(NOT_A_PAYMENT.test(all)&&!/credited|debited|received|paid|sent/i.test(all))return "";
- if(/\brequested?\b|request from|collect request|payment (?:failed|declined)|transaction (?:failed|declined)|\bOTP\b/i.test(all))return "";
- const i=all.search(IN_PHRASE),o=all.search(OUT_PHRASE);
- if(i>=0&&o<0)return "in";if(o>=0&&i<0)return "out";
- if(i>=0&&o>=0){const iw=all.match(IN_PHRASE),ow=all.match(OUT_PHRASE);   // both appear ("debited from your a/c ... credited to X"): the first one is this account's own movement
-  return i<o?"in":"out"}
- const j=all.search(/\b(?:credit(?:ed)?|received|deposit(?:ed)?)\b/i),k=all.search(/\b(?:debit(?:ed)?|paid|sent|transferred)\b/i);
- if(j>=0&&k<0)return "in";if(k>=0&&j<0)return "out";if(j>=0&&k>=0)return j<k?"in":"out";
+ const text=String(all||"");
+ if(NOT_A_PAYMENT.test(text)&&!/credited|debited|received|paid|sent/i.test(text))return "";
+ if(/\brequested?\b|request from|collect request|payment (?:failed|declined)|transaction (?:failed|declined)|\bOTP\b/i.test(text))return "";
+ // In bank alerts the first debit/credit verb describes movement in the account named
+ // by the alert. Later wording ("credited to [payee]") describes the recipient.
+ const debit=text.match(/\b(?:debited|debit(?:ed)?)\b/i);
+ const credit=text.match(/\b(?:credited|credit(?:ed)?)\b/i);
+ if(debit&&credit)return debit.index<credit.index?"out":"in";
+ if(debit)return "out";
+ if(credit)return "in";
+ const incoming=text.search(/\b(?:received|deposited|refund(?:ed)?|cashback received|sent you|paid you)\b/i);
+ const outgoing=text.search(/\b(?:you paid|you sent|sent to|withdrawn|spent|purchase|deducted|transferred to)\b/i);
+ if(incoming>=0&&outgoing<0)return "in";
+ if(outgoing>=0&&incoming<0)return "out";
+ if(incoming>=0&&outgoing>=0)return incoming<outgoing?"in":"out";
  return "";
 }
 const titleCase=x=>String(x).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
