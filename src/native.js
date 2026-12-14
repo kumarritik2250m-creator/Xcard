@@ -128,7 +128,7 @@ armIdle();
 // ---- Google login via Firebase
 function login(){
   return new Promise(res=>{
-    const o=ov('<div class="xlogin-brand"><div class="xlogin-lockup"><div class="xlogin-logo">'+LOGO+'</div><div class="xlogin-word">XCard</div></div></div><section class="xlogin-sheet"><h2>Welcome back</h2><p>Sign in to continue where you left off.</p><button id="xg" class="xlogin-google"><span class="xgoogle-g">G</span>Continue with Google</button><p id="xe" class="xlogin-error"></p><small class="xlogin-foot">Your financial details stay protected with XCard.</small></section>';
+    const o=ov('<div class="xlogin-brand"><div class="xlogin-lockup"><div class="xlogin-logo">'+LOGO+'</div><div class="xlogin-word">XCard</div></div></div><section class="xlogin-sheet"><h2>Welcome back</h2><p>Sign in to continue where you left off.</p><button id="xg" class="xlogin-google"><span class="xgoogle-g">G</span>Continue with Google</button><p id="xe" class="xlogin-error"></p><small class="xlogin-foot">Your financial details stay protected with XCard.</small></section>');
     o.classList.add('xlogin');
     o.querySelector('#xg').onclick=async()=>{
       hold();
