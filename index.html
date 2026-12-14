@@ -661,6 +661,48 @@ button,input{font-family:'Manrope',system-ui,sans-serif}
 .xhome-txhead{margin-top:10px}
 .xhome .spend{background:#fff;border:1px solid #e7ece7;box-shadow:0 5px 18px #153b2410}
 .xhome .sheet{background:transparent}
+
+/* Exact approved Home reference: green balance hero, four actions, card carousel and recent transactions. */
+.xhome{background:#f3f7f4;color:#202a24;padding-bottom:125px}
+.xhome-head{background:radial-gradient(ellipse at 85% 0%,#087a5a 0%,transparent 45%),linear-gradient(145deg,#006044,#004b35 62%,#003b2a);color:#fff;padding:24px 24px 30px;border-radius:0 0 32px 32px;min-height:315px}
+.xhome-searchbox{height:47px;border:1px solid #ffffff45;background:#ffffff17;border-radius:14px;padding:0 14px;display:flex;align-items:center;gap:10px;color:#fff}
+.xhome-searchbox svg{width:18px;height:18px;flex:none}
+.xhome-searchbox input{background:transparent;border:0;outline:0;color:#fff;min-width:0;width:100%;font-size:14px}
+.xhome-searchbox input::placeholder{color:#d0dfd5}
+.xhome-greet{font-size:14px;color:#d4e2d8;margin-top:20px}
+.xhome-balance-label{font-size:14px;color:#d3e1d7;margin-top:15px}
+.xhome-balance{font-size:39px;font-weight:800;letter-spacing:-1px;margin-top:5px;color:#fff;font-variant-numeric:tabular-nums}
+.xhome-growth{display:inline-block;background:#c5f54220;color:#e2f8a5;border:1px solid #c5f54235;padding:7px 12px;border-radius:22px;font-size:12px;margin-top:12px}
+.xhome-chart{width:100%;height:62px;margin-top:13px;display:block}
+.xhome-body{padding:0 17px 26px;background:#f3f7f4}
+.xhome-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:17px 0 24px}
+.xhome-action{background:#fff;border:1px solid #e2e9e4;border-radius:18px;padding:12px 2px 11px;text-align:center;font-size:10px;font-weight:800;color:#29352e;min-height:83px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:8px}
+.xhome-action b{width:42px;height:42px;border-radius:14px;background:#e8f2ec;color:#07583e;display:grid;place-items:center}
+.xhome-action b svg{width:24px;height:24px}
+.xhome-section{display:flex;align-items:center;justify-content:space-between;margin:0 2px 13px}
+.xhome-section strong{font-size:17px;font-weight:800;color:#1d2821}
+.xhome-section button{color:#07583e;font-size:12px;font-weight:800}
+.xhome-cards{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;padding:0 0 16px}
+.xhome-cards::-webkit-scrollbar{display:none}
+.xhome-card{height:132px;min-width:72%;max-width:72%;border-radius:22px;padding:17px 18px 14px;text-align:left;color:#fff;background:linear-gradient(130deg,#3d4541,#111916 62%,#080c0a);border:1px solid #ffffff35;box-shadow:0 5px 13px #172b2018;display:flex;flex-direction:column;justify-content:space-between}
+.xhome-card.blue{background:linear-gradient(130deg,#3155d9,#101b4b 68%,#080d22)}
+.xhome-card.light{background:linear-gradient(130deg,#fff,#dce4e0);color:#1a3227}
+.xhome-card.green{background:linear-gradient(130deg,#006044,#004b35 62%,#003b2a)}
+.xhome-cardtop,.xhome-cardbottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.xhome-cardtop b{font-size:12px;font-weight:800}
+.xhome-cardtop span{font-size:10px}
+.xhome-chip{width:28px;height:19px;border-radius:6px;background:linear-gradient(135deg,#ffe18b,#b88b32);box-shadow:inset 0 1px 2px #fff8}
+.xhome-digits{font-size:14px;letter-spacing:1px;white-space:nowrap}
+.xhome-cardbottom{font-size:8px;opacity:.9}
+.xhome-empty{padding:20px;color:#89958d;font-size:12px}
+.xhome-txhead{margin-top:6px}
+.xhome-txactions{display:flex;gap:9px;margin:-3px 0 12px}
+.xhome-addtx,.xhome-report{height:37px;border-radius:12px;padding:0 13px;font-size:11px;font-weight:800}
+.xhome-addtx{background:#07583e;color:#fff}
+.xhome-report{background:#fff;color:#07583e;border:1px solid #dfe8e2}
+.xhome-transactions .tx{margin:8px 0}
+.xhome-transactions .none{background:#fff;border:1px solid #e2e9e4;border-radius:15px;padding:18px;color:#89958d;font-size:11px;line-height:1.5}
+@media(max-width:360px){.xhome-head{padding-left:18px;padding-right:18px}.xhome-card{min-width:80%;max-width:80%}.xhome-actions{gap:6px}}
 </style>
 
 </head><body><div id="app"></div>
@@ -831,27 +873,31 @@ function txHTML(q){
   }).join('');
 }
 function homeHTML(){
-  var cur=['INR','USD','EUR'].map(function(c){
-    return '<button class="'+(S.cur===c?'on':'')+'" data-act="cur" data-c="'+c+'"><span class="flag '+c+'">'+(c==='INR'?'':c==='USD'?'$':'€')+'</span><span>'+c+'<small>'+money(total(),c)+'</small></span></button>';
+  var cardRows=(S.cards||[]).map(function(c,i){
+    var brand=esc(c.brand||'Card'),type=esc(c.type||'CARD'),last=esc(c.last4||String(c.num||'').replace(/\D/g,'').slice(-4)||'••••');
+    return '<button class="xhome-card '+(c.colour==='pearl'?'light':c.colour==='blue'?'blue':'')+'" data-act="openCard" data-i="'+i+'"><div class="xhome-cardtop"><b>XCard</b><span>'+type+'</span></div><div class="xhome-chip"></div><div class="xhome-digits">••••　••••　'+last+'</div><div class="xhome-cardbottom"><span>YOUR CARD</span><span>'+brand+'</span></div></button>';
   }).join('');
-  var summary=window.XLedger?XLedger.summary(S.transactions||[]):(S.transactions||[]).reduce(function(a,t){if(t.status==='failed'||t.status==='reversed'||t.status==='detected')return a;if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
-  var u=window.XN&&XN.user?XN.user():null;
-  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="">':'<span>'+esc((S.name||'X').charAt(0).toUpperCase())+'</span>';
+  var bankRows=(S.banks||[]).map(function(b,i){
+    var bank=esc(b.bank||b.name||'Bank'),last=esc(b.last4||String(b.acc||'').replace(/\D/g,'').slice(-4)||'••••');
+    return '<button class="xhome-card green" data-act="openBank" data-i="'+i+'"><div class="xhome-cardtop"><b>XCard</b><span>BANK</span></div><div class="xhome-chip"></div><div class="xhome-digits">••••　••••　'+last+'</div><div class="xhome-cardbottom"><span>YOUR ACCOUNT</span><span>'+bank+'</span></div></button>';
+  }).join('');
+  var totalItems=cardRows+bankRows;
+  var summary=window.XLedger?XLedger.summary(S.transactions||[]):{income:0,expense:0};
+  var chart='<svg class="xhome-chart" viewBox="0 0 330 62" preserveAspectRatio="none" aria-hidden="true"><path d="M0 43 C25 37 37 49 54 41 S82 51 101 43 S132 52 150 44 S183 50 202 31 S235 37 253 25 S290 34 310 14 S322 18 330 9" fill="none" stroke="#a7f20b" stroke-width="2.4" stroke-linecap="round"/></svg>';
   return '<div class="screen home xhome" id="scr">'
-   +'<div class="xhome-head"><div class="pad"><div class="homebar"><div class="xhome-brand"><img class="brandmark" src="/xcard-logo.svg" alt="XCard"><b>XCard</b></div><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+avatar+'</button></div></div>'
-   +'<div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
-   +'<div class="xhome-greet">Good to see you, '+esc((S.name||'there').split(' ')[0])+'</div><div class="xhome-label">Total balance · '+esc(S.cur||'INR')+'</div><div class="bal">'+money(total())+'</div>'
-   +'<div class="cur">'+cur+'</div>'
-   +'<div class="actions">'
-   +'<button class="act" data-act="addCard"><i>'+I.plus+'</i><span>ADD</span></button>'
-   +'<button class="act" data-act="bankSheet"><i>'+I.bank+'</i><span>BANK</span></button>'
-   +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
-   +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div></div></div>'
-   +'<div class="xhome-content"><div class="xhome-section"><div class="xhome-title">My Cards</div><button class="xhome-link" data-act="go" data-v="cards">View all</button></div>'
-   +'<div class="minis xhome-minis">'+S.cards.map(mini).join('')+'<button class="mini plus" data-act="addCard" aria-label="Add card">'+I.plus+'</button></div>'
-   +'<div class="xhome-section xhome-txhead"><div class="xhome-title">Recent transactions</div><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' detected payment'+(summary.pendingCount>1?'s':'')+' not confirmed yet · tap one to confirm</small>':'')+'</div>'
-   +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
+   +'<header class="xhome-head"><div class="xhome-search"><label class="xhome-searchbox">'+I.search+'<input id="q" placeholder="Search transactions, cards..." value="'+esc(search)+'" autocomplete="off"></label></div>'
+   +'<div class="xhome-greet">Good evening</div><div class="xhome-balance-label">Total balance · INR</div><div class="xhome-balance">'+money(total(),'INR')+'</div>'
+   +'<div class="xhome-growth">↗ Your balance overview</div>'+chart+'</header>'
+   +'<div class="xhome-body"><div class="xhome-actions">'
+   +'<button class="xhome-action" data-act="addCard"><b>'+I.plus+'</b><span>ADD</span></button>'
+   +'<button class="xhome-action" data-act="bankSheet"><b>'+I.bank+'</b><span>BANK</span></button>'
+   +'<button class="xhome-action" data-act="nextCur"><b>'+I.conv+'</b><span>CONVERT</span></button>'
+   +'<button class="xhome-action" data-act="go" data-v="profile"><b>'+I.id+'</b><span>PROFILE</span></button></div>'
+   +'<div class="xhome-section"><strong>My cards</strong><button data-act="go" data-v="cards">View all →</button></div>'
+   +'<div class="xhome-cards">'+(totalItems||'<div class="xhome-empty">No cards or bank accounts added yet.</div>')+'</div>'
+   +'<div class="xhome-section xhome-txhead"><strong>Recent transactions</strong><button data-act="report">See all →</button></div>'
+   +'<div class="xhome-txactions"><button class="xhome-addtx" data-act="addTx">＋ Add Transaction</button><button class="xhome-report" data-act="report">▤ Report</button></div>'
+   +'<div class="xhome-transactions" id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
   var paths={
