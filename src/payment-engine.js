@@ -74,10 +74,11 @@ export function mergeTransactions(existing=[],incoming=[]) {
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
   if(ar&&br){
    if(ar!==br)return false;
-   const aa=String(a.accountHint||"").slice(-4),ba=String(b.accountHint||"").slice(-4);
-   // One UTR can appear in two different banks for an own-account transfer.
-   if(aa&&ba&&aa!==ba)return false;
-   if(aa&&ba&&aa===ba&&a.direction!==b.direction)return false;
+   const aa=String(a.accountHint||"").replace(/\\D/g,"").slice(-4),ba=String(b.accountHint||"").replace(/\\D/g,"").slice(-4);
+   const ab=String(a.bankName||"").trim().toLowerCase(),bb=String(b.bankName||"").trim().toLowerCase();
+   // A UTR can notify both sides of a self-transfer. Keep separate bank/account sides,
+   // but collapse repeat alerts for the exact same saved account regardless of wording.
+   if(aa&&ba&&(aa!==ba||(ab&&bb&&ab!==bb)))return false;
    return true;
   }
   if(String(a.id||"")===String(b.id||""))return true;
