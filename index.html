@@ -350,7 +350,7 @@ function bankAccountBalance(b){
   matches.forEach(function(t){minor+=(t.direction==='income'?1:-1)*Math.round((Number(t.amount)||0)*100)});
   return minor/100;
 }
-function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)+S.banks.reduce(function(a,b){return a+(bankAccountBalance(b)||0)},0)}
+function total(){var savedBanks=S.banks.filter(function(b){return b.balanceSet});if(savedBanks.length)return savedBanks.reduce(function(a,b){return a+(bankAccountBalance(b)||0)},0);return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)}
 
 /* ---------- card visuals ---------- */
 function brandMark(b){
