@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,EmailAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,updateProfile,linkWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -77,19 +77,120 @@ if(A().get().lock)showLock();   // cover the screen immediately on launch
 armIdle();
 
 // ---- Google login via Firebase
+// ---- Unified Firebase authentication: Google, email/password and verified phone
+const authError=e=>{
+ const code=e&&e.code||'';
+ const map={
+  'auth/email-already-in-use':'This email already has an XCard account. Sign in or use Google with the same email.',
+  'auth/invalid-email':'Please enter a valid email address.',
+  'auth/weak-password':'Use a password with at least 6 characters.',
+  'auth/wrong-password':'Incorrect email or password.',
+  'auth/invalid-credential':'Incorrect email or password.',
+  'auth/user-not-found':'No XCard account was found with these details. Create an account first.',
+  'auth/account-exists-with-different-credential':'This email already uses another sign-in method. Sign in with that method first.',
+  'auth/credential-already-in-use':'This phone number is already linked to another XCard account.',
+  'auth/invalid-verification-code':'The OTP is incorrect. Please try again.',
+  'auth/invalid-phone-number':'Enter a valid Indian mobile number.',
+  'auth/too-many-requests':'Too many attempts. Please try again later.'
+ };
+ return map[code]||((e&&e.message)||'Authentication failed. Please try again.');
+};
 function login(){
-  return new Promise(res=>{
-    const o=ov(LOGIN_LOGO+'<h2>Welcome to Xcard</h2><p>Sign in with Google to keep your cards and banks backed up.</p><button id="xg">Continue with Google</button><p id="xe" style="color:#ff8a80"></p>');
-    o.querySelector('#xg').onclick=async()=>{
-      hold();
-      try{
-        const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
-        const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
-        o.remove();res(c.user);
-      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e)}
-      finally{release()}
-    };
-  });
+ return new Promise(resolve=>{
+  let settled=false,verificationId='',phoneHandle=null;
+  const finish=u=>{if(settled)return;settled=true;if(phoneHandle)phoneHandle.remove();o.remove();resolve(u)};
+  const o=ov('');
+  o.style.overflowY='auto';o.style.justifyContent='flex-start';o.style.paddingTop='max(28px,env(safe-area-inset-top))';o.style.paddingBottom='max(28px,env(safe-area-inset-bottom))';
+  const show=(html)=>{o.innerHTML=LOGIN_LOGO+html;const err=o.querySelector('#xe');if(err)err.textContent='';};
+  const error=e=>{const el=o.querySelector('#xe');if(el)el.textContent=authError(e)};
+  const field=(id,label,type='text',extra='')=>'<label style="display:block;width:min(100%,320px);text-align:left;color:#ffffffb8;font-size:12px;margin:3px auto">'+label+'<input id="'+id+'" type="'+type+'" '+extra+' style="display:block;width:100%;box-sizing:border-box;margin-top:6px;height:48px;border-radius:13px;border:1px solid #ffffff28;background:#ffffff12;color:#fff;padding:0 14px;font-size:15px;outline:none"></label>';
+  const btn=(id,label,cls='')=>'<button id="'+id+'" '+(cls?'class="'+cls+'"':'')+'>'+label+'</button>';
+  const msg='<p id="xe" style="color:#ff9a91;max-width:320px;min-height:18px"></p>';
+  const busy=async fn=>{hold();try{await fn()}catch(e){error(e)}finally{release()}};
+  const home=()=>{
+   show('<h2>Welcome to Xcard</h2><p>Securely access your cards and bank details.</p>'+btn('xg','Continue with Google')+btn('xe-mail','Continue with Email','g')+btn('xphone','Continue with Phone','g')+'<p style="margin-top:8px">New to XCard? <a id="xcreate" style="color:#fff;font-weight:700;text-decoration:underline">Create account</a></p>'+msg);
+   o.querySelector('#xg').onclick=()=>busy(async()=>{
+    const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
+    const credential=GoogleAuthProvider.credential(r.credential.idToken);
+    try{const result=await signInWithCredential(auth,credential);finish(result.user)}
+    catch(e){
+     if(e.code!=='auth/account-exists-with-different-credential')throw e;
+     const email=r.user&&r.user.email||'';
+     show('<h2>Link your Google account</h2><p>An XCard account already exists for '+email+'. Sign in with its password to securely link Google.</p>'+field('xlinkpass','Existing XCard password','password')+btn('xlink','Link Google account')+btn('xback','Back','g')+msg);
+     o.querySelector('#xlink').onclick=()=>busy(async()=>{
+      const u=await signInWithEmailAndPassword(auth,email,o.querySelector('#xlinkpass').value);
+      await linkWithCredential(u.user,credential);finish(auth.currentUser);
+     });
+     o.querySelector('#xback').onclick=home;
+    }
+   });
+   o.querySelector('#xe-mail').onclick=emailLogin;
+   o.querySelector('#xphone').onclick=phoneLogin;
+   o.querySelector('#xcreate').onclick=createAccount;
+  };
+  const emailLogin=()=>{
+   show('<h2>Sign in</h2><p>Use your registered email and password.</p>'+field('xemail','Email','email','autocomplete="email"')+field('xpass','Password','password','autocomplete="current-password"')+btn('xsignin','Sign in')+'<a id="xforgot" style="color:#fff;text-decoration:underline">Forgot password?</a>'+btn('xback','Back','g')+msg);
+   o.querySelector('#xsignin').onclick=()=>busy(async()=>{
+    const result=await signInWithEmailAndPassword(auth,o.querySelector('#xemail').value.trim(),o.querySelector('#xpass').value);finish(result.user);
+   });
+   o.querySelector('#xforgot').onclick=()=>{
+    const email=o.querySelector('#xemail').value.trim();
+    show('<h2>Reset password</h2><p>Enter your registered email. We will send a password reset link.</p>'+field('xresetemail','Email','email','autocomplete="email" value="'+email.replace(/"/g,'&quot;')+'"')+btn('xsendreset','Send reset link')+btn('xback','Back','g')+msg);
+    o.querySelector('#xsendreset').onclick=()=>busy(async()=>{await sendPasswordResetEmail(auth,o.querySelector('#xresetemail').value.trim());show('<h2>Check your email</h2><p>If the address is registered, a password reset link has been sent.</p>'+btn('xback','Back to sign in')+msg);o.querySelector('#xback').onclick=emailLogin});
+    o.querySelector('#xback').onclick=emailLogin;
+   };
+   o.querySelector('#xback').onclick=home;
+  };
+  const verifyPhone=async(phone,onVerified)=>{
+   if(!/^\+91[6-9]\d{9}$/.test(phone))throw new Error('Enter a valid Indian mobile number with +91.');
+   if(phoneHandle){phoneHandle.remove();phoneHandle=null}
+   verificationId='';
+   phoneHandle=await FirebaseAuthentication.addListener('phoneCodeSent',ev=>{verificationId=ev.verificationId});
+   await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:0,skipNativeAuth:true});
+   show('<h2>Verify phone</h2><p>Enter the 6-digit OTP sent to '+phone+'.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);
+   o.querySelector('#xverify').onclick=()=>busy(async()=>{
+    const code=o.querySelector('#xotp').value.trim();
+    if(!verificationId)throw new Error('OTP request is still starting. Please wait a moment and try again.');
+    const credential=PhoneAuthProvider.credential(verificationId,code);
+    await onVerified(credential);
+   });
+   o.querySelector('#xresend').onclick=()=>busy(async()=>{await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,resendCode:true,timeout:0,skipNativeAuth:true});show('<h2>OTP sent</h2><p>A new code was sent to '+phone+'.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);o.querySelector('#xverify').onclick=()=>busy(async()=>{if(!verificationId)throw new Error('Please wait for the OTP.');await onVerified(PhoneAuthProvider.credential(verificationId,o.querySelector('#xotp').value.trim()))});o.querySelector('#xresend').onclick=()=>busy(async()=>{await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,resendCode:true,timeout:0,skipNativeAuth:true})})});
+   o.querySelector('#xback').onclick=home;
+  };
+  const phoneLogin=()=>{
+   show('<h2>Phone login</h2><p>Enter the phone number registered with your XCard account.</p>'+field('xphoneNumber','Mobile number','tel','placeholder="+91 9876543210" autocomplete="tel"')+btn('xsendotp','Send OTP')+btn('xback','Back','g')+msg);
+   o.querySelector('#xsendotp').onclick=()=>busy(async()=>{
+    const raw=o.querySelector('#xphoneNumber').value.replace(/[\s-]/g,'');
+    const phone=raw.startsWith('+91')?raw:raw.startsWith('91')?'+'+raw:'+91'+raw;
+    await verifyPhone(phone,async credential=>{
+     const result=await signInWithCredential(auth,credential);
+     if(!result.user.email){await signOut(auth);throw new Error('No XCard account is linked to this phone number. Please create an account first.')}
+     finish(result.user);
+    });
+   });
+   o.querySelector('#xback').onclick=home;
+  };
+  const createAccount=()=>{
+   show('<h2>Create your XCard account</h2><p>Verify your phone number to keep all sign-in methods on one account.</p>'+field('xname','Full name','text','autocomplete="name"')+field('xnewemail','Email','email','autocomplete="email"')+field('xnewphone','Phone number','tel','placeholder="+91 9876543210" autocomplete="tel"')+field('xnewpass','Password','password','autocomplete="new-password"')+field('xconfirm','Confirm password','password','autocomplete="new-password"')+btn('xcreateaccount','Verify phone & create account')+btn('xback','Back','g')+msg);
+   o.querySelector('#xcreateaccount').onclick=()=>busy(async()=>{
+    const name=o.querySelector('#xname').value.trim(),email=o.querySelector('#xnewemail').value.trim(),raw=o.querySelector('#xnewphone').value.replace(/[\s-]/g,''),password=o.querySelector('#xnewpass').value,confirm=o.querySelector('#xconfirm').value;
+    if(!name||!email||!raw)throw new Error('Please fill in your name, email and phone number.');
+    if(password.length<6)throw new Error('Password must contain at least 6 characters.');
+    if(password!==confirm)throw new Error('Passwords do not match.');
+    const phone=raw.startsWith('+91')?raw:raw.startsWith('91')?'+'+raw:'+91'+raw;
+    await verifyPhone(phone,async phoneCredential=>{
+     const created=await createUserWithEmailAndPassword(auth,email,password);
+     try{
+      await linkWithCredential(created.user,phoneCredential);
+      await updateProfile(created.user,{displayName:name});
+      finish(auth.currentUser);
+     }catch(e){throw e}
+    });
+   });
+   o.querySelector('#xback').onclick=home;
+  };
+  home();
+ });
 }
 const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
 function ask(title){
