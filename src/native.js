@@ -34,49 +34,86 @@ function attachSavedAccount(tx,state=A().get()){
  return tx;
 }
 const st=document.createElement('style');
-st.textContent=`
-.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(150deg,#12082c 0%,#351078 58%,#6635dc 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Manrope',system-ui,sans-serif}
-.xo h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.04em}
-.xo p{margin:0;color:#ffffffb8;font-size:14px;line-height:1.6;max-width:300px}
-.xo button{height:52px;min-width:230px;padding:0 25px;border-radius:15px;background:linear-gradient(100deg,#9568ff,#6330d5);color:#fff;font:800 14px 'Manrope',system-ui,sans-serif;border:0;box-shadow:0 10px 25px #08021d55}
+st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}.xo.xgmail{background:#050817bb;backdrop-filter:blur(5px);padding:20px}.xo.xgmail .xgmail-card{width:min(100%,340px);background:linear-gradient(160deg,#18285d,#090d20);border:1px solid #ffffff1a;border-radius:22px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 18px 60px #0008}.xo.xgmail .xgmail-card h2{font-size:19px}.xo.xgmail .xgmail-card p{font-size:13px}.xo.xgmail .xgmail-card button{height:46px;min-width:180px;font-size:14px}.xo.xgmail .xgmail-card svg{width:38px}.xo.xgmail .xspin{width:22px;height:22px;border-width:2px}
+/* Aura-inspired XCard sign-in, unlock and permission overlays */
+.xo{background:radial-gradient(ellipse at 85% 5%,#986fff 0,transparent 42%),linear-gradient(155deg,#160a35 0%,#4f20bb 60%,#160a32 100%);font-family:'Manrope','Plus Jakarta Sans',system-ui,sans-serif;gap:16px}
+.xo>svg{width:72px;height:54px;filter:drop-shadow(0 8px 22px #05010e66)}
+.xo h2{font-size:27px;font-weight:800;letter-spacing:-.045em}
+.xo p{font-size:14px;line-height:1.65;color:#ffffffb8}
+.xo button{height:54px;min-width:250px;border-radius:16px;background:linear-gradient(100deg,#a88aff,#7441e7);color:#fff;font:800 15px 'Manrope',system-ui,sans-serif;box-shadow:0 12px 28px #10032355}
 .xo button.g{background:#ffffff16;color:#fff;border:1px solid #ffffff30;box-shadow:none}
-.xo input{width:100%;max-width:300px;height:52px;border-radius:14px;border:1px solid #e9e3f4;background:#fff;color:#211832;padding:0 16px;font:700 15px 'Manrope',system-ui,sans-serif}
-.xo svg{width:72px;color:#fff}
-.xspin{width:30px;height:30px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}
-@keyframes xspin{to{transform:rotate(360deg)}}
-.xo.xgmail{background:#100720c9;backdrop-filter:blur(12px);padding:20px}
-.xo.xgmail .xgmail-card{width:min(100%,340px);background:#fff;color:#211832;border:1px solid #ffffff55;border-radius:25px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 22px 60px #05010d66}
-.xo.xgmail .xgmail-card h2{font-size:20px;color:#211832}
-.xo.xgmail .xgmail-card p{font-size:13px;color:#898198}
-.xo.xgmail .xgmail-card button{height:46px;min-width:180px;font-size:13px}
-.xo.xgmail .xgmail-card svg{width:38px;color:#7138e8}
-.xo.xgmail .xspin{width:22px;height:22px;border-width:2px}
+.xo input{height:54px;border-radius:15px;background:#ffffff;color:#201637;border:1px solid #ffffff90;font:700 15px 'Manrope',system-ui,sans-serif}
+.xo.xgmail{background:#100720c9;backdrop-filter:blur(12px)}
+.xo.xgmail .xgmail-card{background:linear-gradient(155deg,#2b145e,#140a2b);border:1px solid #ffffff25;border-radius:28px;box-shadow:0 24px 70px #05010d99}
+.xo.xgmail .xgmail-card h2{font-size:21px}
 
-/* XCard sign-in: purple brand area above a clean white rounded sheet. */
-.xo.xlogin{display:block;overflow:hidden;padding:0;text-align:left;gap:0;color:#211832;background:linear-gradient(150deg,#100824 0%,#30106f 54%,#6837dc 100%);font-family:'Manrope',system-ui,sans-serif}
-.xlogin-brand{position:absolute;inset:0 0 38% 0;padding:calc(env(safe-area-inset-top,0px) + 38px) 26px 18px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;color:#fff;text-align:center;overflow:hidden}
-.xlogin-logo svg{width:48px;height:42px;filter:drop-shadow(0 8px 18px #05010c66)}
+/* Reference-matched XCard authentication screen: purple brand canvas + white rounded sign-in sheet. */
+.xo.xlogin{
+  display:block;overflow:hidden;padding:0;text-align:left;gap:0;
+  color:#201735;background:
+   radial-gradient(ellipse at 80% 18%,#8e5cf4 0%,transparent 42%),
+   radial-gradient(ellipse at 15% 58%,#5522c4 0%,transparent 48%),
+   linear-gradient(150deg,#170936 0%,#351078 55%,#5b28ca 100%);
+  font-family:'Manrope',system-ui,sans-serif;
+}
+.xlogin-brand{
+  position:absolute;inset:0 0 37% 0;padding:calc(env(safe-area-inset-top,0px) + 38px) 26px 18px;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  color:#fff;text-align:center;overflow:hidden;
+}
+.xlogin-logo svg{width:50px;height:42px;filter:drop-shadow(0 8px 18px #05010c66)}
 .xlogin-word{margin-top:8px;font-size:25px;font-weight:800;letter-spacing:-.055em}
-.xlogin-brand>p{margin:7px 0 0;color:#ffffffbd;font-size:12px;font-weight:600}
-.xlogin-art{position:absolute;left:0;right:0;bottom:12px;height:43%;display:flex;align-items:center;justify-content:center;perspective:700px}
-.xlogin-art:before{content:"";position:absolute;width:230px;height:170px;border-radius:50%;background:#9b6cff55;filter:blur(42px)}
-.xlogin-card{position:relative;width:min(78%,300px);height:148px;border-radius:20px;padding:18px 20px;color:#fff;text-align:left;overflow:hidden;background:linear-gradient(135deg,#a78aff 0%,#7040e7 48%,#32106f 100%);border:1px solid #ffffff65;box-shadow:0 25px 48px #09021880;transform:rotate(-8deg)}
-.xlogin-card:after{content:"";position:absolute;width:190px;height:190px;right:-70px;top:-90px;border:1px solid #ffffff55;border-radius:50%;box-shadow:0 0 0 20px #ffffff0c,0 0 0 42px #ffffff0a}
+.xlogin-brand>p{margin:7px 0 0;color:#ffffffbd;font-size:12px;font-weight:600;letter-spacing:.015em}
+.xlogin-art{
+  position:absolute;left:0;right:0;bottom:14px;height:44%;
+  display:flex;align-items:center;justify-content:center;perspective:700px;
+}
+.xlogin-art:before{
+  content:"";position:absolute;width:230px;height:170px;border-radius:50%;
+  background:#9b6cff65;filter:blur(42px);
+}
+.xlogin-card{
+  position:relative;width:min(78%,300px);height:148px;border-radius:20px;
+  padding:18px 20px;color:#fff;text-align:left;overflow:hidden;
+  background:linear-gradient(135deg,#a78aff 0%,#7040e7 45%,#32106f 100%);
+  border:1px solid #ffffff5c;box-shadow:0 25px 48px #09021880;
+  transform:rotate(-9deg);
+}
+.xlogin-card:after{
+  content:"";position:absolute;width:190px;height:190px;right:-70px;top:-90px;
+  border:1px solid #ffffff55;border-radius:50%;box-shadow:0 0 0 20px #ffffff0c,0 0 0 42px #ffffff0a;
+}
 .xlogin-chip{display:block;width:27px;height:21px;border-radius:5px;background:linear-gradient(135deg,#fff4d0,#d9c38d);box-shadow:inset 0 0 0 1px #fff8}
 .xlogin-card b{position:absolute;right:19px;top:18px;font-size:10px;letter-spacing:.15em}
 .xlogin-card i{display:block;margin-top:20px;font-style:normal;font-size:12px;letter-spacing:.13em;font-weight:700}
 .xlogin-card small{display:block;margin-top:9px;font-size:7px;letter-spacing:.17em;color:#ffffffb5}
-.xlogin-sheet{position:absolute;left:0;right:0;bottom:0;min-height:38%;padding:28px 25px max(28px,env(safe-area-inset-bottom));border-radius:30px 30px 0 0;background:#fff;color:#1d1730;box-shadow:0 -12px 38px #0b031d30}
+.xlogin-sheet{
+  position:absolute;left:0;right:0;bottom:0;min-height:38%;
+  padding:28px 25px max(28px,env(safe-area-inset-bottom));
+  border-radius:30px 30px 0 0;background:#fff;color:#1d1730;
+  box-shadow:0 -12px 38px #0b031d30;
+}
 .xlogin-sheet h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.045em;color:#171326}
 .xlogin-sheet>p{margin:7px 0 22px;color:#8b8498;font-size:12px;line-height:1.55}
-.xlogin-google{display:flex;align-items:center;justify-content:center;gap:11px;width:100%;height:52px!important;min-width:0!important;border-radius:14px!important;background:#fff!important;color:#231b34!important;border:1px solid #e9e5ef!important;box-shadow:0 5px 16px #2610440d!important;font:800 13px 'Manrope',system-ui,sans-serif!important}
+.xlogin-google{
+  display:flex;align-items:center;justify-content:center;gap:11px;
+  width:100%;height:52px!important;min-width:0!important;
+  border-radius:14px!important;background:#fff!important;color:#231b34!important;
+  border:1px solid #e9e5ef!important;box-shadow:0 5px 16px #2610440d!important;
+  font:800 13px 'Manrope',system-ui,sans-serif!important;
+}
 .xlogin-google:disabled{opacity:.7}
 .xgoogle-g{font-size:18px;font-weight:800;color:#4285f4}
 .xlogin-error{min-height:17px;margin:9px 0 0!important;color:#c83e58!important;font-size:11px!important}
 .xlogin-foot{display:block;margin-top:12px;text-align:center;color:#a39bad;font-size:9px;font-weight:600}
-@media(max-height:680px){.xlogin-brand{inset:0 0 42% 0;padding-top:calc(env(safe-area-inset-top,0px) + 18px)}.xlogin-art{height:38%}.xlogin-card{height:125px}.xlogin-sheet{min-height:43%;padding-top:20px}}
-\`;
+@media(max-height:680px){
+ .xlogin-brand{inset:0 0 42% 0;padding-top:calc(env(safe-area-inset-top,0px) + 18px)}
+ .xlogin-art{height:38%}
+ .xlogin-card{height:125px}
+ .xlogin-sheet{min-height:43%;padding-top:20px}
+}
 
+`;
 document.head.appendChild(st);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
