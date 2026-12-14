@@ -110,3 +110,60 @@ test("Gmail transaction is accepted only when suffix matches a saved bank or car
  assert.equal(matchesSavedAccount("9999",state),false);
  assert.equal(matchesSavedAccount("",state),false);
 });
+
+test("matches saved accounts from full encrypted card and bank fields when last4 is absent",()=>{
+ const state={cards:[{num:"4111111111110807"}],banks:[{acc:"1234567896548"}]};
+ assert.equal(matchesSavedAccount("0807",state),true);
+ assert.equal(matchesSavedAccount("6548",state),true);
+ assert.equal(matchesSavedAccount("9999",state),false);
+});
+
+const P=(pkg,title,text="")=>parsePaymentNotice({packageName:pkg,title,text,postTime:1});
+const GP="com.google.android.apps.nbu.paisa.user",SMS="com.google.android.apps.messaging";
+test("direction, payee and type across apps and bank SMS",()=>{
+  let r=P(GP,"Paid ₹1,000 to Ramesh Kumar","UPI transaction ID 321395214296");assert.deepEqual([r.direction,r.counterparty,r.amountMinor,r.reference],["expense","Ramesh Kumar",100000,"321395214296"]);
+  r=P(SMS,"KOTAK","Rs.1.00 credited to A/c XX6548 on 13-Dec-26 by UPI Ref 321395214296 from RITIK KUMAR.");assert.deepEqual([r.direction,r.counterparty,r.accountHint],["income","Ritik Kumar","6548"]);
+  r=P(SMS,"BOI","Rs.1.00 debited from A/c XX0482 to VPA kumar@okbank (UPI Ref No 321395214296). Avl Bal Rs 500");assert.equal(r.direction,"expense");assert.equal(r.amount,1);
+  r=P(SMS,"Bank SMS","Rs.1.00 debited A/cXX0482 and credited to Babita Devi via UPI Ref No 222814537744 on 14Dec26.");assert.deepEqual([r.direction,r.amount,r.accountHint],["expense",1,"0482"]);
+  r=P(SMS,"Bank SMS","Rs.1.00 credited to A/cXX1234 from Ritik Kumar via UPI Ref No 222814537744.");assert.deepEqual([r.direction,r.amount,r.accountHint],["income",1,"1234"]);
+  r=P(SMS,"HDFC","Rs 2,000.00 withdrawn from ATM using card ending 1234");assert.deepEqual([r.type,r.category,r.direction],["atm","Cash","expense"]);
+  r=P(SMS,"SBI","Rs 59 debited as SMS alert charges from a/c XX1111");assert.deepEqual([r.type,r.category],["charge","Bank charges"]);
+  r=P(GP,"Ravi sent you ₹150");assert.deepEqual([r.direction,r.counterparty],["income","Ravi"]);
+  r=P(SMS,"SBI","UPI credit received successfully Rs 100 sent by Raj");assert.equal(r.direction,"income");
+});
+test("OTP, requests, failed payments and offers are not transactions",()=>{
+  assert.equal(P(SMS,"HDFC","Your OTP for transaction of Rs 500 is 123456. Do not share"),null);
+  assert.equal(P("com.phonepe.app","Ravi requested ₹300","Pay now"),null);
+  assert.equal(P(GP,"Payment failed","₹200 to Shop could not be paid"),null);
+  assert.equal(P("com.phonepe.app","Special offer","Get cashback ₹50"),null);
+});
+test("identical payments with distinct notification ids stay separate",()=>{
+  const mk=i=>parsePaymentText("Paid ₹1,000 to Shop",{packageName:GP,postTime:1700000000000,notificationId:"n:"+i,source:"notification"});
+  const rows=Array.from({length:100},(_,i)=>mk(i));
+  assert.equal(mergeTransactions([],rows).length,100);
+  assert.equal(mergeTransactions(mergeTransactions([],rows),rows).length,100);
+});
+
+
+test("rejects IDFC-style promotional cashback notifications",()=>{
+ const notice={packageName:"com.idfcfirstbank.optimus",title:"AutoPay on. Cashback offer",text:"Get up to ₹200/month + ₹100 additional cashback with your Credit Card. Know more. T&C Apply.",postTime:1700000000000,source:"notification"};
+ assert.equal(parsePaymentNotice(notice),null);
+ assert.equal(parsePaymentText(notice.title+" "+notice.text,{source:"gmail",packageName:"idfcfirstbank.com"}),null);
+});
+
+test("rejects credit-card bill payment reminders as transactions",()=>{
+ const body="Pay your Credit Card bill of ₹1500 for card ending 0807 before 16-Dec-2026. Pay now";
+ assert.equal(parsePaymentNotice({packageName:"com.idfcfirstbank.optimus",title:body,text:"",postTime:1700000000000}),null);
+ assert.equal(parsePaymentText(body,{source:"gmail",packageName:"idfcfirstbank.com"}),null);
+});
+
+test("rejects a generic refund label without proof of credit",()=>{
+ assert.equal(parsePaymentNotice({packageName:"com.idfcfirstbank.optimus",title:"Refund",text:"+₹200.00",postTime:1700000000000}),null);
+});
+
+test("accepts an actually credited refund confirmation",()=>{
+ const tx=parsePaymentText("Refund of ₹200 has been credited to your account successfully",{source:"sms",sourceApp:"Bank SMS"});
+ assert.ok(tx);
+ assert.equal(tx.direction,"income");
+ assert.equal(tx.amount,200);
+});

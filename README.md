@@ -40,3 +40,7 @@ Code badalne ke baad: `npm run sync`.
 6. After successful deployment, verify `https://xpord-8a5e5.web.app/privacy.html` opens publicly. Use that exact URL in Google Auth Platform > Branding > Application privacy policy link. The app homepage can be `https://xpord-8a5e5.web.app/` once the hosting site is deployed.
 
 Existing plaintext transaction records are read by the app's one-time migration path and rewritten as encrypted records on the next successful signed-in sync. Keep the app signed in and online until the sync status reports success. Do not manually delete Firestore documents during migration.
+
+## Gmail automatic transaction sync
+
+See [GMAIL_SYNC_SETUP.md](GMAIL_SYNC_SETUP.md) for Google OAuth, backend secrets, deployment, and Android deep-link setup. Gmail read-only access is optional and requires one-time user approval.

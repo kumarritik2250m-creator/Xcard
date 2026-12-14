@@ -26,6 +26,7 @@ public class XcardNotificationListener extends NotificationListenerService {
    item.put("postTime",postTime);item.put("notificationKey",notificationKey);
    item.put("eventId",eventId(sbn.getPackageName(),notificationKey,postTime,title,body));
    XcardNotificationStore.get(getApplicationContext()).insert(item);
+   XcardNotificationReaderPlugin.signal();   // wake the web layer immediately; the queue is already durable
   } catch(Exception ignored) { }
  }
  private static String eventId(String pkg,String key,long time,String title,String body)throws Exception{
