@@ -703,6 +703,42 @@ button,input{font-family:'Manrope',system-ui,sans-serif}
 .xhome-transactions .tx{margin:8px 0}
 .xhome-transactions .none{background:#fff;border:1px solid #e2e9e4;border-radius:15px;padding:18px;color:#89958d;font-size:11px;line-height:1.5}
 @media(max-width:360px){.xhome-head{padding-left:18px;padding-right:18px}.xhome-card{min-width:80%;max-width:80%}.xhome-actions{gap:6px}}
+
+/* Approved green colour theme for existing Cards and Bank pages only. Layout rules remain unchanged. */
+.screen.cards{--blue:#07583e;--blue-2:#0b7652;--mist:#e1f2e9;--mint:#dff3e8;--paper-2:#f0f6f1;--line:#dfe9e1;--text:#17251d;--muted:#7c8c81}
+.screen.cards:before{background:linear-gradient(180deg,#e4f1e8 0,#f7faf7 100%)}
+.screen.cards .wedge{background:linear-gradient(160deg,#087a55,#004b35)}
+.screen.cards .wedge2{background:#dcefe3}
+.screen.cards .rb.blue{background:#087a55;color:#fff}
+.screen.cards .card.blue{background:linear-gradient(160deg,#16865d 0,#086044 48%,#003b2a 100%)}
+.screen.cards .card.ink{background:linear-gradient(160deg,#315448 0,#123b2b 55%,#06281d 100%)}
+.screen.cards .card.pearl{background:linear-gradient(160deg,#ffffff 0,#e7f0e9 55%,#d2e4d8 100%);color:#123b2b}
+.screen.cards .search2{background:#ffffffed;border:1px solid #dce9df;box-shadow:0 1px 0 #dce9df}
+.screen.cards .dots i{background:#c9d9ce}
+.screen.cards .dots i.on{background:#087a55}
+.screen.cards .cbal h1{color:#173b2b}
+.screen.cards .cbal .cx{background:#e5f2e9;color:#07583e}
+.screen.cards .info h3{color:#182a20}
+.screen.cards .info h3:before{background:#087a55}
+.screen.cards .info-card{border-color:#e0ebe3;box-shadow:0 8px 24px rgba(10,65,38,.07)}
+.screen.cards .info-card .row{border-bottom-color:#e5ece7}
+.screen.cards .info-card .row>span .info-ico{background:#e8f3eb;color:#087a55}
+.screen.cards .info-card .cpb{background:#e8f3eb;color:#087a55}
+.screen.cards .cx{background:#e8f3eb;color:#087a55}
+.screen.cards .info-copy,.screen.cards .cta.ready{background:linear-gradient(105deg,#087a55,#004b35)!important;color:#fff!important}
+.screen.cards .spin{border-color:#dcebe1;border-top-color:#087a55}
+.screen.cards .bar i{background:#087a55}
+.screen.cards button:focus-visible{outline-color:#0b7652}
+.xhome-topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:17px;min-height:38px}
+.xhome-brand{display:flex;align-items:center;gap:9px;color:#fff;font-size:18px;font-weight:800}
+.xhome-brand img{width:34px;height:34px;object-fit:contain;border-radius:9px;background:#fff}
+.xhome-head-actions{display:flex;align-items:center;gap:10px}
+.xhome-notify,.xhome-avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;position:relative;background:#ffffff20;border:1px solid #ffffff45;color:#fff}
+.xhome-notify svg{width:19px;height:19px}
+.xhome-notify i{position:absolute;right:6px;top:5px;width:6px;height:6px;border-radius:50%;background:#b7f34b;border:1px solid #07583e}
+.xhome-avatar{overflow:hidden;background:#e6f2e9;color:#07583e;font-weight:800;font-size:14px;border:1px solid #ffffff80}
+.xhome-avatar img{width:100%;height:100%;object-fit:cover}
+.xhome-head .xhome-search{margin-top:0}
 </style>
 
 </head><body><div id="app"></div>
@@ -884,8 +920,12 @@ function homeHTML(){
   var totalItems=cardRows+bankRows;
   var summary=window.XLedger?XLedger.summary(S.transactions||[]):{income:0,expense:0};
   var chart='<svg class="xhome-chart" viewBox="0 0 330 62" preserveAspectRatio="none" aria-hidden="true"><path d="M0 43 C25 37 37 49 54 41 S82 51 101 43 S132 52 150 44 S183 50 202 31 S235 37 253 25 S290 34 310 14 S322 18 330 9" fill="none" stroke="#a7f20b" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  var u=window.XN&&XN.user?XN.user():null;
+  var displayName=(u&&u.name)||S.name||'Xcard User';
+  var initials=esc(displayName.charAt(0).toUpperCase()||'X');
+  var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="Profile" referrerpolicy="no-referrer" onerror="this.parentNode.textContent=this.getAttribute(\'data-i\')" data-i="'+initials+'">':initials;
   return '<div class="screen home xhome" id="scr">'
-   +'<header class="xhome-head"><div class="xhome-search"><label class="xhome-searchbox">'+I.search+'<input id="q" placeholder="Search transactions, cards..." value="'+esc(search)+'" autocomplete="off"></label></div>'
+   +'<header class="xhome-head"><div class="xhome-topbar"><div class="xhome-brand"><img src="/xcard-logo.svg" alt="XCard logo" onerror="this.style.display=\'none\'"><b>XCard</b></div><div class="xhome-head-actions"><button class="xhome-notify" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<i></i></button><button class="xhome-avatar" data-act="go" data-v="profile" aria-label="Profile">'+avatar+'</button></div></div><div class="xhome-search"><label class="xhome-searchbox">'+I.search+'<input id="q" placeholder="Search transactions, cards..." value="'+esc(search)+'" autocomplete="off"></label></div>'
    +'<div class="xhome-greet">Good evening</div><div class="xhome-balance-label">Total balance · INR</div><div class="xhome-balance">'+money(total(),'INR')+'</div>'
    +'<div class="xhome-growth">↗ Your balance overview</div>'+chart+'</header>'
    +'<div class="xhome-body"><div class="xhome-actions">'
