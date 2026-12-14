@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xcard</title>
 <meta name="claude:search" content="Xcard is a mobile-style wallet app for keeping your debit and credit cards and your bank account details in one place. Swipe through cards, add a card with a live preview and Luhn check, link bank accounts with IFSC validation, and see balances in INR, USD or EUR. Dark home screen, blue card carousel, floating pill navigation. Similar to a fintech or neobank card manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <style>
 /* Concept: a phone-sized wallet. Dark ink home, white card screens with a blue angular wedge, pastel mist at the foot, floating glass pill nav. */
 :root{
@@ -263,6 +263,128 @@ button:focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:
 .homebar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px}.brandmark{width:58px;height:58px;object-fit:contain;border-radius:14px;background:#000}.homebar-actions{display:flex;align-items:center;gap:10px}.profile-mini{width:44px;height:44px;border-radius:50%;background:#ffffff20;color:#fff;display:grid;place-items:center;overflow:hidden;font-weight:800}.profile-mini img{width:100%;height:100%;object-fit:cover}.cloud-state{font-size:10px;font-weight:800;letter-spacing:.08em;color:#16834a;background:#e5f8ed;padding:7px 10px;border-radius:99px;flex:none}.signout-wrap{margin:32px 20px 28px;padding:12px;background:#fff;border:1px solid #f1d9d9;border-radius:20px;display:flex;justify-content:center}.signout-btn{height:48px;min-width:160px;padding:0 28px;border-radius:99px;background:#e53935;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px #e5393525}.signout-btn:active{background:#c62828}
 
 .google-avatar{overflow:hidden;display:grid;place-items:center}.google-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+
+
+/* ---------- AURA-INSPIRED XCARD VISUAL SYSTEM (navigation intentionally untouched) ---------- */
+:root{
+ --ink:#090615;--navy:#140b32;--blue:#6d3df5;--blue-2:#9b7bff;
+ --mist:#eee8ff;--mint:#f2efff;--paper:#fff;--paper-2:#f7f5fc;
+ --line:#ece8f5;--text:#171327;--muted:#8d879f;
+ --good:#159b68;--bad:#e34c68;
+ --font:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+ color-scheme:light;
+}
+html,body,#app{font-family:var(--font)}
+body{background:#080513}
+.home{background:radial-gradient(ellipse at 88% 8%,#7542ef 0,transparent 42%),linear-gradient(155deg,#0a0618 0%,#1b0c45 38%,#34127b 68%,#100824 100%);color:#fff}
+.home .homebar{padding-top:max(18px,env(safe-area-inset-top))}
+.home .brandmark{background:transparent;border-radius:0;object-fit:contain}
+.home .search{height:48px;background:#ffffff17;border:1px solid #ffffff1c;border-radius:16px;backdrop-filter:blur(14px)}
+.home .ibtn,.home .profile-mini{background:#ffffff18;border:1px solid #ffffff1c}
+.home .cur{gap:9px;margin-top:22px}
+.home .cur button{border:1px solid #ffffff20;border-radius:15px;padding:9px;background:#ffffff0c}
+.home .cur button.on{border-color:#c7b7ff;background:#ffffff20}
+.home .flag{border-radius:10px}
+.home .bal{font-size:clamp(38px,10vw,48px);font-weight:800;letter-spacing:-.055em;margin:24px 0 16px}
+.home .mini{border-radius:11px;box-shadow:0 8px 20px #05020d45}
+.home .mini.plus{border:1px dashed #ffffff70}
+.home .actions{gap:9px;margin-top:22px}
+.home .act{min-height:92px;border:1px solid #ffffff35;background:#ffffffed;border-radius:18px;padding:13px 11px;gap:18px;box-shadow:0 10px 25px #09031c28}
+.home .act i{background:linear-gradient(145deg,#7b4bff,#4c1bc4);border-radius:10px}
+.home .act span{font-size:9px;letter-spacing:.07em}
+.home .sheet{margin-top:25px;border-radius:30px 30px 0 0;background:#fbfaff;padding:24px 18px 150px;color:var(--text);min-height:560px;box-shadow:0 -14px 45px #08031424}
+.sheet h2{font-size:21px;font-weight:800;letter-spacing:-.04em}
+.tag{background:#f0ebff;color:#6940d8;border-radius:10px;padding:7px 10px}
+.spend{border:1px solid #eee9f7;border-radius:20px;box-shadow:0 8px 26px #30136b0d;padding:17px}
+.spend .amt{font-size:28px;font-weight:800;letter-spacing:-.04em}
+.tx{border:1px solid #eeeaf5;border-radius:17px;box-shadow:0 4px 16px #27104f08;padding:12px 11px;background:#fff}
+.tx .ic{border-radius:13px}
+.tx .ic.out{background:#f0ebff;color:#7042e5}
+.tx .ic.in{background:#e9f8f1;color:#159b68}
+.tx .v{font-size:14px;font-weight:800}
+.tx .m b{font-size:13px;font-weight:800}
+.tx .m small{color:#817b91}
+.tx .m .tx-time{color:#a29caf}
+.day{color:#8d879f;font-size:12px}
+.chip.wait{background:#fff3df;color:#a96a12}
+.chip.ok{background:#e7f8ef;color:#138653}
+.chip.bad{background:#ffedf0;color:#c43b56}
+
+/* Cards and bank account pages share the same purple hero; data and actions stay intact. */
+.cards{background:linear-gradient(180deg,#f4efff 0%,#fff 45%,#f7f4ff 100%)}
+.cards:before{height:345px;background:radial-gradient(ellipse at 82% 0%,#a987ff 0,transparent 46%),linear-gradient(145deg,#28105f 0%,#5527c7 62%,#7c55e8 100%)}
+.wedge,.wedge2{opacity:0;pointer-events:none}
+.chead .rb{background:#ffffff20;color:#fff;border:1px solid #ffffff38;box-shadow:none}
+.chead .rb.blue{background:#ffffffed;color:#5d32d5;border:0}
+.search2{background:#ffffffed;border:1px solid #ffffff70;border-radius:15px;box-shadow:0 8px 20px #1b0a4b12}
+.rail{padding-top:25px}
+.card.blue{background:linear-gradient(145deg,#9c7aff 0%,#6336df 48%,#29105f 100%)}
+.card.ink{background:linear-gradient(145deg,#393044 0%,#191326 60%,#090611 100%)}
+.card.pearl{background:linear-gradient(145deg,#fff 0%,#eee9ff 100%);color:#261b42}
+.slide .card{box-shadow:0 18px 42px #24104b35}
+.addslide{border:1.5px dashed #c9b8f2;background:#ffffffd9;color:#21183a}
+.addslide .pl{background:linear-gradient(145deg,#8155f5,#4a1cb8);box-shadow:0 8px 18px #5b32cf35}
+.dots i.on{background:#7041e5}
+.cbal{margin-top:18px}
+.cbal h1{font-size:35px;font-weight:800;letter-spacing:-.05em;color:#21163b}
+.cbal small{color:#8b829f}
+.cbal>div[style*="text-align:left"]{color:#21163b!important}
+.cbal>div[style*="text-align:left"] small{color:#8b829f!important}
+.info{padding-top:23px}
+.info h3{font-size:19px;font-weight:800;letter-spacing:-.035em;color:#21163b}
+.info h3:before{background:linear-gradient(180deg,#9a77ff,#5c2bcf);width:4px}
+.info-card{border:1px solid #eee9f6;border-radius:21px;box-shadow:0 10px 28px #2d155b0b;padding:8px 15px}
+.info-card .row{min-height:64px;border-color:#f0edf5}
+.info-card .row>span{color:#817990;font-weight:650}
+.info-card .row>span .info-ico{background:#f1ecff;color:#7041df;border-radius:13px}
+.info-card .row>b{color:#211832;font-weight:800}
+.info-card .cpb{background:#f0ebff;color:#6c3cdb}
+.info-card .status-value{background:#e7f8ef;color:#138653!important}
+.info-copy{background:linear-gradient(100deg,#7b4cf0,#5422c5)!important;box-shadow:0 10px 22px #6332d42e}
+
+/* Forms, profile, setup and modal surfaces */
+.add,.more{background:linear-gradient(180deg,#f4efff 0%,#fff 38%,#faf8ff 100%)}
+.ahead .rb,.mhead .rb{background:#fff;border:1px solid #eee9f6;box-shadow:0 4px 14px #29134d0b;color:#5d35cc}
+.ahead h2{font-size:18px;font-weight:800;color:#24183c}
+.newcard h1,.mhead h1{color:#24183c;font-weight:800;letter-spacing:-.045em}
+.fld{background:#fff;border:1px solid #eee9f6;border-radius:15px;box-shadow:0 4px 14px #28134d08;padding:12px 15px}
+.fld:focus-within{border-color:#9c7cf0;box-shadow:0 0 0 3px #8054eb18}
+.fld small{color:#89829a;font-weight:700}
+.fld input{color:#211832;font-weight:700}
+.fld input::placeholder{color:#b6afc3}
+.cta{background:linear-gradient(100deg,#8255f5,#5624c8);box-shadow:0 10px 24px #6030cf30;border-radius:15px;font-weight:800}
+.cta.ready{background:linear-gradient(100deg,#8255f5,#5624c8)}
+.cta.ghost{background:#f0ebff;color:#6237d3;box-shadow:none}
+.cta.light{background:#fff;color:#5c32ce}
+.typ{background:#f0ebf8}
+.typ button.on{background:#fff;color:#673bd8;box-shadow:0 3px 10px #30125b15}
+.more .chead .rb{background:#fff!important;color:#6339d3!important}
+.more .av{background:linear-gradient(145deg,#9b79ff,#5625c8);box-shadow:0 8px 20px #6135ce30}
+.stats div,.set{background:#fff;border:1px solid #eee9f6;border-radius:17px;box-shadow:0 5px 18px #27104f08}
+.stats b{color:#24183c;font-weight:800}
+.sec{color:#8b829a;font-size:11px;letter-spacing:.1em}
+.set{font-weight:750;color:#24183c}
+.set small{color:#8c859b}
+.tg.on{background:#7545e8}
+.note{color:#89829a}
+.signout-wrap{background:#fff;border-color:#f3dfe5}
+.signout-btn{background:#fff0f3;color:#d23e5a;box-shadow:none}
+.modal{border:1px solid #eee9f6;box-shadow:0 -16px 50px #13072b22}
+.modal h3{font-weight:800;color:#24183c;letter-spacing:-.03em}
+.modal .sub{color:#89829a}
+.modal .fld{background:#faf8ff}
+.menu button{border-color:#f0edf5}
+.toast{background:#24133f;box-shadow:0 8px 22px #1b0c3440}
+.prog{background:radial-gradient(ellipse at 80% 0%,#8556f5 0,transparent 42%),linear-gradient(160deg,#120927,#351278 65%,#10071f)}
+.prog .steps{background:#ffffff12;border:1px solid #ffffff20}
+.prog .st .n.on i{background:#7545e8;box-shadow:0 0 0 4px #7545e833}
+.prog .st .ln i{background:#9d7bff}
+.prog .btns .cta{box-shadow:0 10px 26px #05020d40}
+#pull-refresh{background:#2c155f}
+@media(max-width:360px){
+ .home .actions{gap:7px}.home .act{padding:11px 8px}
+}
+
 </style>
 
 </head><body><div id="app"></div>
