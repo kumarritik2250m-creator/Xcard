@@ -96,6 +96,7 @@ function login(){
 <label class="xl-field" id="xsignupphone" hidden><span class="xl-cc">+91</span><input id="xsignupnumber" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number" autocomplete="tel-national"></label>
 <label class="xl-field" id="xsignupotpwrap" hidden>${LOCK}<input id="xsignupotp" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit phone OTP" autocomplete="one-time-code"></label>
 <label class="xl-field" id="xpasswordwrap">${LOCK}<input id="xpw" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="xey" aria-label="Show password">${EYE}</button></label>
+<label class="xl-field" id="xconfirmwrap" hidden>${LOCK}<input id="xconfirm" type="password" placeholder="Confirm password" autocomplete="new-password"></label>
 <a href="#" class="xl-forgot" id="xfg">Forgot password?</a>
 <button type="submit" class="xl-primary" id="xsi">Sign in</button></form>
 <div class="xl-or">or continue with</div>
@@ -153,6 +154,7 @@ function login(){
           if(!name)return err('Enter your full name');
           if(raw.length!==10)return err('Enter a valid 10-digit mobile number');
           if(pw.length<6)return err('Password must be at least 6 characters');
+          if(pw!==$('#xconfirm').value)return err('Passwords do not match');
           if(!signupVerificationId){
             phone='+91'+raw;
             signupVerificationId=await getPhoneCode(phone,false);
@@ -181,8 +183,8 @@ function login(){
       $('#xsq').textContent=signup?'Already have an account?':'New to XCard?';
       $('#xsw').textContent=signup?'Sign in':'Create an account';
       $('#xfg').hidden=signup;$('#xpw').autocomplete=signup?'new-password':'current-password';
-      $('#xnamewrap').hidden=!signup;$('#xsignupphone').hidden=!signup;$('#xsignupotpwrap').hidden=true;
-      $('#xpasswordwrap').hidden=false;$('#xsignupotp').value='';
+      $('#xnamewrap').hidden=!signup;$('#xsignupphone').hidden=!signup;$('#xsignupotpwrap').hidden=true;$('#xconfirmwrap').hidden=!signup;
+      $('#xpasswordwrap').hidden=false;$('#xsignupotp').value='';$('#xconfirm').value='';
     };
     $('#xfg').onclick=async e=>{e.preventDefault();const em=$('#xem').value.trim();
       if(!em)return err('Type your email above first');
