@@ -92,6 +92,9 @@ const authError=e=>{
   'auth/credential-already-in-use':'This phone number is already linked to another XCard account.',
   'auth/invalid-verification-code':'The OTP is incorrect. Please try again.',
   'auth/invalid-phone-number':'Enter a valid Indian mobile number.',
+  'auth/invalid-verification-id':'OTP session expired. Please request a new code.',
+  'auth/code-expired':'OTP expired. Please request a new code.',
+  'auth/quota-exceeded':'SMS quota exceeded for now. Please try again later.',
   'auth/too-many-requests':'Too many attempts. Please try again later.'
  };
  return map[code]||((e&&e.message)||'Authentication failed. Please try again.');
@@ -159,17 +162,17 @@ function login(){
    return pending;
   };
   const verifyPhone=async(phone,onVerified)=>{
-   if(!/^\\+91[6-9]\\d{9}$/.test(phone))throw new Error('Enter a valid Indian mobile number with +91.');
+   if(!/^\+91[6-9]\d{9}$/.test(phone))throw new Error('Enter a valid Indian mobile number with +91.');
    verificationId=await requestPhoneCode(phone,false);
    show('<h2>Verify phone</h2><p>Enter the 6-digit OTP sent to '+phone+'. Standard SMS rates may apply.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);
-   o.querySelector('#xverify').onclick=()=>busy(async()=>{const code=o.querySelector('#xotp').value.trim();if(!/^\\d{6}$/.test(code))throw new Error('Enter the 6-digit OTP.');if(!verificationId)throw new Error('OTP session expired. Please request a new OTP.');await onVerified(PhoneAuthProvider.credential(verificationId,code))});
+   o.querySelector('#xverify').onclick=()=>busy(async()=>{const code=o.querySelector('#xotp').value.trim();if(!/^\d{6}$/.test(code))throw new Error('Enter the 6-digit OTP.');if(!verificationId)throw new Error('OTP session expired. Please request a new OTP.');await onVerified(PhoneAuthProvider.credential(verificationId,code))});
    o.querySelector('#xresend').onclick=()=>busy(async()=>{verificationId=await requestPhoneCode(phone,true);const note=o.querySelector('#xe');if(note)note.textContent='A new OTP has been sent.';const otp=o.querySelector('#xotp');if(otp)otp.value=''});
    o.querySelector('#xback').onclick=home;
   };
   const phoneLogin=()=>{
    show('<h2>Phone login</h2><p>Enter the phone number registered with your XCard account.</p>'+field('xphoneNumber','Mobile number','tel','placeholder="+91 9876543210" autocomplete="tel"')+btn('xsendotp','Send OTP')+btn('xback','Back','g')+msg);
    o.querySelector('#xsendotp').onclick=()=>busy(async()=>{
-    const raw=o.querySelector('#xphoneNumber').value.replace(/[\\s-]/g,'');
+    const raw=o.querySelector('#xphoneNumber').value.replace(/[\s-]/g,'');
     const phone=raw.startsWith('+91')?raw:raw.startsWith('91')?'+'+raw:'+91'+raw;
     await verifyPhone(phone,async credential=>{
      const result=await signInWithCredential(auth,credential);
