@@ -127,7 +127,7 @@ function login(){
       return (e&&e.message)||c};
     const done=u=>{o.remove();res(u)};
     const run=async fn=>{hold();err('');try{done((await fn()).user)}catch(e){err(msg(e))}finally{release()}};
-    let signup=false,vid=null,signupVerificationId=null,googleCredential=null,phone=null;
+    let signup=false,vid=null,signupVerificationId=null,googleCredential=null,googleEmail='',phone=null;
     const getPhoneCode=async(number,resend=false)=>{
       let resolveCode,rejectCode,settled=false;const handles=[];
       const pending=new Promise((resolve,reject)=>{resolveCode=resolve;rejectCode=reject});
@@ -191,23 +191,19 @@ function login(){
       hold();err('');
       try{
         const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
-        googleCredential=GoogleAuthProvider.credential(r.credential.idToken);
+        googleCredential=GoogleAuthProvider.credential(r.credential.idToken);googleEmail=(r.user&&r.user.email)||'';
         try{const result=await signInWithCredential(auth,googleCredential);done(result.user)}
         catch(x){
           if(x.code!=='auth/account-exists-with-different-credential')throw x;
-          $('#xlinkbox').hidden=false;$('#xlinkpw').focus();note('This Google email already has an XCard account. Link it using that account password.',true);
+          $('#xlinkbox').hidden=false;$('#xlinkpw').focus();$('#xlinkbox').querySelector('.xl-sub').textContent='An account already exists for '+googleEmail+'. Enter that account password to link Google securely.';note('This Google email already has an XCard account. Link it using that account password.',true);
         }
       }catch(x){err(msg(x))}finally{release()}
     };
     $('#xlinkgo').onclick=async()=>{
       hold();err('');
       try{
-        const em=$('#xem').value.trim()||'';
-        const googleEmail=$('#xlinkbox').querySelector('.xl-sub').textContent;
-        const emailMatch=googleEmail.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-        const targetEmail=emailMatch?emailMatch[0]:em;
-        if(!targetEmail)throw new Error('Enter the Google account email in the email field, then retry.');
-        const existing=await signInWithEmailAndPassword(auth,targetEmail,$('#xlinkpw').value);
+        if(!googleEmail)throw new Error('Google did not provide an email address. Please use email login first.');
+        const existing=await signInWithEmailAndPassword(auth,googleEmail,$('#xlinkpw').value);
         await linkWithCredential(existing.user,googleCredential);done(auth.currentUser);
       }catch(x){err(msg(x))}finally{release()}
     };
