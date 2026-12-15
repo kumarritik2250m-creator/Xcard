@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,EmailAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,updateProfile,linkWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,EmailAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,updateProfile,linkWithCredential,deleteUser,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -143,30 +143,38 @@ function login(){
    };
    o.querySelector('#xback').onclick=home;
   };
+  // Native Android SMS verification; Firebase JS SDK owns the signed-in session.
+  const requestPhoneCode=async(phone,resend=false)=>{
+   let resolveCode,rejectCode,settled=false;
+   const handles=[];
+   const pending=new Promise((resolve,reject)=>{resolveCode=resolve;rejectCode=reject});
+   const cleanup=async()=>{clearTimeout(timer);await Promise.all(handles.map(h=>h.remove().catch(()=>{})))};
+   const finishCode=async(err,id)=>{if(settled)return;settled=true;await cleanup();if(err)rejectCode(err);else resolveCode(id)};
+   const timer=setTimeout(()=>finishCode(new Error('OTP request timed out. Please try again.')),90000);
+   try{
+    handles.push(await FirebaseAuthentication.addListener('phoneCodeSent',event=>{if(event&&event.verificationId)finishCode(null,event.verificationId);else finishCode(new Error('Firebase did not return a verification ID. Please request a new OTP.'))}));
+    handles.push(await FirebaseAuthentication.addListener('phoneVerificationFailed',event=>{const e=new Error((event&&event.message)||'Firebase could not verify this phone number.');if(event&&event.code)e.code=event.code;finishCode(e)}));
+    await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:0,resendCode:resend,skipNativeAuth:true});
+   }catch(e){finishCode(e)}
+   return pending;
+  };
   const verifyPhone=async(phone,onVerified)=>{
-   if(!/^\+91[6-9]\d{9}$/.test(phone))throw new Error('Enter a valid Indian mobile number with +91.');
-   if(phoneHandle){phoneHandle.remove();phoneHandle=null}
-   verificationId='';
-   phoneHandle=await FirebaseAuthentication.addListener('phoneCodeSent',ev=>{verificationId=ev.verificationId});
-   await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,timeout:0,skipNativeAuth:true});
-   show('<h2>Verify phone</h2><p>Enter the 6-digit OTP sent to '+phone+'.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);
-   o.querySelector('#xverify').onclick=()=>busy(async()=>{
-    const code=o.querySelector('#xotp').value.trim();
-    if(!verificationId)throw new Error('OTP request is still starting. Please wait a moment and try again.');
-    const credential=PhoneAuthProvider.credential(verificationId,code);
-    await onVerified(credential);
-   });
-   o.querySelector('#xresend').onclick=()=>busy(async()=>{await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,resendCode:true,timeout:0,skipNativeAuth:true});show('<h2>OTP sent</h2><p>A new code was sent to '+phone+'.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);o.querySelector('#xverify').onclick=()=>busy(async()=>{if(!verificationId)throw new Error('Please wait for the OTP.');await onVerified(PhoneAuthProvider.credential(verificationId,o.querySelector('#xotp').value.trim()))});o.querySelector('#xresend').onclick=()=>busy(async()=>{await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:phone,resendCode:true,timeout:0,skipNativeAuth:true})})});
+   if(!/^\\+91[6-9]\\d{9}$/.test(phone))throw new Error('Enter a valid Indian mobile number with +91.');
+   verificationId=await requestPhoneCode(phone,false);
+   show('<h2>Verify phone</h2><p>Enter the 6-digit OTP sent to '+phone+'. Standard SMS rates may apply.</p>'+field('xotp','One-time password','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+btn('xverify','Verify OTP')+btn('xresend','Resend OTP','g')+btn('xback','Back','g')+msg);
+   o.querySelector('#xverify').onclick=()=>busy(async()=>{const code=o.querySelector('#xotp').value.trim();if(!/^\\d{6}$/.test(code))throw new Error('Enter the 6-digit OTP.');if(!verificationId)throw new Error('OTP session expired. Please request a new OTP.');await onVerified(PhoneAuthProvider.credential(verificationId,code))});
+   o.querySelector('#xresend').onclick=()=>busy(async()=>{verificationId=await requestPhoneCode(phone,true);const note=o.querySelector('#xe');if(note)note.textContent='A new OTP has been sent.';const otp=o.querySelector('#xotp');if(otp)otp.value=''});
    o.querySelector('#xback').onclick=home;
   };
   const phoneLogin=()=>{
    show('<h2>Phone login</h2><p>Enter the phone number registered with your XCard account.</p>'+field('xphoneNumber','Mobile number','tel','placeholder="+91 9876543210" autocomplete="tel"')+btn('xsendotp','Send OTP')+btn('xback','Back','g')+msg);
    o.querySelector('#xsendotp').onclick=()=>busy(async()=>{
-    const raw=o.querySelector('#xphoneNumber').value.replace(/[\s-]/g,'');
+    const raw=o.querySelector('#xphoneNumber').value.replace(/[\\s-]/g,'');
     const phone=raw.startsWith('+91')?raw:raw.startsWith('91')?'+'+raw:'+91'+raw;
     await verifyPhone(phone,async credential=>{
      const result=await signInWithCredential(auth,credential);
-     if(!result.user.email){await signOut(auth);throw new Error('No XCard account is linked to this phone number. Please create an account first.')}
+     if(result.additionalUserInfo&&result.additionalUserInfo.isNewUser){await deleteUser(result.user);throw new Error('This phone number is not linked to an XCard account. Please create an account first.');}
+     if(!result.user.email){await signOut(auth);throw new Error('This phone number is not linked to an email-based XCard account. Please use your registered email or Google login.');}
      finish(result.user);
     });
    });
@@ -186,7 +194,7 @@ function login(){
       await linkWithCredential(created.user,phoneCredential);
       await updateProfile(created.user,{displayName:name});
       finish(auth.currentUser);
-     }catch(e){throw e}
+     }catch(e){try{if(auth.currentUser&&auth.currentUser.uid===created.user.uid)await deleteUser(created.user)}catch(cleanupError){}throw e}
     });
    });
    o.querySelector('#xback').onclick=home;
