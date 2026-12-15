@@ -1,1 +1,1 @@
-{"appId":"com.xcard.app","appName":"Xcard","webDir":"dist","plugins":{"FirebaseAuthentication":{"skipNativeAuth":true,"providers":["google.com"]}}}
+{"appId":"com.xcard.app","appName":"Xcard","webDir":"dist","plugins":{"FirebaseAuthentication":{"skipNativeAuth":true,"providers":["google.com","phone"]}}}
