@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,signInWithCredential,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -36,6 +36,9 @@ function attachSavedAccount(tx,state=A().get()){
 const st=document.createElement('style');
 st.textContent=`.xo{position:fixed;inset:0;z-index:99999;background:linear-gradient(180deg,#1d3a9a,#0a0b1f 55%,#000);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;font-family:'Plus Jakarta Sans',system-ui,sans-serif}.xo h2{margin:0;font-size:24px}.xo p{margin:0;color:#ffffff99;font-size:14px;line-height:1.5;max-width:300px}.xo button{height:54px;min-width:240px;padding:0 28px;border-radius:99px;background:#fff;color:#05060d;font:700 16px 'Plus Jakarta Sans',system-ui,sans-serif;border:0}.xo button.g{background:#ffffff1a;color:#fff}.xo input{width:100%;max-width:300px;height:52px;border-radius:16px;border:0;padding:0 16px;font-size:16px}.xo svg{width:84px;color:#fff}.xo .xlogin-logo{width:132px;height:132px;object-fit:contain;border:0;outline:0;box-shadow:none;border-radius:26px;background:transparent;display:block}.xo.xlogin{justify-content:flex-start;gap:0;padding:0;text-align:left;background:linear-gradient(180deg,#06021c 0,#0f0652 30%,#241798 62%,#4a32ee 100%)}.xo.xlogin .xl-hero{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:max(56px,env(safe-area-inset-top)) 24px 0;height:34%;min-height:210px}.xo.xlogin .xl-hero img{width:68px;height:68px;border-radius:20px;box-shadow:0 12px 30px #0006}.xo.xlogin .xl-hero b{font-size:34px;font-weight:600;letter-spacing:-.04em}.xo.xlogin .xl-sheet{flex:1;width:100%;background:#fff;color:#0d0f1c;border-radius:32px 32px 0 0;padding:30px 24px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;box-shadow:0 -16px 50px #12086a55}.xo.xlogin h2{font-size:30px;letter-spacing:-.04em;margin:0;color:#0d0f1c}.xo.xlogin .xl-sub{margin:6px 0 22px;max-width:none;color:#9a9db2;font-size:15px}.xo.xlogin .xl-points{list-style:none;margin:0 0 auto;padding:0;display:grid;gap:14px}.xo.xlogin .xl-points li{display:flex;gap:14px;align-items:center}.xo.xlogin .xl-points i{width:44px;height:44px;border-radius:14px;background:#f1eefe;color:#5b3df5;display:grid;place-items:center;flex:none}.xo.xlogin .xl-points svg{width:22px;height:22px;color:#5b3df5}.xo.xlogin .xl-points b{display:block;font-size:15px;font-weight:600;letter-spacing:-.02em}.xo.xlogin .xl-points small{display:block;color:#9a9db2;font-size:12.5px;line-height:1.4;margin-top:2px}.xo.xlogin #xg{width:100%;height:58px;margin-top:22px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:16px}.xo.xlogin #xg svg{background:#fff;border-radius:50%;padding:5px;width:30px;height:30px;box-sizing:border-box}.xo.xlogin #xe{color:#e2483d;font-size:13px;text-align:center;max-width:none;margin-top:10px}.xo.xlogin #xe:empty{display:none}.xo.xlogin .xl-fine{text-align:center;max-width:none;margin-top:14px;font-size:11.5px;color:#9a9db2}.xo.xlogin .xl-hero .xlogin-logo{width:68px;height:68px;border-radius:20px}.xspin{width:34px;height:34px;border:3px solid #ffffff35;border-top-color:#fff;border-radius:50%;animation:xspin .8s linear infinite}@keyframes xspin{to{transform:rotate(360deg)}}.xo.xgmail{background:#050817bb;backdrop-filter:blur(5px);padding:20px}.xo.xgmail .xgmail-card{width:min(100%,340px);background:linear-gradient(160deg,#18285d,#090d20);border:1px solid #ffffff1a;border-radius:22px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;gap:12px;box-shadow:0 18px 60px #0008}.xo.xgmail .xgmail-card h2{font-size:19px}.xo.xgmail .xgmail-card p{font-size:13px}.xo.xgmail .xgmail-card button{height:46px;min-width:180px;font-size:14px}.xo.xgmail .xgmail-card svg{width:38px}.xo.xgmail .xspin{width:22px;height:22px;border-width:2px}`;
 document.head.appendChild(st);
+const st2=document.createElement('style');
+st2.textContent=`.xo.xlogin{overflow-y:auto;background:radial-gradient(120% 60% at 50% 0%,#1b2420 0%,#0a0b0b 70%)}.xo.xlogin [hidden]{display:none!important}.xo.xlogin .xl-hero{height:auto;min-height:0;padding:calc(env(safe-area-inset-top) + clamp(20px,5vh,48px)) 24px clamp(20px,4vh,36px)}.xo.xlogin .xl-hero .xlogin-logo{width:clamp(60px,18vw,80px);height:auto;border-radius:20px}.xo.xlogin .xl-sheet{flex:1 0 auto;padding:clamp(22px,4vh,32px) 24px max(24px,env(safe-area-inset-bottom))}.xo.xlogin #xmain,.xo.xlogin #xphone{display:flex;flex-direction:column;flex:1}.xo.xlogin .xl-sub{margin:8px 0 0}.xo.xlogin .xl-form{display:flex;flex-direction:column;gap:14px;margin-top:clamp(14px,2.6vh,22px)}.xo.xlogin .xl-field{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border:1.5px solid #e3e7e5;border-radius:16px;background:#f7f9f8;transition:border-color .15s,background .15s,box-shadow .15s}.xo.xlogin .xl-field:focus-within{border-color:#1d5c40;background:#fff;box-shadow:0 0 0 4px #1d5c4020}.xo.xlogin .xl-field>svg{width:22px;height:22px;flex:none;color:#8a938f}.xo.xlogin .xl-field:focus-within>svg:first-child{color:#1d5c40}.xo.xlogin .xl-field input{flex:1;min-width:0;width:auto;max-width:none;height:100%;padding:0;border:0;border-radius:0;background:transparent;font:inherit;font-size:16px;color:#0f1412;outline:0}.xo.xlogin .xl-field input::placeholder{color:#98a19d}.xo.xlogin .xl-field button{min-width:0;width:auto;height:auto;padding:6px;margin-right:-6px;background:none;color:#8a938f;display:grid;place-items:center}.xo.xlogin .xl-field button svg{width:22px;height:22px;color:#8a938f}.xo.xlogin .xl-cc{font-weight:700;color:#0f1412;padding-right:12px;border-right:1.5px solid #e3e7e5}.xo.xlogin .xl-forgot{align-self:flex-end;margin-top:-2px;font-size:14px;font-weight:600;color:#0f1412;text-decoration:none}.xo.xlogin .xl-primary{width:100%;min-width:0;height:56px;margin-top:6px;padding:0;border-radius:999px;background:linear-gradient(135deg,#1d5c40,#12402b);color:#fff;font-size:17px;font-weight:700;box-shadow:0 10px 24px #1d5c4059}.xo.xlogin .xl-primary:disabled{opacity:.6}.xo.xlogin .xl-or{display:flex;align-items:center;gap:12px;margin:clamp(14px,2.6vh,22px) 0;color:#7b8480;font-size:13px;max-width:none}.xo.xlogin .xl-or:before,.xo.xlogin .xl-or:after{content:"";flex:1;height:1px;background:#e3e7e5}.xo.xlogin .xl-alt{width:100%;min-width:0;height:56px;padding:0;margin:0 0 12px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:700}.xo.xlogin .xl-alt svg{width:22px;height:22px;flex:none}.xo.xlogin .xl-phone{background:#0a0b0b;color:#fff}.xo.xlogin .xl-google{background:#fff;color:#0f1412;border:1.5px solid #e3e7e5}.xo.xlogin #xe.ok{color:#1d5c40}.xo.xlogin .xl-signup{margin-top:auto;padding-top:clamp(18px,3.5vh,28px);text-align:center;font-size:15px;color:#7b8480;max-width:none}.xo.xlogin .xl-signup a{color:#0f1412;font-weight:700;text-decoration:none;margin-left:4px}.xo.xlogin .xl-back{align-self:flex-start;min-width:0;width:auto;height:auto;padding:0 0 14px;background:none;color:#0f1412;font-size:15px;font-weight:600}`;
+document.head.appendChild(st2);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
 const LOGIN_LOGO='<img class="xlogin-logo" src="/xcard-logo.svg" alt="X Cards">';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
@@ -76,25 +79,89 @@ App.addListener('appStateChange',({isActive})=>{
 if(A().get().lock)showLock();   // cover the screen immediately on launch
 armIdle();
 
-// ---- Google login via Firebase
+// ---- login: email + password, phone (OTP), Google, create account
 function login(){
   return new Promise(res=>{
-    const G='<svg viewBox="0 0 48 48" width="22" height="22"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-    const T=(d,t,s)=>'<li><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg></i><span><b>'+t+'</b><small>'+s+'</small></span></li>';
-    const o=ov('<div class="xl-hero">'+LOGIN_LOGO+'<b>XCard</b></div><div class="xl-sheet"><h2>Welcome back</h2><p class="xl-sub">Sign in to continue where you left off.</p><ul class="xl-points">'
-      +T('<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.5 12l2 2 3.5-4"/>','Encrypted backup','Cards and banks are locked before they leave your phone')
-      +T('<path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2.5"/>','Fingerprint lock','Opens only for you, every time')
-      +T('<path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/>','Payments tracked','UPI, SMS and bank mails become one clean entry')
-      +'</ul><button id="xg">'+G+'<span>Continue with Google</span></button><p id="xe"></p><p class="xl-fine">By continuing you agree to the Terms and Privacy Policy.</p></div>');
+    const G='<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+    const S='fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+    const MAIL='<svg viewBox="0 0 24 24" '+S+'><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg>';
+    const LOCK='<svg viewBox="0 0 24 24" '+S+'><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    const EYE='<svg viewBox="0 0 24 24" '+S+'><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const PH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg>';
+    const o=ov(`<div class="xl-hero">${LOGIN_LOGO}<b>XCard</b></div><div class="xl-sheet">
+<div id="xmain"><h2 id="xh">Welcome back</h2><p class="xl-sub" id="xs">Sign in to continue where you left off.</p>
+<form class="xl-form" id="xf" novalidate>
+<label class="xl-field">${MAIL}<input id="xem" type="email" placeholder="Email address" autocomplete="email" inputmode="email"></label>
+<label class="xl-field">${LOCK}<input id="xpw" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="xey" aria-label="Show password">${EYE}</button></label>
+<a href="#" class="xl-forgot" id="xfg">Forgot password?</a>
+<button type="submit" class="xl-primary" id="xsi">Sign in</button></form>
+<div class="xl-or">or continue with</div>
+<button type="button" class="xl-alt xl-phone" id="xph">${PH}<span>Continue with phone</span></button>
+<button type="button" class="xl-alt xl-google" id="xgo">${G}<span>Continue with Google</span></button>
+<p class="xl-signup"><span id="xsq">New to XCard?</span><a href="#" id="xsw">Create an account</a></p></div>
+<div id="xphone" hidden><button type="button" class="xl-back" id="xpb">&#8249; Back</button><h2>Continue with phone</h2><p class="xl-sub" id="xps">We will text you a 6-digit code.</p>
+<div class="xl-form"><label class="xl-field"><span class="xl-cc">+91</span><input id="xpn" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number" autocomplete="tel-national"></label>
+<label class="xl-field" id="xcl" hidden>${LOCK}<input id="xco" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code"></label>
+<button type="button" class="xl-primary" id="xpg">Send code</button></div></div>
+<p id="xe"></p></div>`);
     o.classList.add('xlogin');
-    o.querySelector('#xg').onclick=async()=>{
-      hold();
+    const $=s=>o.querySelector(s);
+    const note=(m,good)=>{const n=$('#xe');n.textContent=m||'';n.classList.toggle('ok',!!good)};
+    const err=m=>note(m,false);
+    const msg=e=>{const c=String((e&&e.code)||(e&&e.message)||e);
+      if(/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c))return 'Wrong email or password';
+      if(/email-already-in-use/.test(c))return 'This email already has an account. Please sign in.';
+      if(/weak-password/.test(c))return 'Password must be at least 6 characters';
+      if(/invalid-email/.test(c))return 'Enter a valid email address';
+      if(/too-many-requests/.test(c))return 'Too many attempts. Please try again later.';
+      if(/network/.test(c))return 'No internet connection';
+      if(/invalid-verification-code|invalid-verification-id/.test(c))return 'Wrong code. Check it and try again.';
+      if(/invalid-phone/.test(c))return 'Enter a valid mobile number';
+      return (e&&e.message)||c};
+    const done=u=>{o.remove();res(u)};
+    const run=async fn=>{hold();err('');try{done((await fn()).user)}catch(e){err(msg(e))}finally{release()}};
+    let signup=false,vid=null;
+    $('#xey').onclick=()=>{const p=$('#xpw');p.type=p.type==='password'?'text':'password'};
+    $('#xf').onsubmit=e=>{e.preventDefault();const em=$('#xem').value.trim(),pw=$('#xpw').value;
+      if(!em||!pw)return err('Enter your email and password');
+      run(()=>signup?createUserWithEmailAndPassword(auth,em,pw):signInWithEmailAndPassword(auth,em,pw))};
+    $('#xsw').onclick=e=>{e.preventDefault();signup=!signup;err('');
+      $('#xh').textContent=signup?'Create account':'Welcome back';
+      $('#xs').textContent=signup?'Sign up to back up your cards and banks.':'Sign in to continue where you left off.';
+      $('#xsi').textContent=signup?'Create account':'Sign in';
+      $('#xsq').textContent=signup?'Already have an account?':'New to XCard?';
+      $('#xsw').textContent=signup?'Sign in':'Create an account';
+      $('#xfg').hidden=signup;$('#xpw').autocomplete=signup?'new-password':'current-password'};
+    $('#xfg').onclick=async e=>{e.preventDefault();const em=$('#xem').value.trim();
+      if(!em)return err('Type your email above first');
+      try{await sendPasswordResetEmail(auth,em);note('Password reset link sent to '+em,true)}catch(x){err(msg(x))}};
+    $('#xgo').onclick=()=>run(async()=>{
+      const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
+      return signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken))});
+    // phone: send SMS code, then verify it
+    $('#xph').onclick=()=>{err('');$('#xmain').hidden=true;$('#xphone').hidden=false};
+    $('#xpb').onclick=()=>{err('');vid=null;$('#xcl').hidden=true;$('#xco').value='';$('#xpg').textContent='Send code';$('#xphone').hidden=true;$('#xmain').hidden=false};
+    $('#xpg').onclick=async()=>{
+      const btn=$('#xpg');hold();err('');btn.disabled=true;
       try{
-        const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
-        const c=await signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken));
-        o.remove();res(c.user);
-      }catch(e){o.querySelector('#xe').textContent='Sign-in failed: '+(e.message||e)}
-      finally{release()}
+        if(!vid){
+          const n=$('#xpn').value.replace(/\D/g,'');
+          if(n.length!==10){err('Enter a valid 10-digit mobile number');return}
+          const hs=[],clean=()=>hs.forEach(h=>h.remove());
+          const got=new Promise((ok,no)=>{
+            FirebaseAuthentication.addListener('phoneCodeSent',e=>{clean();ok(e.verificationId)}).then(h=>hs.push(h));
+            FirebaseAuthentication.addListener('phoneVerificationFailed',e=>{clean();no(new Error(e.message||'Could not send the code'))}).then(h=>hs.push(h));
+          });
+          FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:'+91'+n,skipNativeAuth:true}).catch(()=>{});
+          try{vid=await tmo(got,60000)}finally{clean()}
+          $('#xcl').hidden=false;btn.textContent='Verify & continue';$('#xps').textContent='Code sent to +91 '+n;$('#xco').focus();
+        }else{
+          const code=$('#xco').value.replace(/\D/g,'');
+          if(code.length<6){err('Enter the 6-digit code');return}
+          const c=await signInWithCredential(auth,PhoneAuthProvider.credential(vid,code));
+          done(c.user);
+        }
+      }catch(e){err(msg(e))}finally{btn.disabled=false;release()}
     };
   });
 }
