@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xcard</title>
 <meta name="claude:search" content="Xcard is a mobile-style wallet app for keeping your debit and credit cards and your bank account details in one place. Swipe through cards, add a card with a live preview and Luhn check, link bank accounts with IFSC validation, and see balances in INR, USD or EUR. Dark home screen, blue card carousel, floating pill navigation. Similar to a fintech or neobank card manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 /* Concept: a phone-sized wallet. Dark ink home, white card screens with a blue angular wedge, pastel mist at the foot, floating glass pill nav. */
 :root{
@@ -263,6 +263,82 @@ button:focus-visible{outline:2px solid #5b7bff;outline-offset:2px;border-radius:
 .homebar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px}.brandmark{width:58px;height:58px;object-fit:contain;border-radius:14px;background:#000}.homebar-actions{display:flex;align-items:center;gap:10px}.profile-mini{width:44px;height:44px;border-radius:50%;background:#ffffff20;color:#fff;display:grid;place-items:center;overflow:hidden;font-weight:800}.profile-mini img{width:100%;height:100%;object-fit:cover}.cloud-state{font-size:10px;font-weight:800;letter-spacing:.08em;color:#16834a;background:#e5f8ed;padding:7px 10px;border-radius:99px;flex:none}.signout-wrap{margin:32px 20px 28px;padding:12px;background:#fff;border:1px solid #f1d9d9;border-radius:20px;display:flex;justify-content:center}.signout-btn{height:48px;min-width:160px;padding:0 28px;border-radius:99px;background:#e53935;color:#fff;font-weight:800;font-size:14px;box-shadow:0 6px 16px #e5393525}.signout-btn:active{background:#c62828}
 
 .google-avatar{overflow:hidden;display:grid;place-items:center}.google-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+
+/* ===== Aura-style theme: deep indigo gradient, violet accent, Inter, flat white sheets. Visual only; layout/navigation/scan button unchanged. ===== */
+:root{--ink:#06021c;--navy:#12086a;--blue:#5b3df5;--blue-2:#7a63ff;--mist:#ece8ff;--paper-2:#f5f4fb;--line:#ececf3;--text:#0d0f1c;--muted:#9a9db2;--font:'Inter','Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--vio:linear-gradient(90deg,#5b3df5,#7b5cff);--hero:linear-gradient(180deg,#06021c 0,#0f0652 26%,#241798 52%,#4a32ee 100%)}
+body,.xo,.xo button{font-family:var(--font)}
+body{letter-spacing:-.011em}
+.home{background:var(--hero) 0 0/100% 560px no-repeat,#fff}
+.homebar{padding:16px 0 4px}.brandmark{width:44px;height:44px;border-radius:50%;background:#000;padding:0}
+.ibtn,.profile-mini{width:42px;height:42px;background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff26;backdrop-filter:blur(8px)}.ibtn .dot{background:#8f7bff;top:10px;right:11px;width:7px;height:7px}
+.top{margin-top:6px}.search{height:44px;background:#ffffff1a;box-shadow:inset 0 0 0 1px #ffffff1f}
+.cur{margin-top:14px}.cur button{border-color:#ffffff22}.cur button.on{border-color:#fff}
+.balwrap{text-align:center;margin:22px 0 10px}.balwrap small{display:block;color:#ffffff9c;font-size:14px;font-weight:500;letter-spacing:0}
+.bal{text-align:center;font-size:46px;font-weight:600;letter-spacing:-.045em;margin:4px 0 12px;line-height:1.1}.bal .dec{color:#ffffff73}
+.pillnote{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 13px;border-radius:99px;background:#ffffff17;box-shadow:inset 0 0 0 1px #ffffff1c;color:#ffffffd0;font-size:12px;font-weight:500;letter-spacing:0}
+.minis{justify-content:center;margin-top:18px}.mini{border-radius:12px;box-shadow:0 8px 20px #0003}.mini.plus{background:#ffffff1f}
+.actions{margin-top:20px;gap:8px}
+.act{flex-direction:row;align-items:center;gap:7px;height:46px;padding:0 12px;border-radius:99px;background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff;backdrop-filter:blur(8px)}
+.act{min-width:0;justify-content:center;padding:0 6px;gap:5px}.act span{display:block;text-transform:lowercase}.act span::first-letter{text-transform:uppercase}
+.act i{width:20px;height:20px;background:none;border-radius:0;color:#fff}.act i svg{width:16px;height:16px}.act span{font-size:12px;font-weight:600;letter-spacing:0;text-transform:capitalize}
+.sheet{background:#fff;border-radius:32px 32px 0 0;margin-top:24px;box-shadow:0 -14px 40px #12086a40}
+.sheet h2{font-size:22px;font-weight:600;letter-spacing:-.03em}
+.tag{background:#f1eefe;color:#5b3df5;font-size:11px;text-transform:none;letter-spacing:0;padding:6px 11px;font-weight:600}
+.spend{background:#f7f5ff;box-shadow:none;border-radius:20px}.spend .amt{font-weight:600;letter-spacing:-.03em}
+.seg i{background:#5b3df5}
+.gmail-sync{background:#f7f5ff;border-color:#ece8ff;box-shadow:none}
+.day{color:#9a9db2}
+.tx{background:none;border:0;border-bottom:1px solid #f0f0f6;border-radius:0;box-shadow:none;padding:14px 2px;margin:0}
+.tx .ic{width:42px;height:42px;border-radius:50%;background:#f4f4f8}.tx .ic.in{background:#f4f4f8;color:#14844b}.tx .ic.out{background:#f4f4f8;color:#5b3df5}
+.sheet .tx .m b,.tx .m b{font-weight:600;font-size:15px;letter-spacing:-.02em}
+.tx .m small{color:#9a9db2}
+.tx .v{font-weight:600;font-size:15px;letter-spacing:-.025em}
+.chip{border-radius:99px}
+
+.cards,.more{background:#fff}
+.cards:before{height:400px;background:var(--hero)}
+.wedge,.wedge2{display:none}
+.rb{background:#ffffff1f;color:#fff;box-shadow:inset 0 0 0 1px #ffffff26;backdrop-filter:blur(8px)}
+.rb.blue{background:#ffffff1f;color:#fff}
+.search2{background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffffff26;color:#fff}.search2 input{color:#fff}.search2 input::placeholder{color:#ffffff99}
+.dots i{background:#d9d4f7}.dots i.on{background:#5b3df5}
+.slide .card{box-shadow:0 22px 40px #12086a55}
+.card.blue{background:linear-gradient(160deg,#7358ff 0,#4a2fe6 42%,#170a74 100%)}
+.mini{--x:0}
+.info h3{font-weight:600;letter-spacing:-.03em}.info h3:before{background:#5b3df5}
+.info-card{box-shadow:none;border:1px solid #efedf8;background:#fff}
+.info-card .row>span .info-ico{background:#f1eefe;color:#5b3df5}
+.info-card .cpb,.cpb{background:#f1eefe;color:#5b3df5}
+.info-copy{background:var(--vio)!important;box-shadow:0 10px 24px #5b3df53d}
+.cx{background:#f1eefe;color:#5b3df5}.cx.dk{background:#0d0f1c;color:#fff}
+.addslide{background:#ffffff1f;border-color:#ffffff55;color:#fff}.addslide small{color:#ffffffb0}.addslide .pl{background:var(--vio)}
+.bk .bi,.av{background:linear-gradient(135deg,#7a63ff,#3a22c8)}
+.set,.stats div,.bk{box-shadow:none;border:1px solid #efedf8}
+.tg.on,.tg.active{background:#5b3df5}
+.mini-btn{background:#5b3df5}
+.sec{font-weight:600}
+
+.nav .pill{background:#ffffffe8;box-shadow:0 10px 30px #12086a2e,inset 0 0 0 1px #fff}
+.pill button{color:#3b3d52;font-weight:600}.pill button.on{background:#ece8ff;color:#5b3df5}
+
+.add{background:#f8f7fd}
+.cta.ready{background:var(--vio);box-shadow:0 12px 26px #5b3df545}.cta{border-radius:99px}
+.cta.light{color:#12086a}
+.fld{box-shadow:inset 0 0 0 1px #ececf3}
+.sw button.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #5b3df5}
+.sw .c-blue{background:linear-gradient(135deg,#7358ff,#170a74)}
+.prog{background:linear-gradient(180deg,#241798 0,#12086a 22%,#06021c 55%,#000 80%)}
+.st .n.on i{background:#6a4dff;box-shadow:0 0 0 4px #6a4dff33}.st .ln i{background:#6a4dff}
+.spin{border-color:#ece8ff;border-top-color:#5b3df5}.bar i{background:#5b3df5}
+button:focus-visible{outline-color:#7a63ff}
+.modal{border-radius:32px 32px 0 0}.modal h3{font-weight:600;letter-spacing:-.03em}
+.toast{background:#12086a}
+#pull-refresh{background:#241798}
+body .xo{background:var(--hero),#06021c}
+body .xo h2{font-weight:600;letter-spacing:-.03em;font-size:26px}
+body .xo button{background:var(--vio);color:#fff;box-shadow:0 12px 26px #5b3df55c;font-weight:600}
+body .xo button.g{background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff2b}
+body .xo.xgmail .xgmail-card{background:linear-gradient(160deg,#241798,#0a0430)}
 </style>
 
 </head><body><div id="app"></div>
@@ -334,6 +410,7 @@ function money(inr,c){
   if(S.hide) return '••••••';
   try{return new Intl.NumberFormat(c==='INR'?'en-IN':'en-US',{style:'currency',currency:c,maximumFractionDigits:2}).format(inr*RATES[c])}catch(e){return inr.toFixed(2)}
 }
+function decMoney(m){var i=m.lastIndexOf('.');return i>0&&/^\.\d{1,2}$/.test(m.slice(i))?esc(m.slice(0,i))+'<span class="dec">'+esc(m.slice(i))+'</span>':esc(m)}
 function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)}
 
 /* ---------- card visuals ---------- */
@@ -432,7 +509,7 @@ function homeHTML(){
   return '<div class="screen home" id="scr">'
    +'<div class="pad"><div class="homebar"><img class="brandmark" src="/xcard-logo.svg" alt="X Cards"><div class="homebar-actions"><button class="ibtn" data-act="toast" data-m="You are all caught up" aria-label="Notifications">'+I.bell+'<span class="dot"></span></button><button class="profile-mini" data-act="go" data-v="profile" aria-label="Profile">'+(window.XN&&XN.user()&&XN.user().photoURL?'<img src="'+esc(XN.user().photoURL)+'" alt="">':'<span>'+esc(S.name.charAt(0).toUpperCase()||'X')+'</span>')+'</button></div></div><div class="top"><label class="search">'+I.search+'<input id="q" placeholder="Search transactions" value="'+esc(search)+'" autocomplete="off"></label></div>'
    +'<div class="cur">'+cur+'</div>'
-   +'<div class="bal">'+money(total())+'</div>'
+   +'<div class="balwrap"><small>Balance</small><div class="bal">'+decMoney(money(total()))+'</div><span class="pillnote">'+S.cards.length+' card'+(S.cards.length===1?'':'s')+' · '+S.banks.length+' bank'+(S.banks.length===1?'':'s')+'</span></div>'
    +'<div class="minis">'+S.cards.map(mini).join('')+'<button class="mini plus" data-act="addCard" aria-label="Add card">'+I.plus+'</button></div>'
    +'<div class="actions">'
    +'<button class="act" data-act="addCard"><i>'+I.plus+'</i><span>ADD</span></button>'
