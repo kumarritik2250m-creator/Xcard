@@ -165,3 +165,22 @@ test("100 identical payments stay 100, different account is not fused",()=>{
  assert.equal(x.length,2);
  assert.equal(mergeTx([],[T({id:"a",source:"notification",sourceApp:"com.phonepe.app"}),T({id:"b",source:"sms"})],ACC).length,2);
 });
+
+test("strict gate rejects scheduled debit, pending and OTP messages",()=>{
+ const mk=(title,text)=>parsePaymentNotice({packageName:"com.phonepe.app",title,text,postTime:1700000000000});
+ assert.equal(mk("Debit scheduled","₹500 will be debited from your account tomorrow"),null);
+ assert.equal(mk("Payment pending","Your ₹500 payment is pending confirmation"),null);
+ assert.equal(mk("OTP alert","OTP for transaction of Rs 500 is 123456. Do not share"),null);
+});
+test("strict gate rejects loan ads and promotional amounts",()=>{
+ const mk=(title,text)=>parsePaymentNotice({packageName:"com.phonepe.app",title,text,postTime:1700000000000});
+ assert.equal(mk("Pre-approved loan offer","Get loan up to ₹50,000. Apply now"),null);
+ assert.equal(mk("Cashback offer","Get cashback up to ₹500. Claim now"),null);
+ assert.equal(mk("Special offer","Win a voucher worth ₹1,000"),null);
+});
+test("keeps a genuine completed payment even when a promo footer is present",()=>{
+ const tx=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment successful",text:"Paid ₹1,250 to Shop UPI Ref 123456789012. Special offer: get cashback up to ₹50",postTime:1700000000000});
+ assert.ok(tx);
+ assert.equal(tx.amount,1250);
+ assert.equal(tx.direction,"expense");
+});
