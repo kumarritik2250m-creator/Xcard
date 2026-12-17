@@ -8,7 +8,7 @@ import {TextRecognition} from '@capacitor-mlkit/text-recognition';
 import {BiometricAuth} from '@aparajita/capacitor-biometric-auth';
 import {FirebaseAuthentication} from '@capacitor-firebase/authentication';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,onAuthStateChanged,signOut} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,GoogleAuthProvider,PhoneAuthProvider,signInWithCredential,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,updateProfile,linkWithCredential,deleteUser,getAdditionalUserInfo,onAuthStateChanged,signOut} from 'firebase/auth';
 import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
@@ -86,7 +86,7 @@ armIdle();
 // ---- login: email + password, phone (OTP), Google, create account
 function login(){
   return new Promise(res=>{
-    const G='<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
+    const G='<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 5.4 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
     const S='fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
     const MAIL='<svg viewBox="0 0 24 24" '+S+'><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg>';
     const LOCK='<svg viewBox="0 0 24 24" '+S+'><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -95,18 +95,24 @@ function login(){
     const o=ov(`<div class="xl-hero">${LOGIN_LOGO}<b>XCard</b></div><div class="xl-sheet">
 <div id="xmain"><h2 id="xh">Welcome back</h2><p class="xl-sub" id="xs">Sign in to continue where you left off.</p>
 <form class="xl-form" id="xf" novalidate>
-<label class="xl-field">${MAIL}<input id="xem" type="email" placeholder="Email address" autocomplete="email" inputmode="email"></label>
-<label class="xl-field">${LOCK}<input id="xpw" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="xey" aria-label="Show password">${EYE}</button></label>
+<label class="xl-field" id="xnamewrap" hidden>${MAIL}<input id="xname" type="text" placeholder="Full name" autocomplete="name"></label>
+<label class="xl-field"><span id="xprefix" hidden>+91</span>${MAIL}<input id="xem" type="email" placeholder="Email address" autocomplete="email" inputmode="email"></label>
+<label class="xl-field" id="xsignupphone" hidden><span class="xl-cc">+91</span><input id="xsignupnumber" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number" autocomplete="tel-national"></label>
+<label class="xl-field" id="xsignupotpwrap" hidden>${LOCK}<input id="xsignupotp" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit phone OTP" autocomplete="one-time-code"></label>
+<label class="xl-field" id="xpasswordwrap">${LOCK}<input id="xpw" type="password" placeholder="Password" autocomplete="current-password"><button type="button" id="xey" aria-label="Show password">${EYE}</button></label>
+<label class="xl-field" id="xconfirmwrap" hidden>${LOCK}<input id="xconfirm" type="password" placeholder="Confirm password" autocomplete="new-password"></label>
 <a href="#" class="xl-forgot" id="xfg">Forgot password?</a>
 <button type="submit" class="xl-primary" id="xsi">Sign in</button></form>
 <div class="xl-or">or continue with</div>
 <button type="button" class="xl-alt xl-phone" id="xph">${PH}<span>Continue with phone</span></button>
 <button type="button" class="xl-alt xl-google" id="xgo">${G}<span>Continue with Google</span></button>
-<p class="xl-signup"><span id="xsq">New to XCard?</span><a href="#" id="xsw">Create an account</a></p></div>
+<p class="xl-signup"><span id="xsq">New to XCard?</span><a href="#" id="xsw">Create an account</a></p>
+<div id="xlinkbox" hidden><p class="xl-sub">An account already exists with this Google email. Enter its password to link Google securely.</p><label class="xl-field"><input id="xlinkpw" type="password" placeholder="Existing account password" autocomplete="current-password"></label><button type="button" class="xl-primary" id="xlinkgo">Link Google account</button></div>
+</div>
 <div id="xphone" hidden><button type="button" class="xl-back" id="xpb">&#8249; Back</button><h2>Continue with phone</h2><p class="xl-sub" id="xps">We will text you a 6-digit code.</p>
 <div class="xl-form"><label class="xl-field"><span class="xl-cc">+91</span><input id="xpn" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number" autocomplete="tel-national"></label>
 <label class="xl-field" id="xcl" hidden>${LOCK}<input id="xco" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code"></label>
-<button type="button" class="xl-primary" id="xpg">Send code</button></div></div>
+<button type="button" class="xl-primary" id="xpg">Send code</button><button type="button" class="xl-alt" id="xresend" hidden>Resend code</button></div></div>
 <p id="xe"></p></div>`);
     o.classList.add('xlogin');
     const $=s=>o.querySelector(s);
@@ -115,58 +121,121 @@ function login(){
     const msg=e=>{const c=String((e&&e.code)||(e&&e.message)||e);
       if(/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c))return 'Wrong email or password';
       if(/email-already-in-use/.test(c))return 'This email already has an account. Please sign in.';
+      if(/credential-already-in-use/.test(c))return 'This phone number is already linked to another XCard account.';
       if(/weak-password/.test(c))return 'Password must be at least 6 characters';
       if(/invalid-email/.test(c))return 'Enter a valid email address';
       if(/too-many-requests/.test(c))return 'Too many attempts. Please try again later.';
+      if(/quota-exceeded/.test(c))return 'SMS quota exceeded. Please try again later.';
       if(/network/.test(c))return 'No internet connection';
-      if(/invalid-verification-code|invalid-verification-id/.test(c))return 'Wrong code. Check it and try again.';
+      if(/invalid-verification-code|invalid-verification-id|code-expired/.test(c))return 'Wrong or expired code. Request a new OTP.';
       if(/invalid-phone/.test(c))return 'Enter a valid mobile number';
       return (e&&e.message)||c};
     const done=u=>{o.remove();res(u)};
     const run=async fn=>{hold();err('');try{done((await fn()).user)}catch(e){err(msg(e))}finally{release()}};
-    let signup=false,vid=null;
+    let signup=false,vid=null,signupVerificationId=null,googleCredential=null,googleEmail='',phone=null;
+    const getPhoneCode=async(number,resend=false)=>{
+      let resolveCode,rejectCode,settled=false;const handles=[];
+      const pending=new Promise((resolve,reject)=>{resolveCode=resolve;rejectCode=reject});
+      let timer;
+      const cleanup=async()=>{clearTimeout(timer);await Promise.all(handles.map(h=>h.remove().catch(()=>{})))};
+      const finish=async(error,id)=>{if(settled)return;settled=true;await cleanup();if(error)rejectCode(error);else resolveCode(id)};
+      timer=setTimeout(()=>finish(new Error('OTP request timed out. Please try again.')),90000);
+      try{
+        handles.push(await FirebaseAuthentication.addListener('phoneCodeSent',e=>finish(null,e&&e.verificationId)));
+        handles.push(await FirebaseAuthentication.addListener('phoneVerificationFailed',e=>{const x=new Error((e&&e.message)||'Firebase could not send the OTP');if(e&&e.code)x.code=e.code;finish(x)}));
+        await FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:number,timeout:0,resendCode:resend,skipNativeAuth:true});
+      }catch(e){finish(e)}
+      return pending;
+    };
     $('#xey').onclick=()=>{const p=$('#xpw');p.type=p.type==='password'?'text':'password'};
-    $('#xf').onsubmit=e=>{e.preventDefault();const em=$('#xem').value.trim(),pw=$('#xpw').value;
-      if(!em||!pw)return err('Enter your email and password');
-      run(()=>signup?createUserWithEmailAndPassword(auth,em,pw):signInWithEmailAndPassword(auth,em,pw))};
-    $('#xsw').onclick=e=>{e.preventDefault();signup=!signup;err('');
+    $('#xf').onsubmit=async e=>{
+      e.preventDefault();hold();err('');
+      try{
+        const em=$('#xem').value.trim(),pw=$('#xpw').value;
+        if(!em)return err('Enter your email address');
+        if(signup){
+          const name=$('#xname').value.trim(),raw=$('#xsignupnumber').value.replace(/\D/g,'');
+          if(!name)return err('Enter your full name');
+          if(raw.length!==10)return err('Enter a valid 10-digit mobile number');
+          if(pw.length<6)return err('Password must be at least 6 characters');
+          if(pw!==$('#xconfirm').value)return err('Passwords do not match');
+          if(!signupVerificationId){
+            phone='+91'+raw;
+            signupVerificationId=await getPhoneCode(phone,false);
+            $('#xsignupotpwrap').hidden=false;$('#xsi').textContent='Verify & create account';$('#xsignupotp').focus();
+            return note('OTP sent to +91 '+raw,true);
+          }
+          const code=$('#xsignupotp').value.replace(/\D/g,'');
+          if(code.length!==6)return err('Enter the 6-digit phone OTP');
+          const credential=PhoneAuthProvider.credential(signupVerificationId,code);
+          const created=await createUserWithEmailAndPassword(auth,em,pw);
+          try{
+            await linkWithCredential(created.user,credential);
+            await updateProfile(created.user,{displayName:name});
+            done(auth.currentUser);
+          }catch(x){try{if(auth.currentUser&&auth.currentUser.uid===created.user.uid)await deleteUser(created.user)}catch(cleanupError){}throw x}
+        }else{
+          if(!pw)return err('Enter your password');
+          const result=await signInWithEmailAndPassword(auth,em,pw);done(result.user);
+        }
+      }catch(x){err(msg(x))}finally{release()}
+    };
+    $('#xsw').onclick=e=>{e.preventDefault();signup=!signup;err('');signupVerificationId=null;
       $('#xh').textContent=signup?'Create account':'Welcome back';
-      $('#xs').textContent=signup?'Sign up to back up your cards and banks.':'Sign in to continue where you left off.';
-      $('#xsi').textContent=signup?'Create account':'Sign in';
+      $('#xs').textContent=signup?'Add your details and verify your phone number.':'Sign in to continue where you left off.';
+      $('#xsi').textContent=signup?'Send phone OTP':'Sign in';
       $('#xsq').textContent=signup?'Already have an account?':'New to XCard?';
       $('#xsw').textContent=signup?'Sign in':'Create an account';
-      $('#xfg').hidden=signup;$('#xpw').autocomplete=signup?'new-password':'current-password'};
+      $('#xfg').hidden=signup;$('#xpw').autocomplete=signup?'new-password':'current-password';
+      $('#xnamewrap').hidden=!signup;$('#xsignupphone').hidden=!signup;$('#xsignupotpwrap').hidden=true;$('#xconfirmwrap').hidden=!signup;
+      $('#xpasswordwrap').hidden=false;$('#xsignupotp').value='';$('#xconfirm').value='';
+    };
     $('#xfg').onclick=async e=>{e.preventDefault();const em=$('#xem').value.trim();
       if(!em)return err('Type your email above first');
       try{await sendPasswordResetEmail(auth,em);note('Password reset link sent to '+em,true)}catch(x){err(msg(x))}};
-    $('#xgo').onclick=()=>run(async()=>{
-      const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
-      return signInWithCredential(auth,GoogleAuthProvider.credential(r.credential.idToken))});
-    // phone: send SMS code, then verify it
-    $('#xph').onclick=()=>{err('');$('#xmain').hidden=true;$('#xphone').hidden=false};
-    $('#xpb').onclick=()=>{err('');vid=null;$('#xcl').hidden=true;$('#xco').value='';$('#xpg').textContent='Send code';$('#xphone').hidden=true;$('#xmain').hidden=false};
-    $('#xpg').onclick=async()=>{
-      const btn=$('#xpg');hold();err('');btn.disabled=true;
+    $('#xgo').onclick=async()=>{
+      hold();err('');
       try{
-        if(!vid){
-          const n=$('#xpn').value.replace(/\D/g,'');
-          if(n.length!==10){err('Enter a valid 10-digit mobile number');return}
-          const hs=[],clean=()=>hs.forEach(h=>h.remove());
-          const got=new Promise((ok,no)=>{
-            FirebaseAuthentication.addListener('phoneCodeSent',e=>{clean();ok(e.verificationId)}).then(h=>hs.push(h));
-            FirebaseAuthentication.addListener('phoneVerificationFailed',e=>{clean();no(new Error(e.message||'Could not send the code'))}).then(h=>hs.push(h));
-          });
-          FirebaseAuthentication.signInWithPhoneNumber({phoneNumber:'+91'+n,skipNativeAuth:true}).catch(()=>{});
-          try{vid=await tmo(got,60000)}finally{clean()}
-          $('#xcl').hidden=false;btn.textContent='Verify & continue';$('#xps').textContent='Code sent to +91 '+n;$('#xco').focus();
-        }else{
-          const code=$('#xco').value.replace(/\D/g,'');
-          if(code.length<6){err('Enter the 6-digit code');return}
-          const c=await signInWithCredential(auth,PhoneAuthProvider.credential(vid,code));
-          done(c.user);
+        const r=await FirebaseAuthentication.signInWithGoogle({useCredentialManager:false,skipNativeAuth:true});
+        googleCredential=GoogleAuthProvider.credential(r.credential.idToken);googleEmail=(r.user&&r.user.email)||'';
+        try{const result=await signInWithCredential(auth,googleCredential);done(result.user)}
+        catch(x){
+          if(x.code!=='auth/account-exists-with-different-credential')throw x;
+          $('#xlinkbox').hidden=false;$('#xlinkpw').focus();$('#xlinkbox').querySelector('.xl-sub').textContent='An account already exists for '+googleEmail+'. Enter that account password to link Google securely.';note('This Google email already has an XCard account. Link it using that account password.',true);
         }
-      }catch(e){err(msg(e))}finally{btn.disabled=false;release()}
+      }catch(x){err(msg(x))}finally{release()}
     };
+    $('#xlinkgo').onclick=async()=>{
+      hold();err('');
+      try{
+        if(!googleEmail)throw new Error('Google did not provide an email address. Please use email login first.');
+        const existing=await signInWithEmailAndPassword(auth,googleEmail,$('#xlinkpw').value);
+        await linkWithCredential(existing.user,googleCredential);done(auth.currentUser);
+      }catch(x){err(msg(x))}finally{release()}
+    };
+    $('#xph').onclick=()=>{err('');$('#xmain').hidden=true;$('#xphone').hidden=false};
+    $('#xpb').onclick=()=>{err('');vid=null;$('#xcl').hidden=true;$('#xco').value='';$('#xpg').textContent='Send code';$('#xresend').hidden=true;$('#xphone').hidden=true;$('#xmain').hidden=false};
+    const requestLoginOtp=async resend=>{
+      const n=$('#xpn').value.replace(/\D/g,'');
+      if(n.length!==10)throw new Error('Enter a valid 10-digit mobile number');
+      phone='+91'+n;vid=await getPhoneCode(phone,!!resend);
+      $('#xcl').hidden=false;$('#xpg').textContent='Verify & continue';$('#xresend').hidden=false;$('#xps').textContent='Code sent to +91 '+n;$('#xco').focus();
+    };
+    $('#xpg').onclick=async()=>{
+      hold();err('');const btn=$('#xpg');btn.disabled=true;
+      try{
+        if(!vid){await requestLoginOtp(false)}
+        else{
+          const code=$('#xco').value.replace(/\D/g,'');if(code.length!==6)throw new Error('Enter the 6-digit code');
+          const result=await signInWithCredential(auth,PhoneAuthProvider.credential(vid,code));
+          const info=getAdditionalUserInfo(result);
+          if(info&&info.isNewUser){await deleteUser(result.user);throw new Error('This phone number is not registered with XCard. Create an account first.')}
+          if(!result.user.email){await signOut(auth);throw new Error('This phone number is not linked to an email-based XCard account.')}
+          done(result.user);
+        }
+      }catch(x){err(msg(x))}finally{btn.disabled=false;release()}
+    };
+    $('#xresend').onclick=async()=>{hold();err('');try{await requestLoginOtp(true)}catch(x){err(msg(x))}finally{release()}};
   });
 }
 const user=()=>{const u=auth&&auth.currentUser;return u?{email:u.email,name:u.displayName,photoURL:u.photoURL,uid:u.uid}:null};
