@@ -129,7 +129,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="xcard-apk-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \\
-            --title "XCard APK $TAG" \\
-            --notes "Automated APK built from commit $GITHUB_SHA. APK signer and Firebase OAuth resources were verified in this workflow." \\
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "XCard APK $TAG" \
+            --notes "Automated APK built from commit $GITHUB_SHA. APK signer and Firebase OAuth resources were verified in this workflow." \
             --target "$GITHUB_SHA"
