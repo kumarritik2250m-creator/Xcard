@@ -49,6 +49,16 @@ function hashText(value=""){
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
 const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
+/** Conservative import gate: status/intent messages are never ledger transactions. */
+const HARD_NON_TRANSACTION=/(?:\bwill\s+be\s+debited\b|\b(?:pending|failed|declined|unsuccessful|scheduled)\b|could not be paid|payment not completed|transaction not completed|\b(?:requested|request from|collect request)\b|\b(?:otp|one.?time password|verification code)\b|\b(?:due date|minimum due|pay now|payment reminder|statement is ready)\b|mandate (?:request|created|registered))/i;
+const PROMOTIONAL_MESSAGE=/(?:special offer|limited.?time offer|coupon|voucher|reward offer|cashback offer|cashback up to|pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|shop now|apply now|win (?:a|up to)|discount code|exclusive deal)/i;
+const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed|to)\b|\b(?:money|payment) received\b|\breceived (?:₹|rs\.?|inr)|\bdeposited\b|\bwithdrawn from\b|\brefund(?:ed)?\b)/i;
+function isNonTransactionMessage(all){
+ const text=String(all||"");
+ if(HARD_NON_TRANSACTION.test(text))return true;
+ if(PROMOTIONAL_MESSAGE.test(text)&&!COMPLETED_TRANSACTION_SIGNAL.test(text))return true;
+ return false;
+}
 const IN_PHRASE=/credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
 const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
 function detectDirection(all){
@@ -75,7 +85,7 @@ export function cleanParty(all,incoming,upi,type){
 }
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
- if(/special offer|coupon|voucher|reward offer|pre-?approved|loan offer|limited time/i.test(all))return null;
+ if(isNonTransactionMessage(all))return null;
  if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|₹|inr|rs\.?)/i.test(all))return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>0)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
