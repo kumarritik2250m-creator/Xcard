@@ -52,7 +52,7 @@ svg{display:block}
 .act{background:#ffffffeb;border-radius:18px;padding:12px 10px 12px;text-align:left;display:flex;flex-direction:column;gap:22px;color:var(--text)}
 .act i{width:26px;height:26px;border-radius:8px;background:#0b0d1a;color:#fff;display:grid;place-items:center}
 .act span{font-size:10px;font-weight:800;letter-spacing:.08em}
-.sheet{margin-top:26px;background:linear-gradient(180deg,#fff 0,#fff 55%,#eaf6f4 82%,#e6dcfb 100%);border-radius:30px 30px 0 0;padding:22px 20px 140px;min-height:520px}
+.sheet{margin-top:26px;background:linear-gradient(180deg,#fff 0,#fff 55%,#eaf6f4 82%,#e6dcfb 100%);border-radius:30px 30px 0 0;padding:22px 20px calc(148px + env(safe-area-inset-bottom,0px));min-height:520px}
 .sheet h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
 .shead{display:flex;justify-content:space-between;align-items:center}
 .tag{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--paper-2);padding:4px 8px;border-radius:999px}
@@ -540,7 +540,7 @@ function partyName(t,incoming){
 }
 function txHTML(q){
   q=(q||'').toLowerCase();
-  var rows=(S.transactions||[]).filter(function(t){return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
+  var seenHashes=Object.create(null);var rows=financialTransactions().filter(function(t){var hash=String(t.tx_hash||'').trim();if(hash){if(seenHashes[hash])return false;seenHashes[hash]=true}return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
   if(!rows.length)return '<div class="none">'+(q?'No transactions match your search.':'No transactions yet. Add one manually or enable payment notifications.')+'</div>';
   var groups=[],cur=null;
   rows.forEach(function(t){var d=new Date(t.timestamp||Date.now()),k=d.toDateString();if(!cur||cur.k!==k){cur={k:k,d:d,rows:[],i:0,o:0};groups.push(cur)}cur.rows.push(t);if(t.status!=='failed'&&t.status!=='reversed'){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')cur.i+=a;else cur.o+=a}});
