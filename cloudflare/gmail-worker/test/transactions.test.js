@@ -4,6 +4,7 @@ import {parsePaymentText,transactionHash,mergeTransactions} from "../../../src/p
 import worker from "../src/index.js";
 import {csvStatement,pdfStatement} from "../../../src/report-export.js";
 import {mergeAppState} from "../../../src/sync-core.js";
+import {handleXora} from "../src/xora.js";
 const uid="firebase-user-sample";
 const smsText="HDFC Bank: Rs. 250.00 debited from A/c XX1234 on 19-12-2026. UPI Ref 123456789012.";
 const gmailText="HDFC Bank transaction alert: INR 250.00 debited from account ending 1234. UPI Ref 123456789012.";
@@ -85,4 +86,20 @@ test("offline Firebase state merge also fuses cross-channel copies by tx_hash",(
  const merged=mergeAppState({transactions:[sms]},{transactions:[gmail]});
  assert.equal(merged.transactions.length,1);
  assert.equal(merged.transactions[0].tx_hash,sms.tx_hash);
+});
+
+test("same-day same-amount transactions without bank references are never collapsed by hash",()=>{
+ const base={amount:250,direction:"expense",timestamp:Date.parse("2026-12-19T10:00:00Z"),accountHint:"1234"};
+ const a={...base,id:"sms-1",source:"sms",tx_hash:transactionHash(uid,base)};
+ const b={...base,id:"sms-2",timestamp:base.timestamp+3600000,source:"sms",tx_hash:transactionHash(uid,base)};
+ assert.equal(a.tx_hash,"");
+ assert.equal(b.tx_hash,"");
+ assert.equal(mergeTransactions([a],[b]).length,2);
+});
+test("Xora error responses preserve the Worker CORS headers",async()=>{
+ const headers={"Access-Control-Allow-Origin":"https://localhost","Vary":"Origin"};
+ const request=new Request("https://worker.test/xoraAgent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:"hello"})});
+ const response=await handleXora(request,{},headers);
+ assert.equal(response.status,503);
+ assert.equal(response.headers.get("Access-Control-Allow-Origin"),"https://localhost");
 });
