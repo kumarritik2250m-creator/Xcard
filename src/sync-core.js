@@ -1,3 +1,4 @@
+import {mergeTransactions} from "./payment-engine.js";
 // Pure helpers for the offline-first sync engine (unit-tested in tests/sync-core.test.js).
 export const BASE_MS=2000,MAX_MS=300000;
 /** Exponential backoff with full jitter. attempt starts at 1. rand in [0,1). */
@@ -18,7 +19,7 @@ export function mergeAppState(local={},remote={}){
   const m=Object.assign({},remote,local);
   m.cards=mergeById(local.cards,remote.cards,'local');
   m.banks=mergeById(local.banks,remote.banks,'local');
-  m.transactions=mergeById(local.transactions,remote.transactions,'local');
+  m.transactions=mergeTransactions(remote.transactions||[],local.transactions||[]);
   return m;
 }
 /** Safe status label from connectivity + queue state. */
