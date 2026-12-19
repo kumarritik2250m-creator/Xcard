@@ -48,9 +48,9 @@ test("inline plain-JS application script parses without framework migration",()=
 test("Gemini API key is referenced only through Worker env and not Wrangler vars",()=>{
  const xora=readFileSync(new URL("../src/xora.js",import.meta.url),"utf8");
  const wrangler=readFileSync(new URL("../wrangler.toml",import.meta.url),"utf8");
- assert.match(xora,/env\\.GEMINI_API_KEY/);
- assert.doesNotMatch(wrangler,/GEMINI_API_KEY\\s*=/);
- assert.match(wrangler,/GEMINI_MODEL\\s*=/);
+ assert.ok(xora.includes("env.GEMINI_API_KEY"));
+ assert.equal(wrangler.includes("GEMINI_API_KEY ="),false);
+ assert.ok(wrangler.includes("GEMINI_MODEL ="));
 });
 test("Worker logging does not print raw email bodies or credential fields",()=>{
  const source=readFileSync(new URL("../src/index.js",import.meta.url),"utf8");
@@ -62,7 +62,7 @@ test("Worker logging does not print raw email bodies or credential fields",()=>{
 
 test("CSV statement export contains filtered transaction rows and safe masked account fields",()=>{
  const csv=csvStatement([{timestamp:Date.parse("2026-12-19T10:00:00Z"),direction:"expense",amount:250,counterparty:"Cafe",category:"Food",accountHint:"1234",reference:"UTR12345678",source:"gmail"}],{from:"2026-12-01",to:"2026-12-19"});
- assert.ok(csv.startsWith("\\uFEFF"));
+ assert.equal(csv.charCodeAt(0),0xFEFF);
  assert.ok(csv.includes('"Date","Direction","Amount INR"'));
  assert.ok(csv.includes('"250.00"'));
  assert.ok(csv.includes('"1234"'));
