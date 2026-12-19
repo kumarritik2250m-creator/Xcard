@@ -73,9 +73,11 @@ async function checkState(state, secret) {
 async function verifyUser(request) {
   const auth=request.headers.get("Authorization")||"";
   if(!auth.startsWith("Bearer "))throw new Error("Missing Firebase sign-in");
-  const {payload}=await jwtVerify(auth.slice(7),GOOGLE_JWKS,{issuer:"https://securetoken.google.com/"+FIREBASE_PROJECT,audience:FIREBASE_PROJECT,algorithms:["RS256"]});
-  if(!payload.sub)throw new Error("Invalid Firebase account");
-  return payload;
+  try {
+    const {payload}=await jwtVerify(auth.slice(7),GOOGLE_JWKS,{issuer:"https://securetoken.google.com/"+FIREBASE_PROJECT,audience:FIREBASE_PROJECT,algorithms:["RS256"]});
+    if(!payload.sub)throw new Error("Invalid Firebase account");
+    return payload;
+  } catch(e) {throw new Error("Invalid Firebase sign-in")}
 }
 async function keyFromEnv(env) {
   const raw=unb64(env.GMAIL_TOKEN_ENCRYPTION_KEY||"");
@@ -262,7 +264,7 @@ async function route(request,env) {
     if(path==="/gmailDisconnect"&&request.method==="POST") {
       const row=await env.DB.prepare("SELECT refresh_token FROM gmail_connections WHERE uid=?").bind(user.sub).first();
       if(row) {
-        try {const refresh=await decrypt(row.refresh_token,env);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:refresh})});}catch(e){console.warn("Gmail token revoke failed",e.message);}
+        try {const refresh=await decrypt(row.refresh_token,env);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:refresh})});}catch(e){console.warn("Gmail token revoke failed",e.status||"revoke_error");}
         await env.DB.prepare("DELETE FROM gmail_connections WHERE uid=?").bind(user.sub).run();
       }
       return json({connected:false},200,headers);
@@ -283,8 +285,8 @@ export default {
     if(!conn)return;
     try {await syncOne(row.uid,conn,env);}
     catch(e) {
-      console.error("Scheduled Gmail sync failed",e.message);
-      await env.DB.prepare("UPDATE gmail_connections SET last_error=? WHERE uid=?").bind(String(e.message||e).slice(0,240),row.uid).run();
+      console.error("Scheduled Gmail sync failed",e.status||"sync_error");
+      await env.DB.prepare("UPDATE gmail_connections SET last_error=? WHERE uid=?").bind("Scheduled sync failed",row.uid).run();
       if(e.status===401||e.status===403)await env.DB.prepare("UPDATE gmail_connections SET connected=0 WHERE uid=?").bind(row.uid).run();
     }
   }
