@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {parsePaymentText,transactionHash,mergeTransactions} from "../../../src/payment-engine.js";
 import worker from "../src/index.js";
 import {csvStatement,pdfStatement} from "../../../src/report-export.js";
+import {mergeAppState} from "../../../src/sync-core.js";
 const uid="firebase-user-sample";
 const smsText="HDFC Bank: Rs. 250.00 debited from A/c XX1234 on 19-12-2026. UPI Ref 123456789012.";
 const gmailText="HDFC Bank transaction alert: INR 250.00 debited from account ending 1234. UPI Ref 123456789012.";
@@ -76,4 +77,12 @@ test("PDF statement export returns a valid PDF with all pages for long statement
  assert.ok(pdf.includes("/Count 2"));
  assert.ok(pdf.includes("XCard Statement"));
  assert.ok(pdf.endsWith("%%EOF"));
+});
+
+test("offline Firebase state merge also fuses cross-channel copies by tx_hash",()=>{
+ const stamp=Date.parse("2026-12-19T10:30:00Z"),sms={id:"sms-1",amount:250,direction:"expense",timestamp:stamp,reference:"123456789012",source:"sms",status:"confirmed"},gmail={id:"gmail-1",amount:250,direction:"expense",timestamp:stamp,reference:"123456789012",source:"gmail",status:"confirmed"};
+ sms.tx_hash=transactionHash(uid,sms);gmail.tx_hash=transactionHash(uid,gmail);
+ const merged=mergeAppState({transactions:[sms]},{transactions:[gmail]});
+ assert.equal(merged.transactions.length,1);
+ assert.equal(merged.transactions[0].tx_hash,sms.tx_hash);
 });
