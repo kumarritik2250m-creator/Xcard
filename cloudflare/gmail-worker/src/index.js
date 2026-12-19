@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { handleXora } from "./xora.js";
 
 const FIREBASE_PROJECT = "xpord-8a5e5";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
@@ -72,9 +73,11 @@ async function checkState(state, secret) {
 async function verifyUser(request) {
   const auth=request.headers.get("Authorization")||"";
   if(!auth.startsWith("Bearer "))throw new Error("Missing Firebase sign-in");
-  const {payload}=await jwtVerify(auth.slice(7),GOOGLE_JWKS,{issuer:"https://securetoken.google.com/"+FIREBASE_PROJECT,audience:FIREBASE_PROJECT,algorithms:["RS256"]});
-  if(!payload.sub)throw new Error("Invalid Firebase account");
-  return payload;
+  try {
+    const {payload}=await jwtVerify(auth.slice(7),GOOGLE_JWKS,{issuer:"https://securetoken.google.com/"+FIREBASE_PROJECT,audience:FIREBASE_PROJECT,algorithms:["RS256"]});
+    if(!payload.sub)throw new Error("Invalid Firebase account");
+    return payload;
+  } catch(e) {throw new Error("Invalid Firebase sign-in")}
 }
 async function keyFromEnv(env) {
   const raw=unb64(env.GMAIL_TOKEN_ENCRYPTION_KEY||"");
@@ -124,6 +127,9 @@ function dateFromTimestamp(timestamp=Date.now()) {
   const value=Number(timestamp);
   return String(Math.floor((Number.isFinite(value)&&value>0?Math.min(value,Date.now()):Date.now())/1000));
 }
+const GMAIL_BATCH_SIZE=3;
+function uniqueMessageIds(values){return [...new Set((Array.isArray(values)?values:[]).filter(x=>typeof x==="string"&&x.trim()).map(x=>x.trim()))]}
+function takeMessageBatch(values,size=GMAIL_BATCH_SIZE){const queue=uniqueMessageIds(values);return {batch:queue.slice(0,size),remaining:queue.slice(size)}}
 function parseEmail(message) {
   const p=message.payload||{},headers=p.headers||[],subject=header(headers,"subject"),from=header(headers,"from"),date=header(headers,"date");
   const bank=bankSender(from);if(!bank)return null;
@@ -133,8 +139,10 @@ function parseEmail(message) {
   const suffixMatch=suffixText.match(/(?:ending|ends?\s+with|last\s*4(?:\s*digits?)?|(?:card|account|a\/c|acct)(?:\s*(?:no\.?|number))?)\s*[:#-]?\s*(?:[x*•]{2,}\s*)?(\d{4})\b/i) || suffixText.match(/(?:card|account|a\/c|acct)\s*(?:no\.?\s*)?[x*•]{2,}\s*(\d{4})\b/i);
   const accountHint=suffixMatch?(suffixMatch[1]||""):"";
   if(!accountHint)return null;
-  if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(subject+" "+from+" "+body))return null;
-  if(/otp|one.time.password|verification code|login alert|statement is ready/i.test(subject)&&!/(debited|credited|transaction|payment)/i.test(body))return null;
+  const signal=subject+" "+from+" "+body;
+  if(/\b(?:otp|one.time.password|verification code|login alert|statement is ready|failed|declined|unsuccessful|insufficient funds|payment request|collect request)\b/i.test(signal))return null;
+  if(/special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer|pre-approved loan/i.test(signal)&&!/(debited|credited|successful transaction|payment successful)/i.test(signal))return null;
+  if(!/(upi|transaction|debited|credited|payment|withdrawn|deposit|transfer|neft|imps|rtgs|paid|received|purchase|spent|refund)/i.test(signal))return null;
   const matches=[...body.matchAll(/(?:₹|\bINR\s*|\bRs\.?\s*)([\d,]+(?:\.\d{1,2})?)/gi),...body.matchAll(/([\d,]+(?:\.\d{1,2})?)\s*(?:INR|rupees)/gi)];
   if(!matches.length)return null;
   const amount=Number(matches[0][1].replace(/,/g,""));if(!Number.isFinite(amount)||amount<=0)return null;
@@ -155,11 +163,11 @@ async function saveMessage(uid,accessToken,messageId,env) {
 }
 async function syncOne(uid,conn,env) {
   const access=await getAccessToken(conn,env);
-  const pending=conn.pending_ids?JSON.parse(conn.pending_ids):[];
+  const pending=uniqueMessageIds(conn.pending_ids?JSON.parse(conn.pending_ids):[]);
   if(pending.length) {
-    const batch=pending.splice(0,3);
+    const {batch,remaining}=takeMessageBatch(pending);
     for(const id of batch)await saveMessage(uid,access,id,env);
-    await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(pending.length?JSON.stringify(pending):null,Date.now(),batch.length,batch.length,uid).run();
+    await env.DB.prepare("UPDATE gmail_connections SET pending_ids=?,last_batch_at=?,last_batch_count=?,scanned_total=scanned_total+?,last_error=NULL WHERE uid=?").bind(remaining.length?JSON.stringify(remaining):null,Date.now(),batch.length,batch.length,uid).run();
     return batch.length;
   }
   if(!conn.initial_complete) {
@@ -188,7 +196,7 @@ async function syncOne(uid,conn,env) {
     throw e;
   }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  const all=[...ids],batch=all.slice(0,3),remaining=all.slice(10);
+  const {batch,remaining}=takeMessageBatch([...ids]);
   for(const id of batch)await saveMessage(uid,access,id,env);
   const nextHistoryPage=page.nextPageToken||null;
   let newHistoryId=conn.history_id;
@@ -213,10 +221,11 @@ async function route(request,env) {
       const profile=await gmailFetch("/users/me/profile",access);
       await env.DB.prepare("INSERT INTO gmail_connections (uid,email,refresh_token,history_id,initial_history_id,initial_after,initial_complete,page_token,scanned_total,connected_at) VALUES (?,?,?,?,?,?,0,NULL,0,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email,refresh_token=excluded.refresh_token,history_id=excluded.history_id,initial_history_id=excluded.initial_history_id,initial_after=excluded.initial_after,initial_complete=0,page_token=NULL,scanned_total=0,connected_at=excluded.connected_at,last_error=NULL").bind(state.uid,profile.emailAddress,await encrypt(tokens.refresh_token,env),profile.historyId||null,profile.historyId||null,dateFromTimestamp(state.registeredAt),Date.now()).run();
       return Response.redirect("xcard://gmail-connected?status=connected",302);
-    } catch(e) {console.error("Gmail OAuth callback failed",e.message);return Response.redirect("xcard://gmail-connected?status=error",302);}
+    } catch(e) {console.error("Gmail OAuth callback failed",e.status||"oauth_error");return Response.redirect("xcard://gmail-connected?status=error",302);}
   }
   try {
     const user=await verifyUser(request);
+    if(path==="/xoraAgent"&&request.method==="POST")return await handleXora(request,env);
     if(path==="/gmailAuthUrl"&&request.method==="POST") {
       const body=await request.json().catch(()=>({}));
       const state=await makeState(user.sub,env.GMAIL_STATE_SECRET,body.registeredAt);
@@ -255,16 +264,16 @@ async function route(request,env) {
     if(path==="/gmailDisconnect"&&request.method==="POST") {
       const row=await env.DB.prepare("SELECT refresh_token FROM gmail_connections WHERE uid=?").bind(user.sub).first();
       if(row) {
-        try {const refresh=await decrypt(row.refresh_token,env);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:refresh})});}catch(e){console.warn("Gmail token revoke failed",e.message);}
+        try {const refresh=await decrypt(row.refresh_token,env);await fetch("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token:refresh})});}catch(e){console.warn("Gmail token revoke failed",e.status||"revoke_error");}
         await env.DB.prepare("DELETE FROM gmail_connections WHERE uid=?").bind(user.sub).run();
       }
       return json({connected:false},200,headers);
     }
     return json({error:"Not found"},404,headers);
   } catch(e) {
-    console.error("Gmail Worker request failed",e.message);
-    const status=/Firebase|sign-in|Invalid|expired|JWT|token/i.test(e.message)?401:500;
-    return json({error:e.message||"Internal error"},status,headers);
+    const status=/Firebase|sign-in|Invalid|expired|JWT|token/i.test(String(e.message||""))?401:500;
+    console.error("Gmail Worker request failed",status,e.status||"request_error");
+    return json({error:status===401?"Authentication required":"Request failed"},status,headers);
   }
 }
 export default {
@@ -276,8 +285,8 @@ export default {
     if(!conn)return;
     try {await syncOne(row.uid,conn,env);}
     catch(e) {
-      console.error("Scheduled Gmail sync failed",e.message);
-      await env.DB.prepare("UPDATE gmail_connections SET last_error=? WHERE uid=?").bind(String(e.message||e).slice(0,240),row.uid).run();
+      console.error("Scheduled Gmail sync failed",e.status||"sync_error");
+      await env.DB.prepare("UPDATE gmail_connections SET last_error=? WHERE uid=?").bind("Scheduled sync failed",row.uid).run();
       if(e.status===401||e.status===403)await env.DB.prepare("UPDATE gmail_connections SET connected=0 WHERE uid=?").bind(row.uid).run();
     }
   }
