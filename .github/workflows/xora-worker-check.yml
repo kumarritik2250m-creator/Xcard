@@ -6,6 +6,8 @@ on:
       - xora-preview
     paths:
       - "cloudflare/gmail-worker/**"
+      - "index.html"
+      - "src/**/*.js"
       - ".github/workflows/xora-worker-check.yml"
   workflow_dispatch:
 
