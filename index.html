@@ -455,7 +455,7 @@ function seed(){
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
+function persist(){try{var uid=window.XN&&XN.user&&XN.user()&&XN.user().uid;if(uid)(S.transactions||[]).forEach(function(t){var d=new Date(Number(t.timestamp)||Date.parse(t.date||'')||0),day=Number.isFinite(d.getTime())?d.toISOString().slice(0,10):'';t.tx_hash=[uid,Math.round((Number(t.amount)||0)*100),t.direction==='income'?'income':'expense',day,String(t.reference||t.accountHint||t.account||'').replace(/\\s+/g,'').toLowerCase()].join('|')});localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
 function save(){persist();if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
 var txf='all', view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
