@@ -1080,7 +1080,8 @@ function render(){
   if(view==='home'){
     $('#q').addEventListener('input',function(e){search=e.target.value;$('#txlist').innerHTML=txHTML(search)});
   }
-  if(view==='report'){ $('#report-from').addEventListener('change',function(e){reportFrom=e.target.value;renderQuiet()}); $('#report-to').addEventListener('change',function(e){reportTo=e.target.value;renderQuiet()}); }\n  if(view==='profile'){
+  if(view==='report'){ $('#report-from').addEventListener('change',function(e){reportFrom=e.target.value;renderQuiet()}); $('#report-to').addEventListener('change',function(e){reportTo=e.target.value;renderQuiet()}); }
+  if(view==='profile'){
     var pn=$('#pname');
     if(pn)pn.addEventListener('input',function(){
       S.name=pn.value.trim()||'Xcard User';
