@@ -13,7 +13,7 @@ import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
-import {parsePaymentText,mergeTransactions,matchesSavedAccount} from './payment-engine.js';
+import {parsePaymentText,mergeTransactions,matchesSavedAccount,transactionHash} from './payment-engine.js';
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
@@ -25,6 +25,7 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 function attachSavedAccount(tx,state=A().get()){
+ const uid=auth&&auth.currentUser&&auth.currentUser.uid;if(uid)tx.tx_hash=transactionHash(uid,tx);
  if(!tx||!tx.accountHint)return tx;
  const suffix=String(tx.accountHint).slice(-4);
  const bank=(state.banks||[]).find(x=>String(x.last4||x.acc||'').replace(/\D/g,'').slice(-4)===suffix);
@@ -322,6 +323,7 @@ async function loadWholeApp(){
 
 // ---- Gmail OAuth connection + server-side background transaction sync
 const GMAIL_API='https://xcard-gmail-backend.kumarritik2250m.workers.dev';
+const XORA_AGENT_URL=GMAIL_API+'/xoraAgent';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function clearGmailOverlay(){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}}
 function gmailNotice(message){if(window.XN&&XN.toast)XN.toast(message);else console.warn(message)}
@@ -427,6 +429,14 @@ async function disconnectGmail(){
 let notificationSyncing=false,notificationAgain=false;
 window.XN={
   canScan:true,cloud,user,
+  async xoraCall(body){
+    const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
+    const token=await u.getIdToken(true);
+    const response=await fetch(XORA_AGENT_URL,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    let data={};try{data=await response.json()}catch(e){}
+    if(!response.ok)throw new Error(data.error||('Xora server error '+response.status));
+    return data;
+  },
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
