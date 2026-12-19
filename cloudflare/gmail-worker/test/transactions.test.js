@@ -15,7 +15,7 @@ test("SMS + Gmail + manual versions of one payment deduplicate to one canonical 
  const records=[sms,gmail,manual].map(t=>({...t,tx_hash:transactionHash(uid,t)}));
  assert.equal(new Set(records.map(t=>t.tx_hash)).size,1);
  assert.equal(mergeTransactions([],records).length,1);
- assert.match(records[0].tx_hash,/^firebase-user-sample\\|250\\.00\\|expense\\|\\d{4}-\\d{2}-\\d{2}\\|123456789012$/);
+ assert.match(records[0].tx_hash,/^firebase-user-sample\|250\.00\|expense\|\d{4}-\d{2}-\d{2}\|123456789012$/);
 });
 test("OTP, promotional and failed alerts are rejected",()=>{
  assert.equal(parsePaymentText("Your OTP is 123456. Do not share it.",{source:"sms"}),null);
