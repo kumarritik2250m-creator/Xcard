@@ -427,6 +427,7 @@ async function disconnectGmail(){
 let notificationSyncing=false,notificationAgain=false;
 window.XN={
   canScan:true,cloud,user,
+  async xoraCall(body){return await gmailApi("xoraAgent","POST",body)},
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
