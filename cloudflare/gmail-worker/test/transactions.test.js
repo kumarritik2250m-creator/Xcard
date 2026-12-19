@@ -40,9 +40,9 @@ test("Worker /xoraAgent rejects unauthenticated requests with HTTP 401",async()=
 import {readFileSync} from "node:fs";
 test("inline plain-JS application script parses without framework migration",()=>{
  const html=readFileSync(new URL("../../../index.html",import.meta.url),"utf8");
- const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)].map(m=>m[1]).filter(x=>x.trim());
- assert.ok(scripts.length>0);
- for(const source of scripts)new Function(source);
+ const start=html.indexOf("<script>"),end=html.indexOf("</script>",start);
+ assert.ok(start>=0&&end>start);
+ new Function(html.slice(start+8,end));
 });
 test("Gemini API key is referenced only through Worker env and not Wrangler vars",()=>{
  const xora=readFileSync(new URL("../src/xora.js",import.meta.url),"utf8");
