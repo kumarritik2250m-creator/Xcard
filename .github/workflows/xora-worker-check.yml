@@ -1,0 +1,35 @@
+name: Xora Worker validation
+
+on:
+  push:
+    branches:
+      - xora-preview
+    paths:
+      - "cloudflare/gmail-worker/**"
+      - ".github/workflows/xora-worker-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/gmail-worker
+    steps:
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
+        with:
+          ref: xora-preview
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Worker dependencies
+        run: npm install
+      - name: Check Worker JavaScript syntax
+        run: npm run check
+      - name: Build Worker bundle without deploying
+        run: npx wrangler deploy --dry-run --outdir=dist
