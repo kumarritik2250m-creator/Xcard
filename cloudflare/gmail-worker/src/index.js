@@ -225,7 +225,7 @@ async function route(request,env) {
   }
   try {
     const user=await verifyUser(request);
-    if(path==="/xoraAgent"&&request.method==="POST")return await handleXora(request,env);
+    if(path==="/xoraAgent"&&request.method==="POST")return await handleXora(request,env,headers);
     if(path==="/gmailAuthUrl"&&request.method==="POST") {
       const body=await request.json().catch(()=>({}));
       const state=await makeState(user.sub,env.GMAIL_STATE_SECRET,body.registeredAt);
