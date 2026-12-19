@@ -110,6 +110,7 @@ export function normalizeManual(t={}) {
 export function mergeTransactions(existing=[],incoming=[],accounts=null) {
  const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
  const same=(a,b)=>{
+  if(a.tx_hash&&b.tx_hash&&a.tx_hash===b.tx_hash)return true;
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
   if(ar&&br){
    if(ar!==br)return false;
