@@ -1184,7 +1184,10 @@ app.addEventListener('click',function(e){
     case 'txRev':closeModal();txSet(t.dataset.id,'reversed');break;
     case 'txEdit':txEdit(t.dataset.id);break;
     case 'txDel':if(confirm('Delete this transaction permanently from this device and cloud backup?')){if(window.XN&&XN.markTransactionDeleted)XN.markTransactionDeleted(t.dataset.id);S.transactions=(S.transactions||[]).filter(function(x){return x.id!==t.dataset.id});closeModal();save();render();toast('Transaction deleted permanently')}break;
-    case 'report':view='report';closeModal();render();break;\n    case 'reportBack':view='home';render();break;\n    case 'reportFormat':reportFormat=t.dataset.format;renderQuiet();break;\n    case 'downloadStatement':downloadStatement();break;
+    case 'report':view='report';closeModal();render();break;
+    case 'reportBack':view='home';render();break;
+    case 'reportFormat':reportFormat=t.dataset.format;renderQuiet();break;
+    case 'downloadStatement':downloadStatement();break;
     case 'importSms':importSmsForm();break;
     case 'paymentSetup':
       if(window.XN&&XN.enablePaymentTracking)XN.enablePaymentTracking().then(function(){toast('Enable XCard in notification access settings, then return here')});
