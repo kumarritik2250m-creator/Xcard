@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parsePaymentText,transactionHash,mergeTransactions} from "../../../src/payment-engine.js";
 import worker from "../src/index.js";
+import {csvStatement,pdfStatement} from "../../../src/report-export.js";
 const uid="firebase-user-sample";
 const smsText="HDFC Bank: Rs. 250.00 debited from A/c XX1234 on 19-12-2026. UPI Ref 123456789012.";
 const gmailText="HDFC Bank transaction alert: INR 250.00 debited from account ending 1234. UPI Ref 123456789012.";
@@ -57,4 +58,22 @@ test("Worker logging does not print raw email bodies or credential fields",()=>{
  assert.equal(source.includes('console.error("Gmail Worker request failed",e.message'),false);
  assert.equal(source.includes('console.error("Scheduled Gmail sync failed",e.message'),false);
  assert.equal(source.includes('console.error("Xora Gemini request failed",r.status,data.error'),false);
+});
+
+test("CSV statement export contains filtered transaction rows and safe masked account fields",()=>{
+ const csv=csvStatement([{timestamp:Date.parse("2026-12-19T10:00:00Z"),direction:"expense",amount:250,counterparty:"Cafe",category:"Food",accountHint:"1234",reference:"UTR12345678",source:"gmail"}],{from:"2026-12-01",to:"2026-12-19"});
+ assert.ok(csv.startsWith("\\uFEFF"));
+ assert.ok(csv.includes('"Date","Direction","Amount INR"'));
+ assert.ok(csv.includes('"250.00"'));
+ assert.ok(csv.includes('"1234"'));
+ assert.ok(csv.includes('"UTR12345678"'));
+ assert.ok(!csv.includes("CVV")&&!csv.includes("PIN")&&!csv.includes("OTP"));
+});
+test("PDF statement export returns a valid PDF with all pages for long statements",()=>{
+ const rows=Array.from({length:50},(_,i)=>({timestamp:Date.parse("2026-12-01T10:00:00Z")+i*60000,direction:i%2?"expense":"income",amount:100+i,counterparty:"Test merchant "+i,category:"Other"}));
+ const pdf=pdfStatement(rows,{from:"2026-12-01",to:"2026-12-19"});
+ assert.ok(pdf.startsWith("%PDF-1.4"));
+ assert.ok(pdf.includes("/Count 2"));
+ assert.ok(pdf.includes("XCard Statement"));
+ assert.ok(pdf.endsWith("%%EOF"));
 });
