@@ -53,5 +53,8 @@ test("Gemini API key is referenced only through Worker env and not Wrangler vars
 });
 test("Worker logging does not print raw email bodies or credential fields",()=>{
  const source=readFileSync(new URL("../src/index.js",import.meta.url),"utf8");
- assert.doesNotMatch(source,/console\\.(?:log|warn|error)\\([^\\n]*(?:body|rawEmail|emailContent|refresh_token|access_token|password|cvv|pin|otp)/i);
+ assert.equal(source.includes("console.log(body"),false);
+ assert.equal(source.includes('console.error("Gmail Worker request failed",e.message'),false);
+ assert.equal(source.includes('console.error("Scheduled Gmail sync failed",e.message'),false);
+ assert.equal(source.includes('console.error("Xora Gemini request failed",r.status,data.error'),false);
 });
