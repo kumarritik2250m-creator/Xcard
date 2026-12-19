@@ -43,6 +43,7 @@ export function matchesSavedAccount(suffix,state={}) {
 }
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
+export function transactionHash(userId,t={}){const ref=String(t.reference||"").replace(/\s+/g,"").toLowerCase();if(!ref)return "";const amount=(Number(t.amount)||0).toFixed(2);const type=t.direction==="income"?"income":"expense";const date=new Date(Number(t.timestamp)||Date.parse(t.date||"")||0);const day=Number.isFinite(date.getTime())?date.toISOString().slice(0,10):"";return [String(userId||""),amount,type,day,ref].join("|")}
 function hashText(value=""){
  let a=2166136261,b=2246822519;
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
@@ -109,6 +110,7 @@ export function normalizeManual(t={}) {
 export function mergeTransactions(existing=[],incoming=[],accounts=null) {
  const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
  const same=(a,b)=>{
+  if(a.reference&&b.reference&&a.tx_hash&&b.tx_hash&&a.tx_hash===b.tx_hash)return true;
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
   if(ar&&br){
    if(ar!==br)return false;
