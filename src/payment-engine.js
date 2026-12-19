@@ -43,7 +43,7 @@ export function matchesSavedAccount(suffix,state={}) {
 }
 const categories=[["Food",/zomato|swiggy|restaurant|cafe|food|domino|pizza/i],["Shopping",/amazon|flipkart|myntra|shopping|meesho/i],["Transport",/uber|ola|rapido|petrol|fuel|metro|railway/i],["Bills",/electricity|bill|recharge|broadband|gas|water/i],["Transfer",/upi|transfer|sent|received|credited|debited/i]];
 export function categorize(text=""){return (categories.find(([,re])=>re.test(text))||["Other"])[0]}
-export function transactionHash(userId,t={}){const amount=Math.round((Number(t.amount)||0)*100);const type=t.direction==="income"?"income":"expense";const date=new Date(Number(t.timestamp)||Date.parse(t.date||"")||0);const day=Number.isFinite(date.getTime())?date.toISOString().slice(0,10):"";const ref=String(t.reference||t.accountHint||t.account||"").replace(/\s+/g,"").toLowerCase();return [String(userId||""),amount,type,day,ref].join("|")}
+export function transactionHash(userId,t={}){const amount=Math.round((Number(t.amount)||0)*100);const type=t.direction==="income"?"income":"expense";const date=new Date(Number(t.timestamp)||Date.parse(t.date||"")||0);const day=Number.isFinite(date.getTime())?date.toISOString().slice(0,10):"";const suffix=String(t.accountHint||t.last4||t.account||"").replace(/\D/g,"").slice(-4);const ref=String(t.reference||suffix).replace(/\s+/g,"").toLowerCase();return [String(userId||""),amount,type,day,ref].join("|")}
 function hashText(value=""){
  let a=2166136261,b=2246822519;
  for(let i=0;i<value.length;i++){const c=value.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,3266489917)}
