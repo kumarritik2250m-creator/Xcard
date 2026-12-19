@@ -36,3 +36,22 @@ test("Worker /xoraAgent rejects unauthenticated requests with HTTP 401",async()=
  assert.equal(response.status,401);
  assert.deepEqual(await response.json(),{error:"Authentication required"});
 });
+
+import {readFileSync} from "node:fs";
+test("inline plain-JS application script parses without framework migration",()=>{
+ const html=readFileSync(new URL("../../../index.html",import.meta.url),"utf8");
+ const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)].map(m=>m[1]).filter(x=>x.trim());
+ assert.ok(scripts.length>0);
+ for(const source of scripts)new Function(source);
+});
+test("Gemini API key is referenced only through Worker env and not Wrangler vars",()=>{
+ const xora=readFileSync(new URL("../src/xora.js",import.meta.url),"utf8");
+ const wrangler=readFileSync(new URL("../wrangler.toml",import.meta.url),"utf8");
+ assert.match(xora,/env\\.GEMINI_API_KEY/);
+ assert.doesNotMatch(wrangler,/GEMINI_API_KEY\\s*=/);
+ assert.match(wrangler,/GEMINI_MODEL\\s*=/);
+});
+test("Worker logging does not print raw email bodies or credential fields",()=>{
+ const source=readFileSync(new URL("../src/index.js",import.meta.url),"utf8");
+ assert.doesNotMatch(source,/console\\.(?:log|warn|error)\\([^\\n]*(?:body|rawEmail|emailContent|refresh_token|access_token|password|cvv|pin|otp)/i);
+});
