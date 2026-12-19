@@ -19,7 +19,7 @@ input{font:inherit;color:inherit;border:0;outline:0;background:none;width:100%;m
 svg{display:block}
 #app{position:relative;width:100%;max-width:430px;height:100%;margin:0 auto;overflow:hidden;background:var(--paper)}
 @media(min-width:520px){#app{height:min(100%,880px);margin-top:max(0px,calc((100% - 880px)/2));border-radius:36px;box-shadow:0 0 0 1px #1b1e33,0 30px 80px #0008}}
-.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding-bottom:120px;scrollbar-width:none}
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding-bottom:140px;scrollbar-width:none}
 .screen::-webkit-scrollbar{display:none}
 #pull-refresh{position:absolute;z-index:1000;top:env(safe-area-inset-top,8px);left:50%;transform:translate(-50%,-150%);opacity:0;pointer-events:none;display:flex;align-items:center;gap:8px;padding:9px 15px;border-radius:999px;background:#101a43;color:#fff;font-size:12px;font-weight:700;box-shadow:0 6px 22px #0003;transition:transform .18s,opacity .18s}
 #pull-refresh.show{opacity:1;transform:translate(-50%,8px)}
@@ -540,18 +540,18 @@ function txHTML(q){
   if(!rows.length)return '<div class="none">'+(q?'No transactions match your search.':'No transactions yet. Add one manually or enable payment notifications.')+'</div>';
   var groups=[],cur=null;
   rows.forEach(function(t){var d=new Date(t.timestamp||Date.now()),k=d.toDateString();if(!cur||cur.k!==k){cur={k:k,d:d,rows:[],i:0,o:0};groups.push(cur)}cur.rows.push(t);if(t.status!=='failed'&&t.status!=='reversed'){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')cur.i+=a;else cur.o+=a}});
-  var ST={detected:['Detected','wait'],pending:['Pending','wait'],confirmed:['Confirmed','ok'],failed:['Failed','bad'],reversed:['Reversed','bad']};
+  var ST={};
   return groups.map(function(g){
     var head='<div class="day"><span>'+esc(dayLabel(g.d))+'</span><span class="dsum">'+(g.i?'<b class="in">+'+money(g.i)+'</b>':'')+(g.o?'<b>−'+money(g.o)+'</b>':'')+'</span></div>';
     return head+g.rows.map(function(t){
       var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=partyName(t,incoming);
       var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=(t.sources&&t.sources.length>1)?t.sources.join(' + '):srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4);
       var line2=[bank,account?'•••• '+account:'',t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · ');
-      var st=ST[t.status||'confirmed']||ST.confirmed,ref=t.reference?String(t.reference):'';
+      var ref=t.reference?String(t.reference):'';
       return '<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic '+(incoming?'in':'out')+'">'+(incoming?'↙':'↗')+'</div><div class="m"><b>'+esc(label)+'</b>'
         +(line2?'<small>'+esc(line2)+'</small>':'')
         +'<span class="tx-time">'+esc(time)+' · '+esc(source)+(ref?' · UTR '+esc(ref):'')+'</span></div>'
-        +'<div class="tv"><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div><span class="chip '+st[1]+'">'+(st[1]==='ok'?'✓ ':'')+st[0]+'</span>'+(t.dupHint?'<span class="chip wait">Possible duplicate</span>':'')+'</div></div>';
+        +'<div class="tv"><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div></div>';
     }).join('');
   }).join('');
 }
@@ -575,7 +575,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div>'
    +'<div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Recorded income · expenses</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(summary.pendingCount?'<small class="pendnote">'+summary.pendingCount+' detected payment'+(summary.pendingCount>1?'s':'')+' not confirmed yet · tap one to confirm</small>':'')+'</div>'
+   +'<div class="spend"><small>Net balance</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
