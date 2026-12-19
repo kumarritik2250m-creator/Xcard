@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 FIREBASE_PROJECT_ID = "xpord-8a5e5"
+GEMINI_MODEL = "gemini-2.5-flash"
 GOOGLE_REDIRECT_URI = "https://xcard-gmail-backend.kumarritik2250m.workers.dev/gmailOAuthCallback"
 
 [[d1_databases]]
