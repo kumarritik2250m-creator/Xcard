@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parsePaymentText,transactionHash,mergeTransactions} from "../../../src/payment-engine.js";
+import worker from "../src/index.js";
 const uid="firebase-user-sample";
 const smsText="HDFC Bank: Rs. 250.00 debited from A/c XX1234 on 19-12-2026. UPI Ref 123456789012.";
 const gmailText="HDFC Bank transaction alert: INR 250.00 debited from account ending 1234. UPI Ref 123456789012.";
@@ -27,4 +28,11 @@ test("different user, amount, type, date or reference produce different hashes",
  assert.notEqual(transactionHash(uid,{...base,direction:"income"}),h);
  assert.notEqual(transactionHash(uid,{...base,timestamp:base.timestamp+86400000}),h);
  assert.notEqual(transactionHash(uid,{...base,reference:"999999999999"}),h);
+});
+
+test("Worker /xoraAgent rejects unauthenticated requests with HTTP 401",async()=>{
+ const request=new Request("https://worker.test/xoraAgent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:"smoke test"})});
+ const response=await worker.fetch(request,{});
+ assert.equal(response.status,401);
+ assert.deepEqual(await response.json(),{error:"Authentication required"});
 });
