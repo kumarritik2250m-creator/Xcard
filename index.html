@@ -213,6 +213,7 @@ svg{display:block}
 .set{display:flex;align-items:center;justify-content:space-between;background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 1px 0 var(--line);margin-top:10px;font-size:14px;font-weight:600;text-align:left;width:100%}
 .set small{display:block;color:var(--muted);font-weight:500;font-size:12px;margin-top:2px}
 .tg{width:46px;height:28px;border-radius:99px;background:#d3d6e6;position:relative;transition:background .2s;flex:none}.tg:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0003}.tg.on{background:#2f4fe8}.tg.on:after{transform:translateX(18px)}
+.pn-row{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:12px 14px;margin-top:10px;background:#fff;border:1px solid #efedf8;border-radius:18px;text-align:left}.pn-bell{width:44px;height:44px;border-radius:12px;background:#f3f4f6;color:#334155;display:grid;place-items:center;flex:none}.pn-bell svg{width:21px;height:21px}.pn-row-copy{flex:1;min-width:0}.pn-row-copy b{display:block;font-size:14px;font-weight:700}.pn-row-copy small{display:block;color:#8b90a6;font-size:11.5px;margin-top:3px}.pn-chevron{font-size:24px;color:#94a3b8}.pn-screen{background:#fff;padding-bottom:calc(160px + env(safe-area-inset-bottom,0px))}.pn-head{display:flex;align-items:center;gap:12px;padding:max(16px,env(safe-area-inset-top)) 20px 18px}.pn-head h1{margin:0;font-size:20px;font-weight:700;flex:1}.pn-section{margin:12px 20px 0;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em}.pn-list{margin:10px 20px 0;border:1px solid #eceef2;border-radius:20px;padding:4px 14px;background:#fff}.pn-setting{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:76px;border-bottom:1px solid #f0f1f3}.pn-setting:last-child{border-bottom:0}.pn-setting-copy{min-width:0;flex:1}.pn-setting-copy b{display:block;font-size:14px;font-weight:700;color:#111827}.pn-setting-copy small{display:block;font-size:12px;color:#64748b;margin-top:4px;line-height:1.4}.pn-switch{width:46px;height:28px;border-radius:99px;background:#cbd5e1;position:relative;flex:none;transition:background .18s}.pn-switch:after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .18s}.pn-switch.on{background:#059669}.pn-switch.on:after{transform:translateX(18px)}.pn-language{display:flex;align-items:center;gap:8px;color:#0284c7;font-size:13px;font-weight:700;white-space:nowrap}.pn-test{display:block;width:calc(100% - 40px);height:52px;margin:22px 20px 0;border-radius:16px;background:#111827;color:#fff;font-size:14px;font-weight:700}.pn-hint{margin:12px 22px;color:#94a3b8;font-size:11px;line-height:1.5}.pn-sheet-backdrop{position:fixed;inset:0;z-index:10020;background:#0f172a66;display:flex;align-items:flex-end;justify-content:center}.pn-sheet{width:100%;max-width:430px;background:#fff;border-radius:24px 24px 0 0;padding:22px 20px calc(24px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px #0002}.pn-sheet h3{margin:0 0 14px;font-size:18px}.pn-lang-option{width:100%;display:flex;justify-content:space-between;align-items:center;padding:16px 4px;border-top:1px solid #eef0f3;font-size:14px;font-weight:600;text-align:left}
 .note{margin:18px 20px 0;color:var(--muted);font-size:12px;line-height:1.55;display:flex;gap:10px}
 .mini-btn{height:34px;padding:0 14px;border-radius:99px;background:#05060d;color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0}
 
@@ -730,6 +731,7 @@ function profileHTML(){
    +'<div class="pad" style="text-align:center;margin-top:6px"><div class="av big google-avatar" id="avbig">'+avatar+'</div><label class="fld" style="margin-top:18px;text-align:left"><small>Your name</small><input id="pname" value="'+esc(displayName)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div>'
    +'<div class="stats"><div><b>'+S.cards.length+'</b><small>Cards</small></div><div><b>'+S.banks.length+'</b><small>Bank accounts</small></div></div>'
    +acctHTML()+'<div class="sec"><span>Settings</span></div><div class="list">'
+   +'<button class="pn-row" data-act="openNotifications"><span class="pn-bell">'+I.bell+'</span><span class="pn-row-copy"><b>Payment Notifications</b><small>Manage payment alerts and voice</small></span><span class="pn-chevron">›</span></button>'
    +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
    +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
    +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
@@ -738,9 +740,22 @@ function profileHTML(){
     +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
    +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
+function paymentNotificationsHTML(){
+ var p=window.XN&&XN.notificationPrefs?XN.notificationPrefs():{lockScreen:true,voice:true,lang:'en-IN'};
+ return '<div class="screen pn-screen" id="scr"><header class="pn-head"><button class="rb" style="background:#f3f4f6;color:#111827;box-shadow:none" data-act="pnBack" aria-label="Back">'+I.back+'</button><h1>Payment Notifications</h1></header><div class="pn-section">NOTIFICATIONS</div><div class="pn-list">'
+ +'<button class="pn-setting" data-act="pnToggle" data-key="lockScreen" aria-pressed="'+!!p.lockScreen+'"><span class="pn-setting-copy"><b>Lock screen notification</b><small>Get payments alerts on the lock screen</small></span><span class="pn-switch'+(p.lockScreen?' on':'')+'"></span></button>'
+ +'<button class="pn-setting" data-act="pnToggle" data-key="voice" aria-pressed="'+!!p.voice+'"><span class="pn-setting-copy"><b>Voice notification</b><small>Get sound alerts</small></span><span class="pn-switch'+(p.voice?' on':'')+'"></span></button>'
+ +'<button class="pn-setting" data-act="pnLanguage"><span class="pn-setting-copy"><b>Notification Language</b><small>Language for your voice notifications</small></span><span class="pn-language">'+(p.lang==='hi-IN'?'Hindi':'English')+' ›</span></button></div><button class="pn-test" data-act="pnTest">Test alert</button><p class="pn-hint">Test alert previews the notification and voice settings currently enabled on this device.</p></div>';
+}
+function openNotificationLanguage(){
+ var p=window.XN&&XN.notificationPrefs?XN.notificationPrefs():{lang:'en-IN'},m=document.createElement('div');m.className='pn-sheet-backdrop';
+ m.innerHTML='<section class="pn-sheet" role="dialog" aria-modal="true" aria-label="Notification language"><h3>Notification Language</h3><button class="pn-lang-option" data-lang="en-IN">English (India) <span>'+(p.lang==='en-IN'?'Selected':'')+'</span></button><button class="pn-lang-option" data-lang="hi-IN">Hindi <span>'+(p.lang==='hi-IN'?'Selected':'')+'</span></button><button class="pn-lang-option" data-act="pnDismiss" style="justify-content:center;color:#64748b">Cancel</button></section>';
+ m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="pnDismiss"]')){m.remove();return}var b=e.target.closest('[data-lang]');if(b){if(window.XN&&XN.setNotificationPreference)XN.setNotificationPreference('lang',b.dataset.lang);m.remove();renderQuiet()}});
+ document.body.appendChild(m);
+}
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
-  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'<button data-act="scan" aria-label="Add card">'+I.scan+'<span>Scan</span></button></div><button class="scan xora-open" data-act="xora" aria-label="Open Xora AI"><img src="/xora-brain.jpg" alt="Xora AI" width="40" height="40" style="object-fit:contain;mix-blend-mode:multiply;clip-path:circle(43% at 50% 50%)"></button></div>';
+  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'<button data-act="scan" aria-label="Add card">'+I.scan+'<span>Scan</span></button></div>'+(view==='notifications'?'':'<button class="scan xora-open" data-act="xora" aria-label="Open Xora AI"><img src="/xora-brain.jpg" alt="Xora AI" width="40" height="40" style="object-fit:contain;mix-blend-mode:multiply;clip-path:circle(43% at 50% 50%)"></button>')+'</div>';
 }
 
 /* ---------- add card ---------- */
@@ -1072,7 +1087,7 @@ function softRefresh(){
 }
 function render(){
   app.classList.toggle('quiet',quietNext);
-  var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():view==='report'?reportPageHTML():addHTML();
+  var h=view==='home'?homeHTML():view==='cards'?cardsHTML():view==='bank'?bankHTML():view==='profile'?profileHTML():view==='notifications'?paymentNotificationsHTML():view==='report'?reportPageHTML():addHTML();
   var ov=$('#ovl'),mk=$('#mask');
   app.innerHTML='<div id="pull-refresh"><span class="pull-wheel"></span><span class="pull-label">Pull to refresh</span></div>'+h+(view==='add'||view==='report'?'':navHTML());
   if(ov)app.appendChild(ov);
@@ -1161,6 +1176,11 @@ app.addEventListener('click',function(e){
   var a=t.dataset.act;
   switch(a){
     case 'go':view=t.dataset.v;closeModal();render();break;
+    case 'openNotifications':view='notifications';render();break;
+    case 'pnBack':view='profile';render();break;
+    case 'pnToggle':if(window.XN&&XN.setNotificationPreference){var pk=t.dataset.key,pv=!XN.notificationPrefs()[pk];XN.setNotificationPreference(pk,pv).then(function(ok){if(!ok)toast('Notification permission was not granted');render()})}else toast('Payment notifications are available in the Android app');break;
+    case 'pnLanguage':openNotificationLanguage();break;
+    case 'pnTest':if(window.XN&&XN.testPaymentNotification)XN.testPaymentNotification().then(function(){toast('Test alert sent')}).catch(function(e){toast(e.message||'Test alert failed')});else toast('Payment notifications are available in the Android app');break;
     case 'legal':legalModal('index');break;
     case 'legalPage':legalModal(t.dataset.v);break;
     case 'legalEmail':window.location.href='mailto:'+LEGAL_SUPPORT_EMAIL+'?subject='+encodeURIComponent('XCard Support Request');break;
@@ -1231,7 +1251,7 @@ app.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
 
-window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();softRefresh()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];persist();renderQuiet()},hydrate:function(sec){(S.cards||[]).forEach(function(c){var x=sec.cards&&sec.cards[c.id];if(x)Object.assign(c,x)});(S.banks||[]).forEach(function(b){var x=sec.banks&&sec.banks[b.id];if(x)Object.assign(b,x)});renderQuiet()},persist:persist,reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}if(window.XN&&XN.wipe)XN.wipe();view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view==='report'){view='home';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()},rerender:function(){renderQuiet()}};
+window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();softRefresh()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];persist();renderQuiet()},hydrate:function(sec){(S.cards||[]).forEach(function(c){var x=sec.cards&&sec.cards[c.id];if(x)Object.assign(c,x)});(S.banks||[]).forEach(function(b){var x=sec.banks&&sec.banks[b.id];if(x)Object.assign(b,x)});renderQuiet()},persist:persist,reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}if(window.XN&&XN.wipe)XN.wipe();view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view==='report'){view='home';render();return true}if(view==='notifications'){view='profile';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()},rerender:function(){renderQuiet()}};
 render();
 })();
 </script>
