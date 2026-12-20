@@ -2,7 +2,7 @@ name: Build Xcard APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, security-hardening, feat/gmail-transaction-import, feature/gmail-auto-sync-v2, xora-preview]
+    branches: [main, security-hardening, feat/gmail-transaction-import, feature/gmail-auto-sync-v2, xora-preview, feature/payment-notifications]
     paths-ignore: ['**.md', 'docs/**', '.github/ISSUE_TEMPLATE/**', '.github/pull_request_template.md']
   pull_request:
     branches: [main]
