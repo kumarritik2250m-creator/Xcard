@@ -2,6 +2,7 @@ import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
 const KS=registerPlugin('XcardKeystore');
 import {App} from '@capacitor/app';
+import {LocalNotifications} from '@capacitor/local-notifications';
 import {Browser} from '@capacitor/browser';
 import {Camera,CameraResultType,CameraSource} from '@capacitor/camera';
 import {TextRecognition} from '@capacitor-mlkit/text-recognition';
@@ -24,6 +25,23 @@ const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
 let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
+
+const NOTIF_PREF_KEY='xcard_notif_prefs',ALERTED_KEY='xcard_notif_alerted_txids';
+const defaultNotifPrefs={lockScreen:true,voice:true,lang:'en-IN'};
+function readNotifPrefs(){try{return {...defaultNotifPrefs,...JSON.parse(localStorage.getItem(NOTIF_PREF_KEY)||'{}')}}catch(e){return {...defaultNotifPrefs}}}
+let notifPrefs=readNotifPrefs(),alertedTxIds=new Set();
+try{alertedTxIds=new Set(JSON.parse(localStorage.getItem(ALERTED_KEY)||'[]').map(String))}catch(e){}
+function saveNotifPrefs(){localStorage.setItem(NOTIF_PREF_KEY,JSON.stringify(notifPrefs))}
+function saveAlerted(){localStorage.setItem(ALERTED_KEY,JSON.stringify([...alertedTxIds].slice(-2000)))}
+async function ensurePaymentChannel(){let p=await LocalNotifications.checkPermissions();if(p.display!=='granted')p=await LocalNotifications.requestPermissions();if(p.display!=='granted')throw new Error('Notification permission not granted');if(Capacitor.getPlatform()==='android')await LocalNotifications.createChannel({id:'xcard_payments',name:'XCard payments',description:'New credit and debit payment alerts',importance:5,visibility:1,lights:true,vibration:true})}
+function speakPayment(tx){if(!notifPrefs.voice||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;try{window.speechSynthesis.cancel();const amount=new Intl.NumberFormat(notifPrefs.lang,{maximumFractionDigits:2}).format(Number(tx.amount)||0),incoming=tx.direction==='income',phrase=notifPrefs.lang==='hi-IN'?(incoming?'भुगतान प्राप्त हुआ। राशि ':'भुगतान किया गया। राशि ')+amount+' रुपये':(incoming?'Payment received. Amount ':'Payment sent. Amount ')+amount+' rupees',u=new SpeechSynthesisUtterance(phrase);u.lang=notifPrefs.lang;u.rate=.95;window.speechSynthesis.speak(u)}catch(e){console.warn('XCard voice alert unavailable',e)}}
+async function notifyPayment(tx){const hash=String(tx&&tx.tx_hash||'').trim();if(!hash||alertedTxIds.has(hash))return false;alertedTxIds.add(hash);saveAlerted();if(notifPrefs.lockScreen){try{await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor(Date.now()%2147483647),title:tx.direction==='income'?'Payment received':'Payment sent',body:(tx.direction==='income'?'+':'−')+'₹'+Number(tx.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),channelId:'xcard_payments',schedule:{at:new Date(Date.now()+500)}}]})}catch(e){console.warn('XCard local payment notification failed',e&&e.message)}}speakPayment(tx);return true}
+function ensureTxHash(tx){const u=user();if(!u||!tx)return '';if(!tx.tx_hash)tx.tx_hash=transactionHash(u.uid,tx)||[u.uid,'id',String(tx.id||'')].join('|');return String(tx.tx_hash||'')}
+function alertNewPayments(beforeRows,afterRows){const ids=new Set((beforeRows||[]).map(t=>String(t.id||''))),hashes=new Set((beforeRows||[]).map(t=>String(t.tx_hash||''))),sent=new Set();(afterRows||[]).forEach(tx=>{const h=ensureTxHash(tx),id=String(tx.id||'');if(!h||!id||ids.has(id)||hashes.has(h)||sent.has(h)||tx.source==='manual'||!['income','expense'].includes(tx.direction)||tx.status==='failed'||tx.status==='reversed')return;sent.add(h);notifyPayment(tx)})}
+function primeAlertedPayments(){(A().get().transactions||[]).forEach(tx=>{const h=ensureTxHash(tx);if(h)alertedTxIds.add(h)});saveAlerted()}
+async function setNotificationPreference(key,value){if(!['lockScreen','voice','lang'].includes(key))return false;if(key==='lockScreen'&&value){try{await ensurePaymentChannel()}catch(e){notifPrefs.lockScreen=false;saveNotifPrefs();return false}}notifPrefs[key]=key==='lang'?(value==='hi-IN'?'hi-IN':'en-IN'):!!value;saveNotifPrefs();return true}
+async function testPaymentNotification(){if(notifPrefs.lockScreen){await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor(Date.now()%2147483647),title:'XCard test alert',body:'Your payment notification is working.',channelId:'xcard_payments',schedule:{at:new Date(Date.now()+500)}}]})}if(notifPrefs.voice)speakPayment({amount:75,direction:'income'});if(!notifPrefs.lockScreen&&!notifPrefs.voice)throw new Error('Turn on at least one notification option first');return true}
+
 function attachSavedAccount(tx,state=A().get()){
  const uid=auth&&auth.currentUser&&auth.currentUser.uid;if(uid)tx.tx_hash=transactionHash(uid,tx);
  if(!tx||!tx.accountHint)return tx;
@@ -365,8 +383,9 @@ async function fetchGmailTransactions(){
  const items=(Array.isArray(data.items)?data.items:[]).filter(t=>isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),savedState)).map(t=>attachSavedAccount(t,savedState));
  const current=A().get(),before=(current.transactions||[]).length;
  const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||(isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),current)));
+ const beforeRows=(current.transactions||[]).map(t=>({...t}));
  const merged=mergeTransactions(retained,items,A().get());
- if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current)}
+ if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current);alertNewPayments(beforeRows,current.transactions)}
  const added=Math.max(0,merged.length-before);
  if(data.lastCursor)LS(key,data.lastCursor);
  LS('xcard.gmail.more.'+u.uid,data.nextCursor?'1':null);
@@ -442,7 +461,10 @@ window.XN={
   async syncCloudNow(){return await syncTransactionsCloud()},
   queueCloudSync,syncInfo,strip,seal,wipe:wipeLocal,
   parseSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});return t?attachSavedAccount(t):null},
-  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)],current);A().set(current);return true},
+  notificationPrefs:()=>({...notifPrefs}),
+  async setNotificationPreference(key,value){return setNotificationPreference(key,value)},
+  async testPaymentNotification(){return testPaymentNotification()},
+  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get(),before=(current.transactions||[]).map(x=>({...x}));current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)],current);A().set(current);alertNewPayments(before,current.transactions);return true},
   importGmailTransactions,
   gmailState:()=>gmailState,
   refreshGmailStatus,gmailTick,
@@ -486,9 +508,11 @@ window.XN={
         })).filter(Boolean).map(t=>attachSavedAccount(t));
         if(found.length){
           const current=A().get();
+          const beforeRows=(current.transactions||[]).map(t=>({...t}));
           const before=(current.transactions||[]).length;
           current.transactions=mergeTransactions(current.transactions||[],found,current);
           A().set(current);
+          alertNewPayments(beforeRows,current.transactions);
           added+=Math.max(0,current.transactions.length-before);
         }
         const ids=items.map(n=>n.queueId).filter(Boolean);
@@ -609,6 +633,7 @@ async function start(){
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
+  primeAlertedPayments();
   // Gmail sync resumes silently. The user grants Google permission only from the explicit Profile action.
   if(online&&Capacitor.isNativePlatform()){
     try{await refreshGmailStatus({sync:true});}
