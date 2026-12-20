@@ -1,9 +1,9 @@
 // Financial ledger: exact integer-minor-unit arithmetic, one authoritative rule for what counts, reports, duplicates.
 export const toMinor=x=>Math.round((Number(x)||0)*100);
 export const fromMinor=m=>m/100;
-/** Only confirmed transactions affect totals. detected/pending await confirmation; failed/reversed never count. */
-export const counts=t=>!t.status||t.status==='confirmed';
-export const isPending=t=>t.status==='detected'||t.status==='pending';
+/** Every transaction counts immediately; only failed/reversed are excluded. */
+export const counts=t=>t.status!=='failed'&&t.status!=='reversed';
+export const isPending=()=>false;
 const empty=()=>({income:0,expense:0,net:0,pendingCount:0,pendingAmount:0,count:0});
 function fold(rows){
   const a={income:0,expense:0,pc:0,pa:0,n:0};
@@ -50,7 +50,7 @@ export function findDuplicates(rows=[]){
 }
 /** Idempotent state transitions. A confirmed transaction is never re-confirmed; terminal states stay put. */
 export function transition(t,next,now=Date.now()){
-  const ok={detected:['confirmed','failed'],pending:['confirmed','failed'],confirmed:['reversed'],failed:[],reversed:[]};
+  const ok={detected:['confirmed','failed','reversed'],pending:['confirmed','failed','reversed'],confirmed:['reversed'],failed:[],reversed:[]};
   if(t.status===next)return false;
   if(!(ok[t.status||'confirmed']||[]).includes(next))return false;
   t.status=next;if(next==='confirmed')t.verifiedAt=now;if(next==='reversed')t.reversedAt=now;return true;

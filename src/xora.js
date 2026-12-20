@@ -14,11 +14,8 @@ const ICON={
 const svg=(n,s=18)=>'<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';
 const CAT_COLORS=['#1d6ef5','#0ea5e9','#6366f1','#94a3b8','#14b8a6','#f59e0b'];
 const css=String.raw`
-#xora-fab{position:fixed;z-index:9000;right:calc(max(0px,(100vw - 430px)/2) + 88px);bottom:21px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#f1f6ff,#dce9ff);box-shadow:0 8px 24px #3154e84d,inset 0 0 0 1px #fff;border:0;padding:0}
-#xora-fab[hidden]{display:none!important}
-#xora-fab .xora-brain-icon{width:40px;height:40px;display:grid;place-items:center}
 .xora-brain-icon img{width:100%;height:100%;object-fit:contain}
-.nav .pill{margin-right:62px}
+
 #xora-layer{--ink:#0a0a0a;--ink2:#666;--ink3:#8e8e93;--soft:#f7f7f8;--soft2:#efefef;--hair:rgba(10,10,10,.08);--accent:#1d6ef5;position:fixed;inset:0;z-index:10000;background:#fff;display:flex;justify-content:center;font-family:Inter,-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
 #xora-layer *{box-sizing:border-box;font-family:inherit;-webkit-tap-highlight-color:transparent}
 #xora-panel{width:100%;max-width:480px;height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff}
@@ -136,7 +133,7 @@ function formatReply(value){
     const t=raw.match(reT);
     if(t){out.push('<div class="xo-kpi"><b>'+inl(t[2])+'</b><span>'+inl(t[1])+'</span></div>');return}
     if(/^₹[\d,]+(?:\.\d{1,2})?$/.test(raw)){out.push('<div class="xo-kpi"><b>'+esc(raw)+'</b></div>');return}
-    out.push(/unconfirmed|detected|pending/i.test(raw)&&raw.length<150?'<p class="xo-note">'+inl(raw)+'</p>':'<p class="xo-prose">'+inl(raw)+'</p>');
+    out.push(/unconfirmed/i.test(raw)&&raw.length<150?'<p class="xo-note">'+inl(raw)+'</p>':'<p class="xo-prose">'+inl(raw)+'</p>');
   });
   flush();return out.join('');
 }
@@ -147,15 +144,14 @@ function addAI(t){
   e.innerHTML=formatReply(t)+'<div class="xo-acts2"><button class="xo-ab" data-a="copy" aria-label="Copy" title="Copy">'+svg('copy',15)+'</button><button class="xo-ab" data-a="like" aria-label="Helpful" title="Helpful">'+svg('like',15)+'</button><button class="xo-ab" data-a="retry" aria-label="Regenerate" title="Regenerate">'+svg('retry',15)+'</button></div>';
   b.appendChild(e);scrollLatest();
 }
-function context(){const s=window.XApp?.get?.()||{};return{currency:s.cur||'INR',transactions:(s.transactions||[]).slice(-40).map(t=>({id:t.id,amount:Number(t.amount)||0,direction:t.direction,status:t.status,category:t.category,counterparty:t.counterparty,date:t.date||t.timestamp,source:t.source})),cards:(s.cards||[]).map(c=>({id:c.id,brand:c.brand,last4:String(c.last4||c.num||'').slice(-4)})),banks:(s.banks||[]).map(b=>({id:b.id,bank:b.bank,last4:String(b.last4||b.acc||'').slice(-4)}))}}
+function context(){const s=window.XApp?.get?.()||{};return{currency:s.cur||'INR',transactions:(s.transactions||[]).slice().sort((a,b)=>(Number(b.timestamp)||Date.parse(b.date||'')||0)-(Number(a.timestamp)||Date.parse(a.date||'')||0)).slice(0,60).map(t=>({id:t.id,amount:Number(t.amount)||0,direction:t.direction,category:t.category,counterparty:t.counterparty,date:t.timestamp?new Date(Number(t.timestamp)).toISOString().slice(0,10):t.date,source:t.source})),cards:(s.cards||[]).map(c=>({id:c.id,brand:c.brand,last4:String(c.last4||c.num||'').slice(-4)})),banks:(s.banks||[]).map(b=>({id:b.id,bank:b.bank,last4:String(b.last4||b.acc||'').slice(-4)}))}}
 function welcome(){
   const S=[['rupee','This month’s UPI total','Show this month UPI total'],['list','Recent transactions','Show my recent transactions'],['chart','Spending breakdown','Show my monthly spending breakdown'],['card','Card balances','Show my card summary']];
   return '<div class="xo-welcome"><h2>What can I help with?</h2><div class="xo-grid">'+S.map(s=>'<button type="button" class="xo-card" data-q="'+esc(s[2])+'">'+svg(s[0])+'<span>'+s[1]+'</span></button>').join('')+'</div></div>';
 }
 function open(){
   if(layer)return;
-  const fab=document.querySelector('#xora-fab');if(fab)fab.hidden=true;
-  layer=document.createElement('div');layer.id='xora-layer';
+    layer=document.createElement('div');layer.id='xora-layer';
   const chips=[['UPI total','Show this month UPI total'],['Recent transactions','Show my recent transactions'],['Monthly spending','Show my monthly spending breakdown'],['Card summary','Show my card summary']];
   layer.innerHTML='<section id="xora-panel" role="dialog" aria-modal="true" aria-label="Xora AI"><header class="xo-head"><div class="xo-brand"><div class="xo-mark">'+icon+'</div><div><span class="xo-title">Xora</span><span class="xo-online"><i></i>Online</span></div></div><div class="xo-acts"><button type="button" class="xo-ib" id="xo-new" title="New chat" aria-label="New chat">'+svg('pen')+'</button><button type="button" class="xo-ib" id="xo-close" title="Close" aria-label="Close">'+svg('x',19)+'</button></div></header><main class="xo-thread" aria-live="polite">'+welcome()+'</main><footer class="xo-dock"><div class="xo-chips">'+chips.map(c=>'<button type="button" class="xo-chip" data-q="'+esc(c[1])+'">'+c[0]+'</button>').join('')+'</div><form class="xo-pill" id="xo-form"><input id="xo-input" placeholder="Ask Xora..." autocomplete="off" aria-label="Ask Xora"><button type="submit" class="xo-send" id="xo-send" aria-label="Send message">'+svg('up',17)+'</button></form></footer><div class="xo-toast"></div></section>';
   document.body.appendChild(layer);
@@ -178,8 +174,8 @@ function copyText(t){
   const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();
   try{document.execCommand('copy');done()}catch(e){fail()}ta.remove();
 }
-function close(){layer?.remove();layer=null;history=[];busy=false;const fab=document.querySelector('#xora-fab');if(fab)fab.hidden=!!document.querySelector('.report-screen')||!document.querySelector('.nav')}
-function tool(name,a){const s=window.XApp?.get?.();if(!s)throw Error('XCard data is not ready');const tx=s.transactions||[];const stamp=t=>{const n=Number(t.timestamp);if(Number.isFinite(n)&&n>0)return n;const d=Date.parse(t.date||'');return Number.isFinite(d)?d:0};if(name==='get_transactions'){let r=tx.filter(t=>(!a.status||t.status===a.status)&&(!a.direction||t.direction===a.direction)).sort((x,y)=>stamp(y)-stamp(x));return r.slice(0,30).map(t=>({date:t.date||t.timestamp,amount:t.amount,direction:t.direction,status:t.status||'confirmed',category:t.category,counterparty:t.counterparty,source:t.source}))}if(name==='get_cards')return(s.cards||[]).map(c=>({brand:c.brand,last4:String(c.last4||c.num||'').slice(-4),type:c.type}));if(name==='get_banks')return(s.banks||[]).map(b=>({bank:b.bank,last4:String(b.last4||b.acc||'').slice(-4)}));if(name==='report_summary'){const d=new Date(),r=tx.filter(t=>{const x=new Date(stamp(t));return x.getTime()>0&&x.getMonth()===d.getMonth()&&x.getFullYear()===d.getFullYear()&&(!t.status||t.status==='confirmed')});return r.reduce((o,t)=>{o[t.direction==='income'?'income':'expense']+=Number(t.amount)||0;return o},{income:0,expense:0,count:r.length})}if(name==='add_transaction'){const amount=Number(a.amount);if(!(amount>0)||!['income','expense'].includes(a.direction))throw Error('Invalid amount or transaction type');const item={id:'xora-'+Date.now(),amount,direction:a.direction,counterparty:String(a.counterparty||'Xora entry').slice(0,80),category:String(a.category||'Other').slice(0,40),note:String(a.note||'Added with Xora AI').slice(0,180),source:'manual',status:'confirmed',timestamp:Date.now()};s.transactions=[...tx,item];window.XApp.set(s);return{added:true,transaction:item}}throw Error('Unsupported Xora action')}
+function close(){layer?.remove();layer=null;history=[];busy=false}
+function tool(name,a){const s=window.XApp?.get?.();if(!s)throw Error('XCard data is not ready');const tx=s.transactions||[];const stamp=t=>{const n=Number(t.timestamp);if(Number.isFinite(n)&&n>0)return n;const d=Date.parse(t.date||'');return Number.isFinite(d)?d:0};if(name==='get_transactions'){let r=tx.filter(t=>(!a.direction||t.direction===a.direction)).sort((x,y)=>stamp(y)-stamp(x));return r.slice(0,30).map(t=>({date:t.date||t.timestamp,amount:t.amount,direction:t.direction,category:t.category,counterparty:t.counterparty,source:t.source}))}if(name==='get_cards')return(s.cards||[]).map(c=>({brand:c.brand,last4:String(c.last4||c.num||'').slice(-4),type:c.type}));if(name==='get_banks')return(s.banks||[]).map(b=>({bank:b.bank,last4:String(b.last4||b.acc||'').slice(-4)}));if(name==='report_summary'){const d=new Date(),r=tx.filter(t=>{const x=new Date(stamp(t));return x.getTime()>0&&x.getMonth()===d.getMonth()&&x.getFullYear()===d.getFullYear()&&(t.status!=='failed'&&t.status!=='reversed')});return r.reduce((o,t)=>{o[t.direction==='income'?'income':'expense']+=Number(t.amount)||0;return o},{income:0,expense:0,count:r.length})}if(name==='add_transaction'){const amount=Number(a.amount);if(!(amount>0)||!['income','expense'].includes(a.direction))throw Error('Invalid amount or transaction type');const item={id:'xora-'+Date.now(),amount,direction:a.direction,counterparty:String(a.counterparty||'Xora entry').slice(0,80),category:String(a.category||'Other').slice(0,40),note:String(a.note||'Added with Xora AI').slice(0,180),source:'manual',status:'confirmed',timestamp:Date.now()};s.transactions=[...tx,item];window.XApp.set(s);return{added:true,transaction:item}}throw Error('Unsupported Xora action')}
 function confirmAdd(a){return new Promise(resolve=>{const d=document.createElement('div');d.className='xo-confirm';d.innerHTML='<div><h3>Confirm transaction</h3><p>Add ₹'+Number(a.amount||0).toLocaleString('en-IN')+' as '+esc(a.direction||'expense')+(a.counterparty?' · '+esc(a.counterparty):'')+'? This updates your XCard transaction list.</p><div class="b"><button class="no">Cancel</button><button class="yes">Allow</button></div></div>';$('#xora-panel').appendChild(d);d.querySelector('.no').onclick=()=>{d.remove();resolve(false)};d.querySelector('.yes').onclick=()=>{d.remove();resolve(true)}})}
 async function send(message,options={}){
   if(busy||!message)return;
@@ -209,9 +205,7 @@ async function send(message,options={}){
     box?.appendChild(el);scrollLatest();
   }finally{busy=false;const b=$('#xo-send');if(b)b.disabled=false}
 }
-function mount(){if(document.querySelector('#xora-fab'))return;const b=document.createElement('button');b.id='xora-fab';b.type='button';b.setAttribute('aria-label','Open Xora AI');b.innerHTML=icon;b.onclick=open;document.body.appendChild(b)}
+function mount(){document.addEventListener('click',e=>{if(e.target.closest('[data-act="xora"]')){e.stopPropagation();open()}},true)}
 const font=document.createElement('link');font.rel='stylesheet';font.href='https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap';document.head.appendChild(font);
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
-const visibilityObserver=new MutationObserver(()=>{const fab=document.querySelector('#xora-fab');if(fab)fab.hidden=!!layer||!!document.querySelector('.report-screen')||!document.querySelector('.nav')});
-visibilityObserver.observe(document.body,{childList:true,subtree:true});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

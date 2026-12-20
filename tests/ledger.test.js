@@ -6,7 +6,7 @@ const T=(o)=>({id:Math.random()+"",direction:"expense",status:"confirmed",amount
 test("exact arithmetic",()=>{assert.equal(toMinor(0.1+0.2),30);assert.equal(summary([0.1,0.2,0.3].map(a=>T({amount:a}))).expense,0.6)});
 test("only confirmed counts; pending tracked separately; failed/reversed ignored",()=>{
   const s=summary([T({amount:100}),T({amount:50,status:"detected"}),T({amount:70,status:"failed"}),T({amount:30,status:"reversed"}),T({amount:200,direction:"income"})]);
-  assert.deepEqual([s.expense,s.income,s.net,s.pendingCount,s.pendingAmount],[100,200,100,1,-50]);
+  assert.deepEqual([s.expense,s.income,s.net,s.pendingCount,s.pendingAmount],[150,200,50,0,0]);
 });
 test("account-wise summary",()=>{const r=byAccount([T({account:"HDFC",amount:10}),T({account:"HDFC",amount:5}),T({paymentMethod:"UPI",amount:7})]);assert.equal(r.find(x=>x.account==="HDFC").expense,15);assert.equal(r.find(x=>x.account==="UPI").expense,7)});
 test("monthly and yearly reports",()=>{
