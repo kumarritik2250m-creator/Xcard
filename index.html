@@ -398,6 +398,35 @@ body .xo.xgmail .xgmail-card{background:#111}
 .pill button.on{background:#ececee;color:#000}
 .scan{color:#111;box-shadow:0 6px 24px #00000022,inset 0 0 0 1px #fff}
 .modal #tx-amount{font-size:34px;font-weight:700;letter-spacing:-.04em}
+
+/* Payment notification language sheet: clear spoken examples and accessible play controls. */
+.pn-sheet-backdrop{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.42);display:flex;align-items:flex-end;justify-content:center}
+.pn-sheet{width:100%;max-width:430px;max-height:90dvh;overflow:auto;background:#fff;border-radius:30px 30px 0 0;padding:12px 20px calc(22px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px #1018281c;color:#111827}
+.pn-sheet-grab{width:42px;height:5px;border-radius:9px;background:#cbd5e1;margin:0 auto 18px}
+.pn-sheet h3{font-size:21px;line-height:1.25;margin:0 0 16px;font-weight:800;letter-spacing:-.035em}
+.pn-lang-choices{border:1px solid #e8eaf0;border-radius:20px;padding:4px 14px;box-shadow:0 3px 10px #10182808}
+.pn-lang-option{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:58px;padding:0 4px;border-bottom:1px solid #edf0f4;text-align:left;font-size:15px;font-weight:700}
+.pn-lang-option:last-child{border-bottom:0}
+.pn-lang-option i{width:23px;height:23px;border:2px solid #b7bdc8;border-radius:50%;font-style:normal;display:grid;place-items:center;color:#fff;font-size:13px}
+.pn-lang-option i.selected{background:#b78108;border-color:#b78108}
+.pn-voice-preview{margin-top:14px;padding:14px;border:1px solid #e8eaf0;border-radius:20px;box-shadow:0 3px 10px #10182808}
+.pn-preview-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.pn-preview-icon{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#fff4d9;color:#9a6900;font-size:22px;font-weight:800}
+.pn-preview-head b,.pn-preview-head small{display:block}
+.pn-preview-head b{font-size:14px;font-weight:800}
+.pn-preview-head small{font-size:11px;color:#7b8494;margin-top:3px}
+.pn-preview-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #eef0f4}
+.pn-preview-type{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:900}
+.pn-preview-type.income{background:#dcfce7;color:#07834b}
+.pn-preview-type.expense{background:#fee2e2;color:#dc2626}
+.pn-preview-copy{flex:1;min-width:0}
+.pn-preview-copy b,.pn-preview-copy small{display:block}
+.pn-preview-copy b{font-size:12px;font-weight:800}
+.pn-preview-copy small{font-size:11px;line-height:1.45;color:#586174;margin-top:3px}
+.pn-play{width:40px;height:40px;flex:none;border:2px solid #e7b52f;border-radius:50%;display:grid;place-items:center;color:#111827;font-size:15px;padding-left:2px}
+.pn-confirm{height:54px;width:100%;margin-top:16px;border-radius:17px;background:linear-gradient(100deg,#d19a13,#a87500);color:#fff;font-size:15px;font-weight:800;box-shadow:0 8px 18px #b781082b}
+@media(max-height:720px){.pn-sheet{max-height:94dvh;padding-top:8px}.pn-sheet-grab{margin-bottom:12px}.pn-voice-preview{margin-top:10px}.pn-preview-row{padding:8px 0}.pn-confirm{margin-top:10px;height:48px}}
+
 </style>
 
 </head><body><div id="app"></div>
@@ -749,7 +778,19 @@ function paymentNotificationsHTML(){
 }
 function openNotificationLanguage(){
  var p=window.XN&&XN.notificationPrefs?XN.notificationPrefs():{lang:'en-IN'},m=document.createElement('div');m.className='pn-sheet-backdrop';
- function draw(){var hi=p.lang==='hi-IN';m.innerHTML='<section class="pn-sheet" role="dialog" aria-modal="true" aria-label="Notification language"><h3>Notification Language</h3><button class="pn-lang-option" data-lang="en-IN">English (India) <span>'+(p.lang==='en-IN'?'Selected':'')+'</span></button><button class="pn-lang-option" data-lang="hi-IN">Hindi <span>'+(hi?'Selected':'')+'</span></button><p class="pn-hint" style="margin:14px 0 8px">'+(hi?'सुनकर देखें कि पैसे आने और जाने पर कैसी आवाज़ आएगी।':'Listen to how incoming and outgoing payment alerts will sound.')+'</p><button class="pn-lang-option" data-preview="income"><span>'+(hi?'पैसे आने की आवाज़ सुनें':'Preview payment received')+'</span><b>▶</b></button><button class="pn-lang-option" data-preview="expense"><span>'+(hi?'पैसे जाने की आवाज़ सुनें':'Preview payment sent')+'</span><b>▶</b></button><button class="pn-lang-option" data-act="pnDismiss" style="justify-content:center;color:#64748b">Done</button></section>'}
+ function draw(){
+  var hi=p.lang==='hi-IN';
+  var received=hi?'“आपके खाते में 500 रुपये जमा हुए हैं।”':'“₹500 has been credited to your account.”';
+  var sent=hi?'“आपके खाते से 200 रुपये कटे हैं।”':'“₹200 has been debited from your account.”';
+  m.innerHTML='<section class="pn-sheet" role="dialog" aria-modal="true" aria-label="Notification language">'
+   +'<div class="pn-sheet-grab"></div><h3>Notification Language</h3>'
+   +'<div class="pn-lang-choices"><button class="pn-lang-option" data-lang="en-IN"><span>English (India)</span><i class="'+(p.lang==='en-IN'?'selected':'')+'">'+(p.lang==='en-IN'?'✓':'')+'</i></button>'
+   +'<button class="pn-lang-option" data-lang="hi-IN"><span>Hindi</span><i class="'+(hi?'selected':'')+'">'+(hi?'✓':'')+'</i></button></div>'
+   +'<div class="pn-voice-preview"><div class="pn-preview-head"><span class="pn-preview-icon">♫</span><span><b>'+(hi?'Voice Preview (Hindi)':'Voice Preview (English)')+'</b><small>'+(hi?'सुनें कि भुगतान होने पर कैसी आवाज़ आएगी':'Hear how your payment alerts will sound')+'</small></span></div>'
+   +'<div class="pn-preview-row"><span class="pn-preview-type income">↓</span><span class="pn-preview-copy"><b>'+(hi?'पैसे आए (Payment Received)':'Payment Received')+'</b><small>'+received+'</small></span><button class="pn-play" data-preview="income" aria-label="Play payment received voice">▶</button></div>'
+   +'<div class="pn-preview-row"><span class="pn-preview-type expense">↑</span><span class="pn-preview-copy"><b>'+(hi?'पैसे गए (Payment Sent)':'Payment Sent')+'</b><small>'+sent+'</small></span><button class="pn-play" data-preview="expense" aria-label="Play payment sent voice">▶</button></div></div>'
+   +'<button class="pn-confirm" data-act="pnDismiss">✓ &nbsp; Confirm</button></section>';
+ }
  draw();
  m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="pnDismiss"]')){m.remove();return}var lang=e.target.closest('[data-lang]');if(lang){p.lang=lang.dataset.lang;if(window.XN&&XN.setNotificationPreference)XN.setNotificationPreference('lang',p.lang);draw();return}var preview=e.target.closest('[data-preview]');if(preview&&window.XN&&XN.previewPaymentVoice){XN.previewPaymentVoice(preview.dataset.preview)}});
  document.body.appendChild(m);
