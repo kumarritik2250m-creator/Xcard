@@ -56,6 +56,8 @@ const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|paymen
 function isNonTransactionMessage(all){
  const text=String(all||"");
  if(HARD_NON_TRANSACTION.test(text))return true;
+ // AutoPay/mandate notices are not ledger entries unless the message confirms an actual completed debit or credit.
+ if(/\\b(?:auto[\\s-]?pay|standing instruction|e-?mandate|nach mandate|mandate)\\b/i.test(text)&&!COMPLETED_TRANSACTION_SIGNAL.test(text))return true;
  if(PROMOTIONAL_MESSAGE.test(text)&&!COMPLETED_TRANSACTION_SIGNAL.test(text))return true;
  return false;
 }
