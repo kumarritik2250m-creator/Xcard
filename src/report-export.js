@@ -1,9 +1,9 @@
 const csvCell=value=>'"'+String(value==null?'':value).replace(/"/g,'""')+'"';
 const amount=value=>(Number(value)||0).toFixed(2);
-const stamp=t=>Number(t.timestamp)||Date.parse(t.date||'')||0;
+const stamp=t=>{const n=Number(t.timestamp)||Date.parse(t.date||'')||0;return Number.isFinite(n)&&n>0?n:Date.now()};
 function totals(rows){return (rows||[]).reduce((out,t)=>{const n=Math.abs(Number(t.amount)||0);if(t.direction==='income')out.income+=n;else out.expense+=n;return out},{income:0,expense:0})}
 export function csvStatement(rows=[],period={}){
- const head=['Date','Direction','Amount INR','Counterparty','Category','Account last 4','Reference','Source'];
+ const head=['Date','Direction','Amount INR','Counterparty','Category','Account last 4','Reference','Source','Status'];
  const body=(rows||[]).map(t=>{const d=new Date(stamp(t));return[d.toISOString(),t.direction,amount(t.amount),t.counterparty||'',t.category||'Other',String(t.accountHint||t.last4||t.account||'').replace(/\D/g,'').slice(-4),t.reference||'',t.source||'manual']});
  return '\uFEFF'+[head,...body].map(row=>row.map(csvCell).join(',')).join('\r\n');
 }
