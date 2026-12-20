@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { handleXora } from "./xora.js";
 
 const FIREBASE_PROJECT = "xpord-8a5e5";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
@@ -217,6 +218,7 @@ async function route(request,env) {
   }
   try {
     const user=await verifyUser(request);
+    if(path==="/xoraAgent"&&request.method==="POST")return await handleXora(request,env,headers);
     if(path==="/gmailAuthUrl"&&request.method==="POST") {
       const body=await request.json().catch(()=>({}));
       const state=await makeState(user.sub,env.GMAIL_STATE_SECRET,body.registeredAt);

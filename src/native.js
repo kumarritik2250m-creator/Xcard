@@ -322,6 +322,7 @@ async function loadWholeApp(){
 
 // ---- Gmail OAuth connection + server-side background transaction sync
 const GMAIL_API='https://xcard-gmail-backend.kumarritik2250m.workers.dev';
+const XORA_AGENT_URL=GMAIL_API+'/xoraAgent';
 let gmailOverlay=null,gmailCallbackHandled=false,gmailWasScanning=false,gmailLastError='',gmailState={connected:false,initialComplete:false};
 function clearGmailOverlay(){if(gmailOverlay){gmailOverlay.remove();gmailOverlay=null}}
 function gmailNotice(message){if(window.XN&&XN.toast)XN.toast(message);else console.warn(message)}
@@ -427,6 +428,14 @@ async function disconnectGmail(){
 let notificationSyncing=false,notificationAgain=false;
 window.XN={
   canScan:true,cloud,user,
+  async xoraCall(body){
+    const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
+    const token=await u.getIdToken(true);
+    const response=await fetch(XORA_AGENT_URL,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    let data={};try{data=await response.json()}catch(e){}
+    if(!response.ok)throw new Error(data.error||('Xora server error '+response.status));
+    return data;
+  },
   async paymentStatus(){try{return await XcardNotificationReader.status()}catch(e){return {enabled:false,unsupported:true}}},
   async setCloudSync(enabled){return await syncWholeApp()},
   async syncCloudNow(){return await syncTransactionsCloud()},
