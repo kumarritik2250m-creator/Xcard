@@ -1,5 +1,6 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
+const XcardDownload=registerPlugin('XcardDownload');
 const KS=registerPlugin('XcardKeystore');
 import {App} from '@capacitor/app';
 import {Browser} from '@capacitor/browser';
@@ -428,6 +429,10 @@ async function disconnectGmail(){
 let notificationSyncing=false,notificationAgain=false;
 window.XN={
   canScan:true,cloud,user,
+  async saveDownload(options){
+    if(!Capacitor.isNativePlatform())throw new Error('Native file saving is only available in the Android app');
+    return XcardDownload.save(options||{});
+  },
   async xoraCall(body){
     const u=auth&&auth.currentUser;if(!u)throw new Error('XCard Google account is not signed in');
     const token=await u.getIdToken(true);

@@ -24,7 +24,8 @@
     "@xcard/notification-reader": "file:plugins/xcard-notification-reader",
     "xcard-scanner": "file:plugins/xcard-scanner",
     "xcard-keystore": "file:plugins/xcard-keystore",
-    "@capacitor/browser": "^8.0.0"
+    "@capacitor/browser": "^8.0.0",
+    "@xcard/download": "file:plugins/xcard-download"
   },
   "devDependencies": {
     "vite": "8.4.2"
