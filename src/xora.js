@@ -1,4 +1,4 @@
-const icon='<span class="xora-brain-icon"><img src="./xora-brain.png" alt="" draggable="false" onerror="this.style.display=\'none\'"></span>';
+const icon='<span class="xora-brain-icon"><img src="/xora-brain.jpg" alt="" draggable="false" onerror="this.style.display=\'none\'"></span>';
 const ICON={
   copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   like:'<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
@@ -16,9 +16,11 @@ const CAT_COLORS=['#1d6ef5','#0ea5e9','#6366f1','#94a3b8','#14b8a6','#f59e0b'];
 const css=String.raw`
 .xora-brain-icon img{width:100%;height:100%;object-fit:contain}
 
-#xora-layer{--ink:#0a0a0a;--ink2:#666;--ink3:#8e8e93;--soft:#f7f7f8;--soft2:#efefef;--hair:rgba(10,10,10,.08);--accent:#1d6ef5;position:fixed;inset:0;z-index:10000;background:#fff;display:flex;justify-content:center;font-family:Inter,-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
+#xora-layer{--ink:#0a0a0a;--ink2:#666;--ink3:#8e8e93;--soft:#f7f7f8;--soft2:#efefef;--hair:rgba(10,10,10,.08);--accent:#1d6ef5;position:fixed;inset:0;z-index:10000;background:rgba(5,8,18,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);display:flex;align-items:flex-end;justify-content:center;font-family:Inter,-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
 #xora-layer *{box-sizing:border-box;font-family:inherit;-webkit-tap-highlight-color:transparent}
-#xora-panel{width:100%;max-width:480px;height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff}
+#xora-panel{width:100%;max-width:480px;height:66dvh;min-height:420px;max-height:780px;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#fff;border-radius:28px 28px 0 0;box-shadow:0 -12px 50px rgba(0,0,0,.2);padding-bottom:env(safe-area-inset-bottom,0px)}
+@supports not (height:66dvh){#xora-panel{height:66vh}}
+@media(max-height:620px){#xora-panel{height:76dvh;min-height:340px}}
 .xo-head{position:sticky;top:0;z-index:20;flex:none;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;background:rgba(255,255,255,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--hair);display:flex;align-items:center;justify-content:space-between}
 .xo-brand{display:flex;align-items:center;gap:10px}
 .xo-mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,#eff6ff,#dbeafe);display:grid;place-items:center;flex:none}
