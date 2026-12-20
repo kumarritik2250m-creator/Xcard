@@ -14,7 +14,7 @@ const ICON={
 const svg=(n,s=18)=>'<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';
 const CAT_COLORS=['#1d6ef5','#0ea5e9','#6366f1','#94a3b8','#14b8a6','#f59e0b'];
 const css=String.raw`
-.xora-brain-icon img{width:100%;height:100%;object-fit:contain}
+.xora-brain-icon img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;clip-path:circle(43% at 50% 50%)}
 
 #xora-layer{--ink:#0a0a0a;--ink2:#666;--ink3:#8e8e93;--soft:#f7f7f8;--soft2:#efefef;--hair:rgba(10,10,10,.08);--accent:#1d6ef5;position:fixed;inset:0;z-index:10000;background:rgba(5,8,18,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);display:flex;align-items:flex-end;justify-content:center;font-family:Inter,-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;color:var(--ink)}
 #xora-layer *{box-sizing:border-box;font-family:inherit;-webkit-tap-highlight-color:transparent}
