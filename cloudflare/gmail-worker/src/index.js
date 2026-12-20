@@ -189,7 +189,7 @@ async function syncOne(uid,conn,env) {
     throw e;
   }
   const ids=new Set();for(const h of page.history||[])for(const item of h.messagesAdded||[])if(item.message?.id)ids.add(item.message.id);
-  const all=[...ids],batch=all.slice(0,3),remaining=all.slice(10);
+  const all=[...ids],batch=all.slice(0,3),remaining=all.slice(batch.length);
   for(const id of batch)await saveMessage(uid,access,id,env);
   const nextHistoryPage=page.nextPageToken||null;
   let newHistoryId=conn.history_id;
