@@ -457,7 +457,7 @@ function seed(){
 }
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
 var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
+function persist(){try{var uid=window.XN&&XN.user&&XN.user()&&XN.user().uid;if(uid)(S.transactions||[]).forEach(function(t){var d=new Date(Number(t.timestamp)||Date.parse(t.date||'')||0),day=Number.isFinite(d.getTime())?d.toISOString().slice(0,10):'';t.tx_hash=[uid,Math.round((Number(t.amount)||0)*100),t.direction==='income'?'income':'expense',day,String(t.reference||t.accountHint||t.account||'').replace(/\\s+/g,'').toLowerCase()].join('|')});localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
 function save(){persist();if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
 
 var txf='all', view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
@@ -471,8 +471,7 @@ function money(inr,c){
 }
 function decMoney(m){var i=m.lastIndexOf('.');return i>0&&/^\.\d{1,2}$/.test(m.slice(i))?esc(m.slice(0,i))+'<span class="dec">'+esc(m.slice(i))+'</span>':esc(m)}
 function total(){return S.cards.filter(function(c){return c.type!=='Credit'}).reduce(function(a,c){return a+c.bal},0)}
-function financialTransactions(from,to){return (S.transactions||[]).filter(function(t){var ts=Number(t.timestamp)||Date.parse(t.date||'')||0;return (!from||ts>=from)&&(!to||ts<to)&&t.status!=='failed'&&t.status!=='reversed'})}
-function listTransactions(){return S.transactions||[]}
+function financialTransactions(from,to){return (S.transactions||[]).filter(function(t){var ts=Number(t.timestamp)||Date.parse(t.date||'')||0;return (!from||ts>=from)&&(!to||ts<to)&&t.status!=='failed'&&t.status!=='reversed'&&t.status!=='detected'&&t.status!=='pending'})}
 
 /* ---------- card visuals ---------- */
 function brandMark(b){
@@ -541,11 +540,11 @@ function partyName(t,incoming){
 }
 function txHTML(q){
   q=(q||'').toLowerCase();
-  var rows=listTransactions().filter(function(t){return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
+  var seenHashes=Object.create(null);var rows=financialTransactions().filter(function(t){var hash=String(t.tx_hash||'').trim();if(hash){if(seenHashes[hash])return false;seenHashes[hash]=true}return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
   if(!rows.length)return '<div class="none">'+(q?'No transactions match your search.':'No transactions yet. Add one manually or enable payment notifications.')+'</div>';
   var groups=[],cur=null;
   rows.forEach(function(t){var d=new Date(t.timestamp||Date.now()),k=d.toDateString();if(!cur||cur.k!==k){cur={k:k,d:d,rows:[],i:0,o:0};groups.push(cur)}cur.rows.push(t);if(t.status!=='failed'&&t.status!=='reversed'){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')cur.i+=a;else cur.o+=a}});
-  var ST={failed:['Failed','bad'],reversed:['Reversed','bad']};
+  var ST={};
   return groups.map(function(g){
     var head='<div class="day"><span>'+esc(dayLabel(g.d))+'</span><span class="dsum">'+(g.i?'<b class="in">+'+money(g.i)+'</b>':'')+(g.o?'<b>−'+money(g.o)+'</b>':'')+'</span></div>';
     return head+g.rows.map(function(t){
@@ -556,7 +555,7 @@ function txHTML(q){
       return '<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic '+(incoming?'in':'out')+'">'+(incoming?'↙':'↗')+'</div><div class="m"><b>'+esc(label)+'</b>'
         +(line2?'<small>'+esc(line2)+'</small>':'')
         +'<span class="tx-time">'+esc(time)+' · '+esc(source)+(ref?' · UTR '+esc(ref):'')+'</span></div>'
-        +'<div class="tv"><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div>'+(ST[t.status]?'<span class="chip '+ST[t.status][1]+'">'+ST[t.status][0]+'</span>':'')+(t.dupHint?'<span class="chip wait">Possible duplicate</span>':'')+'</div></div>';
+        +'<div class="tv"><div class="v'+(incoming?' in':'')+'">'+(incoming?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div></div>';
     }).join('');
   }).join('');
 }
@@ -564,7 +563,7 @@ function homeHTML(){
   var cur=['INR','USD','EUR'].map(function(c){
     return '<button class="'+(S.cur===c?'on':'')+'" data-act="cur" data-c="'+c+'"><span class="flag '+c+'">'+(c==='INR'?'':c==='USD'?'$':'€')+'</span><span>'+c+'<small>'+money(total(),c)+'</small></span></button>';
   }).join('');
-  var ledgerRows=financialTransactions(),pend=(S.transactions||[]).filter(function(t){return t.status==='detected'||t.status==='pending'}).length;var expenses=ledgerRows.filter(function(t){return t.direction==='expense'});
+  var ledgerRows=financialTransactions();var expenses=ledgerRows.filter(function(t){return t.direction==='expense'});
   var tot=expenses.reduce(function(a,t){return a+(Number(t.amount)||0)},0);
   var summary=window.XLedger?XLedger.summary(ledgerRows):ledgerRows.reduce(function(a,t){if(t.direction==='income')a.income+=Number(t.amount)||0;else a.expense+=Number(t.amount)||0;return a},{income:0,expense:0});
   return '<div class="screen home" id="scr">'
@@ -580,7 +579,7 @@ function homeHTML(){
    +'<button class="act" data-act="nextCur"><i>'+I.conv+'</i><span>CONVERT</span></button>'
    +'<button class="act" data-act="go" data-v="profile"><i>'+I.id+'</i><span>PROFILE</span></button></div>'
    +'<div class="shead"><h2>Transactions</h2><span><button class="tag" data-act="report">Report</button> <button class="tag" data-act="addTx">+ Add</button></span></div>'
-   +'<div class="spend"><small>Net balance</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div>'+(pend?'<small class="pendnote">'+pend+' detected payment'+(pend>1?'s':'')+' not counted yet · tap one to confirm</small>':'')+'</div>'
+   +'<div class="spend"><small>Net balance</small><div class="amt">'+money(summary.income-summary.expense)+'</div><div class="legend"><span>Income<b>'+money(summary.income)+'</b></span><span>Expenses<b>'+money(summary.expense)+'</b></span></div></div>'
    +'<div id="txlist">'+txHTML(search)+'</div></div></div>';
 }
 function infoIcon(kind){
@@ -741,7 +740,7 @@ function profileHTML(){
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
-  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'<button data-act="scan" aria-label="Scan" class="'+(view==='scan'?'on':'')+'">'+I.scan+'<span>Scan</span></button></div></div>';
+  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'</div><button class="scan" data-act="scan" aria-label="Add card">'+I.scan+'</button></div>';
 }
 
 /* ---------- add card ---------- */
@@ -1032,10 +1031,10 @@ function txEdit(id){
   $('#te-s',m).onclick=function(){var a=Number($('#te-a',m).value);if(!Number.isFinite(a)||a<=0){toast('Enter a valid amount');return}x.amount=a;x.counterparty=$('#te-n',m).value.trim();x.category=$('#te-c',m).value.trim()||'Other';x.note=$('#te-t',m).value.trim();x.editedAt=Date.now();closeModal();save();render();toast('Transaction updated')};
 }
 function reportRows(){var from=new Date(reportFrom+'T00:00:00').getTime(),to=new Date(reportTo+'T00:00:00').getTime()+86400000;return financialTransactions(from,to)}
-function reportStats(rows){var income=0,expense=0,cats={};rows.forEach(function(t){if(t.status==='detected'||t.status==='pending')return;var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')income+=a;else{expense+=a;var k=String(t.category||'Other');cats[k]=(cats[k]||0)+a}});return{income:income,expense:expense,net:income-expense,categories:Object.keys(cats).map(function(k){return{name:k,value:cats[k]}}).sort(function(a,b){return b.value-a.value})}}
+function reportStats(rows){var income=0,expense=0,cats={};rows.forEach(function(t){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')income+=a;else{expense+=a;var k=String(t.category||'Other');cats[k]=(cats[k]||0)+a}});return{income:income,expense:expense,net:income-expense,categories:Object.keys(cats).map(function(k){return{name:k,value:cats[k]}}).sort(function(a,b){return b.value-a.value})}}
 function reportPageHTML(){var rows=reportRows(),s=reportStats(rows),total=s.categories.reduce(function(a,x){return a+x.value},0),pal=['#3154e8','#17a477','#e5a13a','#8d68d8','#df6d83','#7192b8','#8c96a9'];var bar=s.categories.map(function(x,i){return '<i style="width:'+(total?x.value/total*100:0)+'%;background:'+pal[i%pal.length]+'"></i>'}).join(''),legend=s.categories.map(function(x,i){return '<div><i style="background:'+pal[i%pal.length]+'"></i><span>'+esc(x.name)+'</span><b>'+money(x.value)+'</b></div>'}).join('');var list=rows.slice().sort(function(a,b){return(Number(b.timestamp)||0)-(Number(a.timestamp)||0)}).slice(0,8).map(function(t){var inc=t.direction==='income';return '<div class="tx"><div class="ic '+(inc?'in':'out')+'">'+(inc?'↙':'↗')+'</div><div class="m"><b>'+esc(t.counterparty||t.category||'Transaction')+'</b><small>'+esc(t.category||'Other')+'</small></div><div class="tv"><div class="v '+(inc?'in':'')+'">'+(inc?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div></div>'}).join('');return '<div class="screen report-screen" id="scr"><header class="report-head"><button class="rb" data-act="reportBack" aria-label="Back">'+I.back+'</button><h1>Report</h1></header><div class="report-date"><input type="date" id="report-from" value="'+esc(reportFrom)+'"><span>to</span><input type="date" id="report-to" value="'+esc(reportTo)+'"></div><section class="report-card"><span class="report-kicker">NET CASH FLOW</span><div class="report-net">'+money(s.net)+'</div><div class="report-split"><div><small>Income</small><b style="color:#14844b">'+money(s.income)+'</b></div><div><small>Expenses</small><b>'+money(s.expense)+'</b></div></div></section><section class="report-card"><h3>Spending breakdown</h3>'+(s.categories.length?'<div class="report-bar">'+bar+'</div><div class="report-legend">'+legend+'</div>':'<div class="report-empty">No expenses in this date range.</div>')+'</section><div class="report-toggle"><button class="'+(reportFormat==='pdf'?'on':'')+'" data-act="reportFormat" data-format="pdf">PDF</button><button class="'+(reportFormat==='csv'?'on':'')+'" data-act="reportFormat" data-format="csv">CSV</button></div><button class="report-download" data-act="downloadStatement">Download Statement</button><div class="report-rows"><h3>Transactions ('+rows.length+')</h3>'+(list||'<div class="report-empty">No transactions for this date range.</div>')+'</div></div>'}
 function downloadBlob(blob,name){var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1500)}
-async function downloadStatement(){if(reportFrom>reportTo){toast('Start date must be before end date');return}if(!window.XReport){toast('Statement exporter is still loading');return}var rows=reportRows(),name='xcard-statement-'+reportFrom+'_'+reportTo,mime=reportFormat==='csv'?'text/csv;charset=utf-8':'application/pdf',fileName=name+(reportFormat==='csv'?'.csv':'.pdf'),blob=reportFormat==='csv'?new Blob([window.XReport.csvStatement(rows,{from:reportFrom,to:reportTo})],{type:mime}):new Blob([window.XReport.pdfStatement(rows,{from:reportFrom,to:reportTo})],{type:mime});try{var file=new File([blob],fileName,{type:mime});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'XCard Statement'});toast('Statement ready to save');return}downloadBlob(blob,fileName);toast('Download requested. Check your Downloads folder.')}catch(e){if(e&&e.name==='AbortError')return;console.error('Statement export failed',e);toast('Could not save statement. Please try again.')}}
+function downloadStatement(){if(reportFrom>reportTo){toast('Start date must be before end date');return}if(!window.XReport){toast('Statement exporter is still loading');return}var rows=reportRows(),name='xcard-statement-'+reportFrom+'_'+reportTo;if(reportFormat==='csv')downloadBlob(new Blob([window.XReport.csvStatement(rows,{from:reportFrom,to:reportTo})],{type:'text/csv;charset=utf-8'}),name+'.csv');else downloadBlob(new Blob([window.XReport.pdfStatement(rows,{from:reportFrom,to:reportTo})],{type:'application/pdf'}),name+'.pdf');toast('Statement downloaded')}
 function manualTxForm(){
   var m=openModal('<h3>Add transaction</h3><p class="sub">Enter an income or expense. Amounts are stored in INR.</p>'
    +'<div class="form"><div class="typ" id="tx-dir"><button class="on" data-dir="expense">Expense</button><button data-dir="income">Income</button></div>'

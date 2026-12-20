@@ -13,7 +13,7 @@ import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore
 import {firebaseConfig} from './firebase-config.js';
 import {seal,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
-import {parsePaymentText,mergeTransactions,matchesSavedAccount} from './payment-engine.js';
+import {parsePaymentText,mergeTransactions,matchesSavedAccount,transactionHash} from './payment-engine.js';
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
@@ -25,6 +25,7 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 function attachSavedAccount(tx,state=A().get()){
+ const uid=auth&&auth.currentUser&&auth.currentUser.uid;if(uid)tx.tx_hash=transactionHash(uid,tx);
  if(!tx||!tx.accountHint)return tx;
  const suffix=String(tx.accountHint).slice(-4);
  const bank=(state.banks||[]).find(x=>String(x.last4||x.acc||'').replace(/\D/g,'').slice(-4)===suffix);

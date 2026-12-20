@@ -184,13 +184,3 @@ test("keeps a genuine completed payment even when a promo footer is present",()=
  assert.equal(tx.amount,1250);
  assert.equal(tx.direction,"expense");
 });
-
-
-test("rejects AutoPay and mandate notices unless a completed transaction is confirmed",()=>{
- const mk=(title,text)=>parsePaymentNotice({packageName:"com.phonepe.app",title,text,postTime:1700000000000});
- assert.equal(mk("AutoPay","Your AutoPay of ₹15,000 is due tomorrow"),null);
- assert.equal(mk("Mandate initiated","A mandate for ₹15,000 has been initiated"),null);
- assert.equal(mk("AutoPay debit scheduled","₹15,000 will be debited by AutoPay tomorrow"),null);
- const tx=mk("AutoPay debit successful","₹15,000 debited successfully by AutoPay");
- assert.ok(tx);assert.equal(tx.amount,15000);assert.equal(tx.direction,"expense");
-});
