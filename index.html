@@ -740,7 +740,7 @@ function profileHTML(){
 }
 function navHTML(){
   var t=function(v,ic,l){return '<button class="'+(view===v?'on':'')+'" data-act="go" data-v="'+v+'">'+ic+'<span>'+l+'</span></button>'};
-  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'<button data-act="scan" aria-label="Add card">'+I.scan+'<span>Scan</span></button></div><button class="scan xora-open" data-act="xora" aria-label="Open Xora AI"><img src="./xora-brain.png" alt="" width="40" height="40"></button></div>';
+  return '<div class="nav'+(view==='home'?' dark':'')+'"><div class="pill">'+t('home',I.home,'Home')+t('cards',I.logo(22),'Cards')+t('bank',I.bank,'Bank')+'<button data-act="scan" aria-label="Add card">'+I.scan+'<span>Scan</span></button></div><button class="scan xora-open" data-act="xora" aria-label="Open Xora AI"><img src="/xora-brain.jpg" alt="Xora AI" width="40" height="40"></button></div>';
 }
 
 /* ---------- add card ---------- */
