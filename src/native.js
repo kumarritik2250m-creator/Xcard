@@ -30,12 +30,14 @@ const NOTIF_PREF_KEY='xcard_notif_prefs',ALERTED_KEY='xcard_notif_alerted_txids'
 const defaultNotifPrefs={lockScreen:true,voice:true,lang:'en-IN'};
 function readNotifPrefs(){try{return {...defaultNotifPrefs,...JSON.parse(localStorage.getItem(NOTIF_PREF_KEY)||'{}')}}catch(e){return {...defaultNotifPrefs}}}
 let notifPrefs=readNotifPrefs(),alertedTxIds=new Set();
+saveNotifPrefs();
 try{alertedTxIds=new Set(JSON.parse(localStorage.getItem(ALERTED_KEY)||'[]').map(String))}catch(e){}
 function saveNotifPrefs(){localStorage.setItem(NOTIF_PREF_KEY,JSON.stringify(notifPrefs))}
 function saveAlerted(){localStorage.setItem(ALERTED_KEY,JSON.stringify([...alertedTxIds].slice(-2000)))}
 async function ensurePaymentChannel(){let p=await LocalNotifications.checkPermissions();if(p.display!=='granted')p=await LocalNotifications.requestPermissions();if(p.display!=='granted')throw new Error('Notification permission not granted');if(Capacitor.getPlatform()==='android')await LocalNotifications.createChannel({id:'xcard_payments',name:'XCard payments',description:'New credit and debit payment alerts',importance:5,visibility:1,lights:true,vibration:true})}
-function speakPayment(tx){if(!notifPrefs.voice||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;try{window.speechSynthesis.cancel();const amount=new Intl.NumberFormat(notifPrefs.lang,{maximumFractionDigits:2}).format(Number(tx.amount)||0),incoming=tx.direction==='income',phrase=notifPrefs.lang==='hi-IN'?(incoming?'भुगतान प्राप्त हुआ। राशि ':'भुगतान किया गया। राशि ')+amount+' रुपये':(incoming?'Payment received. Amount ':'Payment sent. Amount ')+amount+' rupees',u=new SpeechSynthesisUtterance(phrase);u.lang=notifPrefs.lang;u.rate=.95;window.speechSynthesis.speak(u)}catch(e){console.warn('XCard voice alert unavailable',e)}}
-async function notifyPayment(tx){const hash=String(tx&&tx.tx_hash||'').trim();if(!hash||alertedTxIds.has(hash))return false;alertedTxIds.add(hash);saveAlerted();if(notifPrefs.lockScreen){try{await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor(Date.now()%2147483647),title:tx.direction==='income'?'Payment received':'Payment sent',body:(tx.direction==='income'?'+':'−')+'₹'+Number(tx.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),channelId:'xcard_payments',schedule:{at:new Date(Date.now()+500)}}]})}catch(e){console.warn('XCard local payment notification failed',e&&e.message)}}speakPayment(tx);return true}
+function speakPayment(tx){if(!notifPrefs.voice||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;try{const amount=new Intl.NumberFormat(notifPrefs.lang,{maximumFractionDigits:2}).format(Number(tx.amount)||0),incoming=tx.direction==='income',phrase=notifPrefs.lang==='hi-IN'?(incoming?'भुगतान प्राप्त हुआ। राशि ':'भुगतान किया गया। राशि ')+amount+' रुपये':(incoming?'Payment received. Amount ':'Payment sent. Amount ')+amount+' rupees',u=new SpeechSynthesisUtterance(phrase);u.lang=notifPrefs.lang;u.rate=.95;window.speechSynthesis.speak(u)}catch(e){console.warn('XCard voice alert unavailable',e)}}
+let notifSeq=0;
+async function notifyPayment(tx){const hash=String(tx&&tx.tx_hash||'').trim();if(!hash||alertedTxIds.has(hash))return false;alertedTxIds.add(hash);saveAlerted();if(notifPrefs.lockScreen){try{await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor((Date.now()+notifSeq++)%2147483647),title:tx.direction==='income'?'Payment received':'Payment sent',body:(tx.direction==='income'?'+':'−')+'₹'+Number(tx.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),channelId:'xcard_payments',schedule:{at:new Date(Date.now()+500)}}]})}catch(e){console.warn('XCard local payment notification failed',e&&e.message)}}speakPayment(tx);return true}
 function ensureTxHash(tx){const u=user();if(!u||!tx)return '';if(!tx.tx_hash)tx.tx_hash=transactionHash(u.uid,tx)||[u.uid,'id',String(tx.id||'')].join('|');return String(tx.tx_hash||'')}
 function alertNewPayments(beforeRows,afterRows){const ids=new Set((beforeRows||[]).map(t=>String(t.id||''))),hashes=new Set((beforeRows||[]).map(t=>String(t.tx_hash||''))),sent=new Set();(afterRows||[]).forEach(tx=>{const h=ensureTxHash(tx),id=String(tx.id||'');if(!h||!id||ids.has(id)||hashes.has(h)||sent.has(h)||tx.source==='manual'||!['income','expense'].includes(tx.direction)||tx.status==='failed'||tx.status==='reversed')return;sent.add(h);notifyPayment(tx)})}
 function primeAlertedPayments(){(A().get().transactions||[]).forEach(tx=>{const h=ensureTxHash(tx);if(h)alertedTxIds.add(h)});saveAlerted()}
@@ -253,11 +255,12 @@ async function syncTransactionsCloud(){
   try{localDeleted=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
   const deleted=[...new Set([...remoteDeleted,...localDeleted].map(String))];
   const deletedSet=new Set(deleted);
+  const beforeRows=local.map(t=>({...t}));
   const merged=mergeTransactions(remoteItems,local,A().get()).filter(x=>!deletedSet.has(String(x.id)));
   const encrypted=await sealWith(vkey,{items:merged,deletedIds:deleted});
   await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
   if(JSON.stringify(merged)!==JSON.stringify(local)){
-   const state=A().get();state.transactions=merged;A().set(state);
+   const state=A().get();state.transactions=merged;A().set(state);alertNewPayments(beforeRows,state.transactions);
   }
   return true;
  }catch(e){lastErr=e;console.warn('XCard encrypted transaction sync failed',e&&e.code||e&&e.message);return false}
