@@ -184,3 +184,27 @@ test("keeps a genuine completed payment even when a promo footer is present",()=
  assert.equal(tx.amount,1250);
  assert.equal(tx.direction,"expense");
 });
+
+test("BOI own-account transfer debit and Kotak receipt remain two account-side entries",()=>{
+ const ref="321395214296";
+ const boi=parsePaymentText("Rs.3.00 debited A/cXX0482 and credited to RITIK KUMAR via UPI Ref "+ref,{
+  source:"sms",sourceApp:"Bank SMS",postTime:1797850000000
+ });
+ const kotak=parsePaymentText("Received Rs.3.00 in your Kotak Bank AC 6548 from BABITA DEVI UPI Ref "+ref,{
+  source:"sms",sourceApp:"Bank SMS",postTime:1797850001000
+ });
+ assert.equal(boi.direction,"expense");
+ assert.equal(boi.amount,3);
+ assert.equal(boi.accountHint,"0482");
+ assert.equal(kotak.direction,"income");
+ assert.equal(kotak.amount,3);
+ assert.equal(kotak.accountHint,"6548");
+ const rows=mergeTransactions([], [boi,kotak]);
+ assert.equal(rows.length,2);
+ assert.ok(rows.every(x=>x.isInternalTransfer));
+ assert.equal(new Set(rows.map(x=>x.transferGroup)).size,1);
+});
+test("PhonePe has-sent-to-your-bank-account is an incoming credit",()=>{
+ const tx=parsePaymentNotice({packageName:"com.phonepe.app",title:"Payment received",text:"RITIK KUMAR has sent ₹1 to your bank account Bank Of India-0482",postTime:1797850000000});
+ assert.equal(tx.direction,"income");
+});
