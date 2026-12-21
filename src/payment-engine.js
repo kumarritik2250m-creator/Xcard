@@ -11,7 +11,8 @@ export function extractAccountSuffix(text=""){
   const seg=t.slice(m.index+m[0].length,m.index+m[0].length+40);
   const r=seg.match(/^[\s.:#-]*(?:no\.?|number)?[\s.:#-]*((?:ending|ends?)(?:\s*(?:with|in))?|last\s*4(?:\s*digits?)?|digits?)?[\s:.-]*([x*•.\-\s]{0,14}?)(\d{4,})\b/i);
   if(!r)continue;
-  const masked=/[x*•]/i.test(r[2]||"")||!!r[1]||r[3].length>=9;   // a bare "a/c 5000" is not an account
+  const nearby=t.slice(Math.max(0,m.index-32),m.index);
+  const masked=/[x*•]/i.test(r[2]||"")||!!r[1]||r[3].length>=9||(r[3].length===4&&/\b(?:bank|kotak|hdfc|icici|sbi|axis|pnb|boi|canara|union|idfc|indusind|federal|idbi|bandhan)\b/i.test(nearby));   // accept four-digit suffixes only when a bank name anchors the AC field
   if(masked)return r[3].slice(-4);
  }
  const x=t.match(/(?:^|[^a-z0-9])(?:[x*•]{1,}\s?[x*•]*)(\d{4})\b/i);   // standalone mask: XX6548, ****6548
@@ -60,8 +61,8 @@ function isNonTransactionMessage(all){
  if(PROMOTIONAL_MESSAGE.test(text)&&!COMPLETED_TRANSACTION_SIGNAL.test(text))return true;
  return false;
 }
-const IN_PHRASE=/credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
-const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
+const IN_PHRASE=/has sent\s+(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to your bank account|credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
+const OUT_PHRASE=/debited\s+(?:(?:from|by|with|for)\s+)?(?:your\s+)?(?:a\/c|account|acct|ac\b)|debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
 function detectDirection(all){
  if(NOT_A_PAYMENT.test(all)&&!/credited|debited|received|paid|sent/i.test(all))return "";
  if(/\brequested?\b|request from|collect request|payment (?:failed|declined)|transaction (?:failed|declined)|\bOTP\b/i.test(all))return "";
