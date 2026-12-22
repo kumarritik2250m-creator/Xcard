@@ -5,9 +5,12 @@
 | Layer | Responsibility |
 |---|---|
 | `index.html` | Single-page UI, one state object `S`, rendered from templates; actions via `data-act` event delegation |
-| `src/native.js` | Runs only on Android (Capacitor). App lock, Google login, cloud sync, notification processing, scanner bridge |
+| `src/native.js` | Runs only on Android (Capacitor). App lock, sign-in, cloud sync, notification processing, scanner bridge |
 | Pure modules (`sync-core`, `ledger`, `payment-engine`, `vault`) | No DOM or platform APIs, fully unit-tested |
-| Native plugins | Camera scanner, Keystore encryption, notification listener + durable queue |
+| `src/xora.js` | Xora AI sheet; runs account tools locally on `S` |
+| `src/report-*.js` | CSV / PDF statements and sharing |
+| Native plugins | Camera scanner, Keystore encryption, notification listener + durable queue, text-to-speech |
+| `cloudflare/gmail-worker` | Gmail sync (cron, D1) and the `/xoraAgent` Gemini proxy |
 
 ## State and persistence
 
@@ -27,6 +30,12 @@
 `NotificationListenerService` → encrypted, durable SQLite queue (unique event id, no size cap) → signal to the web layer → batched parsing → idempotent merge into transactions → **ack** (queue rows deleted only after the data is persisted).
 
 Identity of a transaction is its UTR/reference or its unique notification id. Amount and time alone are never used to merge payments, so many identical payments stay separate.
+
+Native alerting (`XcardAlertGuard`) uses an install baseline and cross-source matching so old, re-posted or app + SMS duplicates do not alert twice.
+
+## Xora AI
+
+The app sends the message and a limited context to `/xoraAgent` with a Firebase ID token. Gemini may request a tool; the app runs it locally and returns the result. `add_transaction` needs user confirmation.
 
 ## Money
 
