@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Xcard</string>
+    <string name="title_activity_main">Xcard</string>
+    <string name="package_name">com.xcard.app</string>
+    <string name="custom_url_scheme">com.xcard.app</string>
+</resources>

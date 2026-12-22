@@ -18,12 +18,46 @@ public class XcardNotificationReaderPlugin extends Plugin {
   String enabled=Settings.Secure.getString(getContext().getContentResolver(),"enabled_notification_listeners");
   return !TextUtils.isEmpty(enabled)&&enabled.contains(getContext().getPackageName());
  }
+
+ @PluginMethod public void setAlertPreferences(PluginCall call){
+  try{
+   SharedPreferences prefs=getContext().getSharedPreferences("xcard_native_alerts",android.content.Context.MODE_PRIVATE);
+   String lang=call.getString("lang","en-IN");
+   if(!"hi-IN".equals(lang))lang="en-IN";
+   boolean saved=prefs.edit()
+    .putBoolean("lockScreen",call.getBoolean("lockScreen",true))
+    .putBoolean("voice",call.getBoolean("voice",true))
+    .putBoolean("creditSound",call.getBoolean("creditSound",true))
+    .putBoolean("debitSound",call.getBoolean("debitSound",true))
+    .putString("lang",lang).commit();
+   if(!saved)throw new Exception("Could not save native alert preferences");
+   JSObject result=new JSObject();
+   result.put("saved",true);
+   call.resolve(result);
+  }catch(Exception e){call.reject("Unable to save native alert preferences",e);}
+ }
  @PluginMethod public void status(PluginCall call){
-  JSObject r=new JSObject();r.put("enabled",hasAccess());call.resolve(r);
+  JSObject r=new JSObject();
+  r.put("enabled",hasAccess());
+  try{r.put("deadLetterCount",XcardNotificationStore.get(getContext()).deadLetterCount());}catch(Exception ignored){}
+  call.resolve(r);
  }
  @PluginMethod public void openSettings(PluginCall call){
-  try{getActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));call.resolve();}
-  catch(Exception e){call.reject("Unable to open notification access settings",e);}
+  try{
+   Intent intent=new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+   if(getActivity()!=null)getActivity().startActivity(intent);
+   else{intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);getContext().startActivity(intent);}
+   call.resolve();
+  }catch(Exception e){call.reject("Unable to open notification access settings",e);}
+ }
+ @PluginMethod public void defer(PluginCall call){
+  try{
+   JSArray ids=call.getArray("ids");
+   if(ids==null)ids=new JSArray();
+   String reason=call.getString("reason","unparsed");
+   JSONObject res=XcardNotificationStore.get(getContext()).defer(ids,reason);
+   call.resolve(JSObject.fromJSONObject(res));
+  }catch(Exception e){call.reject("Unable to defer unparsed notifications",e);}
  }
  private void migrateLegacyQueue(){
   SharedPreferences p=getContext().getSharedPreferences("xcard_payment_notifications",android.content.Context.MODE_PRIVATE);

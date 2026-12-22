@@ -103,3 +103,16 @@ test("Xora error responses preserve the Worker CORS headers",async()=>{
  assert.equal(response.status,503);
  assert.equal(response.headers.get("Access-Control-Allow-Origin"),"https://localhost");
 });
+test("Xora toolCall responses preserve Worker CORS headers",async()=>{
+ const origFetch=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(JSON.stringify({candidates:[{content:{role:"model",parts:[{functionCall:{name:"report_summary",args:{}}}]}}]}),{status:200,headers:{"content-type":"application/json"}});
+ try{
+  const headers={"Access-Control-Allow-Origin":"https://localhost","Vary":"Origin"};
+  const request=new Request("https://worker.test/xoraAgent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:"summary"})});
+  const response=await handleXora(request,{GEMINI_API_KEY:"test-key",GEMINI_MODEL:"gemini-2.5-flash"},headers);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"),"https://localhost");
+  const data=await response.json();
+  assert.equal(data.toolCall.name,"report_summary");
+ }finally{globalThis.fetch=origFetch}
+});

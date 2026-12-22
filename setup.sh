@@ -3,6 +3,8 @@
 # Capacitor plugins and core packages are pinned in package.json.
 set -euo pipefail
 
+PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 echo "Installing pinned Xcard dependencies..."
 npm install --no-audit --no-fund
 
@@ -99,8 +101,8 @@ PY
 
 # Generate a safe-zone adaptive launcher icon. Keep the full X + CARDS artwork
 # inside Android's central adaptive-icon safe area so launcher masks cannot crop it.
-python3 - <<'PY'
-import struct, zlib, math
+PROJECT_DIR="$PROJECT_DIR" python3 - <<'PY'
+import struct, os, zlib, math
 W=H=512
 px=bytearray(W*H*4)
 def put(x,y,c=(255,255,255,255)):
@@ -136,24 +138,24 @@ for ch in word:
     x0+=5*scale+gap
 def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
 raw=b''.join(b'\x00'+bytes(px[y*W*4:(y+1)*W*4]) for y in range(H))
-png=b'\x89PNG\\r\\n\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
-open('/tmp/xcard-foreground.png','wb').write(png)
+png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')
+open(os.path.join(os.environ['PROJECT_DIR'], 'xcard-foreground.png'),'wb').write(png)
 # Legacy launcher icon: black canvas with foreground artwork composited at center.
 rgb=bytearray(W*H*3)
 for i in range(W*H):
     a=px[i*4+3]/255
     for k in range(3): rgb[i*3+k]=int(px[i*4+k]*a)
 rawrgb=b''.join(b'\x00'+bytes(rgb[y*W*3:(y+1)*W*3]) for y in range(H))
-legacy=b'\x89PNG\\r\\n\x1a\\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rawrgb,9))+chunk(b'IEND',b'')
-open('/tmp/xcard-legacy.png','wb').write(legacy)
+legacy=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(rawrgb,9))+chunk(b'IEND',b'')
+open(os.path.join(os.environ['PROJECT_DIR'], 'xcard-legacy.png'),'wb').write(legacy)
 PY
-file /tmp/xcard-foreground.png /tmp/xcard-legacy.png
+file "$PROJECT_DIR"/xcard-foreground.png "$PROJECT_DIR"/xcard-legacy.png
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   RES="android/app/src/main/res/mipmap-${density}"
   mkdir -p "$RES"
-  cp /tmp/xcard-legacy.png "$RES/ic_launcher.png"
-  cp /tmp/xcard-legacy.png "$RES/ic_launcher_round.png"
-  cp /tmp/xcard-foreground.png "$RES/ic_launcher_foreground.png"
+  cp "$PROJECT_DIR"/xcard-legacy.png "$RES/ic_launcher.png"
+  cp "$PROJECT_DIR"/xcard-legacy.png "$RES/ic_launcher_round.png"
+  cp "$PROJECT_DIR"/xcard-foreground.png "$RES/ic_launcher_foreground.png"
 done
 mkdir -p android/app/src/main/res/mipmap-anydpi-v26
 cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'

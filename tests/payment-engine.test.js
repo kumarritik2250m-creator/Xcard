@@ -2,6 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {parsePaymentNotice,parsePaymentText,mergeTransactions,summarize,extractAccountSuffix,matchesSavedAccount} from "../src/payment-engine.js";
 
+test("PhonePe incoming has-sent notification is CREDIT",()=>{
+ const t=parsePaymentNotice({
+  packageName:"com.phonepe.app",
+  title:"2 new completed transactions",
+  text:"RITIK KUMAR has sent ₹1 to your bank account Bank Of India-0482",
+  postTime:1700000000000,
+  notificationId:"phonepe-incoming-regression"
+ });
+ assert.ok(t);
+ assert.equal(t.direction,"income");
+ assert.equal(t.amount,1);
+});
+
+test("Kotak sent-to notification with debit text is DEBIT",()=>{
+ const t=parsePaymentNotice({
+  packageName:"com.kotak.bank",
+  title:"₹1.00 sent to BABITA",
+  text:"Amount debited from XX6548. Check out details.",
+  postTime:1700000000000,
+  notificationId:"kotak-outgoing-regression"
+ });
+ assert.ok(t);
+ assert.equal(t.direction,"expense");
+ assert.equal(t.amount,1);
+});
+
 test("parses an outgoing UPI payment with UTR",()=>{
  const t=parsePaymentNotice({packageName:"com.google.android.apps.nbu.paisa.user",title:"Payment successful",text:"Paid ₹1,250 to Shop UPI Ref 123456789012",postTime:1700000000000});
  assert.equal(t.amount,1250);assert.equal(t.direction,"expense");assert.equal(t.reference,"123456789012");
@@ -183,4 +209,193 @@ test("keeps a genuine completed payment even when a promo footer is present",()=
  assert.ok(tx);
  assert.equal(tx.amount,1250);
  assert.equal(tx.direction,"expense");
+});
+
+test("BOI outgoing transfer and Kotak incoming transfer stay separate and linked",()=>{
+ const boi=parsePaymentNotice({
+  packageName:"com.boi.mobile",
+  title:"Bank alert",
+  text:"Rs.3.00 debited A/cXX0482 and credited to RITIK KUMAR via UPI Ref 535512345678",
+  postTime:1700000001000,
+  notificationId:"boi-out-1"
+ });
+ const kotak=parsePaymentNotice({
+  packageName:"com.kotak.bank",
+  title:"Kotak Bank",
+  text:"Received Rs.3.00 in your Kotak Bank AC 6548 from BABITA DEVI UPI Ref 535512345678",
+  postTime:1700000002000,
+  notificationId:"kotak-in-1"
+ });
+ assert.ok(boi,"BOI outgoing should parse");
+ assert.equal(boi.direction,"expense");
+ assert.equal(boi.amount,3);
+ assert.equal(boi.accountHint,"0482");
+ assert.equal(boi.bankName,"Bank of India");
+ assert.equal(boi.counterparty,"Ritik Kumar");
+
+ assert.ok(kotak,"Kotak incoming should parse");
+ assert.equal(kotak.direction,"income");
+ assert.equal(kotak.amount,3);
+ assert.equal(kotak.accountHint,"6548");
+ assert.equal(kotak.bankName,"Kotak Mahindra Bank");
+ assert.equal(kotak.counterparty,"Babita Devi");
+
+ assert.notEqual(boi.id,kotak.id,"Own-account transfer legs must have distinct IDs");
+
+ const merged=mergeTransactions([],[boi,kotak]);
+ assert.equal(merged.length,2,"BOI debit and Kotak credit must never merge into one record");
+ const debitLeg=merged.find(x=>x.accountHint==="0482");
+ const creditLeg=merged.find(x=>x.accountHint==="6548");
+ assert.equal(debitLeg.direction,"expense");
+ assert.equal(creditLeg.direction,"income");
+ assert.equal(debitLeg.isInternalTransfer,true);
+ assert.equal(creditLeg.isInternalTransfer,true);
+ assert.equal(debitLeg.transferGroup,creditLeg.transferGroup);
+});
+
+test("own-account transfer legs are never collapsed even if tx_hash collides",()=>{
+ const a={id:"utr:999888777666:0482:out",reference:"999888777666",accountHint:"0482",direction:"expense",amount:3,tx_hash:"same-hash",timestamp:1000};
+ const b={id:"utr:999888777666:6548:in",reference:"999888777666",accountHint:"6548",direction:"income",amount:3,tx_hash:"same-hash",timestamp:2000};
+ const merged=mergeTransactions([a],[b]);
+ assert.equal(merged.length,2);
+});
+
+test("account suffix handles bank-hyphen, no-space A/cXX, and Bank AC formats",()=>{
+ assert.equal(extractAccountSuffix("RITIK KUMAR has sent ₹1 to your bank account Bank Of India-0482"),"0482");
+ assert.equal(extractAccountSuffix("Rs.3.00 debited A/cXX0482 and credited to RITIK KUMAR"),"0482");
+ assert.equal(extractAccountSuffix("Received Rs.3.00 in your Kotak Bank AC 6548 from BABITA DEVI"),"6548");
+ assert.equal(extractAccountSuffix("₹1.00 sent to BABITA. Amount debited from XX6548."),"6548");
+});
+
+test("dual debit/credit message classifies based on user-owned account side",()=>{
+ const incoming=parsePaymentText("Debited Rs 500 from Rahul's account, credited to your A/c XX6548 via IMPS Ref 112233445566",{source:"sms",postTime:1700000003000});
+ assert.ok(incoming);
+ assert.equal(incoming.direction,"income");
+ assert.equal(incoming.accountHint,"6548");
+
+ const outgoing=parsePaymentText("NEFT of INR 2,500.00 debited from your A/c XX0482 and credited to Sharma Traders Ref 223344556677",{source:"sms",postTime:1700000004000});
+ assert.ok(outgoing);
+ assert.equal(outgoing.direction,"expense");
+ assert.equal(outgoing.accountHint,"0482");
+
+ const refund=parsePaymentText("Refund of Rs. 499.00 credited to your HDFC Bank A/c XX1234 Ref 334455667788",{source:"sms",postTime:1700000005000});
+ assert.ok(refund);
+ assert.equal(refund.direction,"income");
+ assert.equal(refund.type,"refund");
+ assert.equal(refund.bankName,"HDFC Bank");
+});
+
+test("PhonePe incoming extracts sender name and Bank of India account hint",()=>{
+ const t=parsePaymentNotice({
+  packageName:"com.phonepe.app",
+  title:"2 new completed transactions",
+  text:"RITIK KUMAR has sent ₹1 to your bank account Bank Of India-0482",
+  postTime:1700000000000,
+  notificationId:"phonepe-incoming-name-test"
+ });
+ assert.ok(t);
+ assert.equal(t.direction,"income");
+ assert.equal(t.accountHint,"0482");
+ assert.equal(t.bankName,"Bank of India");
+ assert.equal(t.counterparty,"Ritik Kumar");
+});
+
+const BOUNDARY_AMOUNTS=[
+ ["0.01",0.01],
+ ["0.50",0.5],
+ ["1",1],
+ ["3",3],
+ ["3.25",3.25],
+ ["10",10],
+ ["99",99],
+ ["500",500],
+ ["1,000",1000],
+ ["1,250.75",1250.75],
+ ["10,000",10000],
+ ["50,000",50000],
+ ["1,00,000",100000],
+ ["25,00,000.50",2500000.5],
+ ["99,99,99,999.99",999999999.99]
+];
+
+test("parameterized amounts from ₹0.01 to ₹99,99,99,999.99 parse across all formats and channels",()=>{
+ for(const [label,expected] of BOUNDARY_AMOUNTS){
+  const ref="900000000"+String(Math.round(expected)).slice(-3).padStart(3,"0");
+
+  // BOI outgoing (dual debit + other-side credit)
+  const boi=parsePaymentNotice({
+   packageName:"com.boi.mobile",
+   title:"BOI alert",
+   text:`Rs.${label} debited A/cXX0482 and credited to RITIK KUMAR via UPI Ref ${ref}`,
+   postTime:1700001000000,
+   notificationId:"param-boi-"+label
+  });
+  assert.ok(boi,`BOI outgoing failed for ${label}`);
+  assert.equal(boi.direction,"expense",`BOI direction wrong for ${label}`);
+  assert.equal(boi.amount,expected,`BOI amount wrong for ${label}`);
+  assert.equal(boi.amountMinor,Math.round(expected*100));
+  assert.equal(boi.accountHint,"0482");
+
+  // Kotak incoming
+  const kotak=parsePaymentNotice({
+   packageName:"com.kotak.bank",
+   title:"Kotak Bank",
+   text:`Received INR  ${label} in your Kotak Bank AC 6548 from BABITA DEVI UPI Ref ${ref}`,
+   postTime:1700001001000,
+   notificationId:"param-kotak-"+label
+  });
+  assert.ok(kotak,`Kotak incoming failed for ${label}`);
+  assert.equal(kotak.direction,"income",`Kotak direction wrong for ${label}`);
+  assert.equal(kotak.amount,expected,`Kotak amount wrong for ${label}`);
+  assert.equal(kotak.accountHint,"6548");
+
+  // Own-account transfer separation for every amount
+  const merged=mergeTransactions([],[boi,kotak]);
+  assert.equal(merged.length,2,`Transfer legs merged for ${label}`);
+
+  // PhonePe incoming with ₹ symbol
+  const pp=parsePaymentNotice({
+   packageName:"com.phonepe.app",
+   title:"Completed transaction",
+   text:`RITIK KUMAR has sent ₹${label} to your bank account Bank Of India-0482`,
+   postTime:1700001002000,
+   notificationId:"param-pp-"+label
+  });
+  assert.ok(pp,`PhonePe incoming failed for ${label}`);
+  assert.equal(pp.direction,"income");
+  assert.equal(pp.amount,expected);
+
+  // Suffix currency format (e.g. "500.00 INR debited")
+  const suffix=parsePaymentText(`${label} INR debited from your HDFC Bank A/c XX1234 Ref ${ref}`,{
+   source:"sms",postTime:1700001003000
+  });
+  assert.ok(suffix,`Suffix currency failed for ${label}`);
+  assert.equal(suffix.direction,"expense");
+  assert.equal(suffix.amount,expected);
+ }
+});
+
+test("rejects zero and out-of-range amounts above ₹99,99,99,999.99",()=>{
+ assert.equal(parsePaymentText("Rs.0.00 debited from your A/c XX0482",{source:"sms"}),null);
+ assert.equal(parsePaymentText("Rs.1,00,00,00,000.00 debited from your A/c XX0482",{source:"sms"}),null);
+});
+
+test("supports ATM, card spend, refund, cash deposit, withdrawal, autopay, IMPS, NEFT, interest",()=>{
+ const cases=[
+  ["Rs 10,000 withdrawn from ATM using card ending 1234","expense",10000,"atm"],
+  ["₹1,250.75 spent on HDFC Credit Card XX1234 at Amazon","expense",1250.75,null],
+  ["Refund of Rs. 499.00 credited to your HDFC Bank card ending 1234 Ref 445566778899","income",499,"refund"],
+  ["Cash deposit of Rs 50,000.00 at ATM into A/c XX0482","income",50000,"bank"],
+  ["AutoPay debit of Rs 199.00 from A/c XX6548 for subscription","expense",199,null],
+  ["IMPS of INR 25,000.00 credited to your A/c XX6548 from Employer Ref 556677889900","income",25000,"bank"],
+  ["NEFT of Rs. 1,00,000.00 debited from your A/c XX0482 and credited to Vendor Ref 667788990011","expense",100000,"bank"],
+  ["Interest of Rs 1,245.50 credited to your Kotak Bank A/c XX6548","income",1245.5,"bank"]
+ ];
+ for(const [text,dir,amt,type] of cases){
+  const tx=parsePaymentText(text,{source:"sms",postTime:1700002000000});
+  assert.ok(tx,`Failed to parse: ${text}`);
+  assert.equal(tx.direction,dir,`Wrong direction for: ${text}`);
+  assert.equal(tx.amount,amt,`Wrong amount for: ${text}`);
+  if(type)assert.equal(tx.type,type,`Wrong type for: ${text}`);
+ }
 });

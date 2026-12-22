@@ -1,6 +1,7 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 const XScanner=registerPlugin('XcardScanner');
 const KS=registerPlugin('XcardKeystore');
+const XcardTTS=registerPlugin('XcardTTS');
 import {App} from '@capacitor/app';
 import {LocalNotifications} from '@capacitor/local-notifications';
 import {Browser} from '@capacitor/browser';
@@ -18,7 +19,7 @@ import {parsePaymentText,mergeTransactions,matchesSavedAccount,transactionHash} 
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
-import {backoffMs,mergeAppState,syncState,isAuthError} from './sync-core.js';
+import {backoffMs,mergeAppState,syncState,isAuthError,syncTransactionsSafely,processNotificationBatchSafely,evaluatePaymentAlertPlan,shouldAlertTransactionEvent,selectRetryablePendingAlerts,legacyMinorHash,formatPaymentNotification} from './sync-core.js';
 
 if(Capacitor.isNativePlatform()){
 const cloud=!/^PASTE/.test(firebaseConfig.apiKey);
@@ -26,25 +27,290 @@ let auth=null,db=null;
 if(cloud){const fa=initializeApp(firebaseConfig);auth=initializeAuth(fa,{persistence:indexedDBLocalPersistence});db=getFirestore(fa)}
 const A=()=>window.XApp;
 
-const NOTIF_PREF_KEY='xcard_notif_prefs',ALERTED_KEY='xcard_notif_alerted_txids';
-const defaultNotifPrefs={lockScreen:true,voice:true,lang:'en-IN'};
+const NOTIF_PREF_KEY='xcard_notif_prefs',ALERTED_KEY='xcard_notif_alerted_txids',ALERTED_IDS_KEY='xcard_notif_alerted_ids',ALERT_BASELINE_KEY='xcard_notif_alert_baseline_v2';
+const defaultNotifPrefs={lockScreen:true,voice:true,creditSound:true,debitSound:true,lang:'en-IN'};
 function readNotifPrefs(){try{return {...defaultNotifPrefs,...JSON.parse(localStorage.getItem(NOTIF_PREF_KEY)||'{}')}}catch(e){return {...defaultNotifPrefs}}}
-let notifPrefs=readNotifPrefs(),alertedTxIds=new Set();
+let notifPrefs=readNotifPrefs(),alertedTxIds=new Set(),alertedIds=new Set();
+const ALERT_STATUS_KEY='xcard_notif_alert_status';
+let alertStatus={},alertInFlight=new Set(),alertBaseline=null;
+try{alertStatus=JSON.parse(localStorage.getItem(ALERT_STATUS_KEY)||'{}')||{}}catch(e){}
+function loadAlertBaseline(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(ALERT_BASELINE_KEY)||'null');
+    if(raw&&Number(raw.initializedAt)>0){
+      return {
+        initializedAt:Number(raw.initializedAt),
+        ids:new Set((Array.isArray(raw.ids)?raw.ids:[]).map(String)),
+        hashes:new Set((Array.isArray(raw.hashes)?raw.hashes:[]).map(String))
+      };
+    }
+  }catch(e){}
+  return null;
+}
+function saveAlertBaseline(){
+  if(!alertBaseline)return;
+  try{
+    localStorage.setItem(ALERT_BASELINE_KEY,JSON.stringify({
+      initializedAt:alertBaseline.initializedAt,
+      ids:[...alertBaseline.ids].slice(-10000),
+      hashes:[...alertBaseline.hashes].slice(-10000)
+    }));
+  }catch(e){console.warn('XCard failed to persist alert baseline',e&&e.message)}
+}
+function saveAlertStatus(){localStorage.setItem(ALERT_STATUS_KEY,JSON.stringify(alertStatus))}
 saveNotifPrefs();
 try{alertedTxIds=new Set(JSON.parse(localStorage.getItem(ALERTED_KEY)||'[]').map(String))}catch(e){}
-function saveNotifPrefs(){localStorage.setItem(NOTIF_PREF_KEY,JSON.stringify(notifPrefs))}
-function saveAlerted(){localStorage.setItem(ALERTED_KEY,JSON.stringify([...alertedTxIds].slice(-2000)))}
-async function ensurePaymentChannel(){let p=await LocalNotifications.checkPermissions();if(p.display!=='granted')p=await LocalNotifications.requestPermissions();if(p.display!=='granted')throw new Error('Notification permission not granted');if(Capacitor.getPlatform()==='android')await LocalNotifications.createChannel({id:'xcard_payments',name:'XCard payments',description:'New credit and debit payment alerts',importance:5,visibility:1,lights:true,vibration:true})}
-function speakPayment(tx,force=false){if((!force&&!notifPrefs.voice)||!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return false;try{const amount=new Intl.NumberFormat(notifPrefs.lang,{maximumFractionDigits:2}).format(Number(tx.amount)||0),incoming=tx.direction==='income',phrase=notifPrefs.lang==='hi-IN'?(incoming?'आपके खाते में ':'आपके खाते से ')+amount+' रुपये '+(incoming?'जमा हुए हैं।':'कटे हैं।'):(incoming?'Payment received. ':'Payment sent. ')+amount+' rupees '+(incoming?'credited to your account.':'debited from your account.'),u=new SpeechSynthesisUtterance(phrase);u.lang=notifPrefs.lang;u.rate=.95;window.speechSynthesis.cancel();window.speechSynthesis.speak(u);return true}catch(e){console.warn('XCard voice alert unavailable',e);return false}}
-function previewPaymentVoice(direction){return speakPayment({amount:direction==='income'?500:200,direction:direction==='income'?'income':'expense'},true)}
+try{alertedIds=new Set(JSON.parse(localStorage.getItem(ALERTED_IDS_KEY)||'[]').map(String))}catch(e){}
+alertBaseline=loadAlertBaseline();
+function saveNotifPrefs(){
+  localStorage.setItem(NOTIF_PREF_KEY,JSON.stringify(notifPrefs));
+  try{
+    XcardNotificationReader.setAlertPreferences({...notifPrefs}).catch(e=>
+      console.warn('XCard native preference sync failed',e)
+    );
+  }catch(e){console.warn('XCard native preference sync unavailable',e)}
+}
+function saveAlerted(){
+  localStorage.setItem(ALERTED_KEY,JSON.stringify([...alertedTxIds].slice(-10000)));
+  localStorage.setItem(ALERTED_IDS_KEY,JSON.stringify([...alertedIds].slice(-10000)));
+}
+const PAYMENT_CHANNEL_ID='xcard_payments_v2';
+const SILENT_PAYMENT_CHANNEL_ID='xcard_payments_silent_v1';
+async function ensurePaymentChannel(silent=false){
+  let p=await LocalNotifications.checkPermissions();
+  if(p.display!=='granted')p=await LocalNotifications.requestPermissions();
+  if(p.display!=='granted')throw new Error('Notification permission not granted');
+  if(Capacitor.getPlatform()==='android'){
+    if(silent){
+      await LocalNotifications.createChannel({
+        id:SILENT_PAYMENT_CHANNEL_ID,
+        name:'XCard silent payment alerts',
+        description:'Silent lock-screen payment alerts when sound is turned off',
+        importance:5,
+        visibility:1,
+        lights:true,
+        vibration:false
+      });
+    }else{
+      await LocalNotifications.createChannel({
+        id:PAYMENT_CHANNEL_ID,
+        name:'XCard payments',
+        description:'Credit and debit payment alerts with sound',
+        importance:5,
+        visibility:1,
+        sound:'default',
+        lights:true,
+        vibration:true
+      });
+    }
+  }
+}
+async function speakPayment(tx,force=false){const incoming=tx.direction==='income';if(!force&&(!notifPrefs.voice||(incoming?notifPrefs.creditSound===false:notifPrefs.debitSound===false)))return false;const amount=new Intl.NumberFormat(notifPrefs.lang,{maximumFractionDigits:2}).format(Number(tx.amount)||0),phrase=notifPrefs.lang==='hi-IN'?(incoming?'आपके खाते में ':'आपके खाते से ')+amount+' रुपये '+(incoming?'जमा हुए हैं।':'कटे हैं।'):(incoming?'Payment received. ':'Payment sent. ')+amount+' rupees '+(incoming?'credited to your account.':'debited from your account.');try{const res=await XcardTTS.speak({text:phrase,lang:notifPrefs.lang,rate:0.95});if(res&&res.mediaVolume===0)console.warn('XCard media volume is 0; voice alert may be inaudible');return true}catch(e){console.warn('XCard native voice alert unavailable',e);throw e}}
+async function previewPaymentVoice(direction){return await speakPayment({amount:direction==='income'?500:200,direction:direction==='income'?'income':'expense'},true)}
 let notifSeq=0;
-async function notifyPayment(tx){const hash=String(tx&&tx.tx_hash||'').trim();if(!hash||alertedTxIds.has(hash))return false;alertedTxIds.add(hash);saveAlerted();if(notifPrefs.lockScreen){try{await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor((Date.now()+notifSeq++)%2147483647),title:tx.direction==='income'?'Payment received':'Payment sent',body:(tx.direction==='income'?'+':'−')+'₹'+Number(tx.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),channelId:'xcard_payments',smallIcon:'ic_stat_xcard',schedule:{at:new Date(Date.now()+500)}}]})}catch(e){console.warn('XCard local payment notification failed',e&&e.message)}}speakPayment(tx);return true}
+function stableAlertIdentity(tx){
+  const hash=String(tx&&tx.tx_hash||'').trim();
+  const ak=String(tx&&tx.alertKey||'').trim();
+  const id=String(tx&&tx.id||'').trim();
+  return hash||ak||id;
+}
+function isAlreadyAlertedTx(tx){
+  if(!tx)return true;
+  const hash=String(tx.tx_hash||'').trim();
+  const ak=String(tx.alertKey||'').trim();
+  const id=String(tx.id||'').trim();
+  const u=user(),oh=u?legacyMinorHash(u.uid,tx):'';
+  const mergedIds=Array.isArray(tx.mergedIds)?tx.mergedIds.map(String):[];
+  if(hash&&alertedTxIds.has(hash))return true;
+  if(ak&&alertedTxIds.has(ak))return true;
+  if(oh&&alertedTxIds.has(oh))return true;
+  if(id&&alertedIds.has(id))return true;
+  if(mergedIds.some(mid=>mid&&alertedIds.has(mid)))return true;
+  return false;
+}
+async function notifyPayment(tx){
+  const hash=stableAlertIdentity(tx);
+  if(!hash||isAlreadyAlertedTx(tx)||alertInFlight.has(hash))return false;
+  alertInFlight.add(hash);
+  // Track only actually delivered channels in alertStatus; disabled channels must never be stuck true.
+  const prior=alertStatus[hash]||{notification:false,voice:false};
+  const state={
+    notification:!!prior.notification||tx.nativeNotificationDone===true,
+    voice:!!prior.voice||tx.nativeVoiceDone===true
+  };
+  const plan=evaluatePaymentAlertPlan({tx,prefs:notifPrefs,priorStatus:state,alreadyAlerted:false});
+  try{
+    if(plan.shouldNotify){
+      try{
+        const silent=!plan.soundEnabled;
+        await ensurePaymentChannel(silent);
+        const formatted=formatPaymentNotification(tx);
+        await LocalNotifications.schedule({notifications:[{
+          id:Math.floor((Date.now()+notifSeq++)%2147483647),
+          title:formatted.title,
+          body:formatted.body,
+          largeBody:formatted.largeBody,
+          summaryText:formatted.summaryText,
+          channelId:silent?SILENT_PAYMENT_CHANNEL_ID:PAYMENT_CHANNEL_ID,
+          ...(silent?{}:{sound:'default'}),
+          smallIcon:'ic_stat_xcard'
+        }]});
+        state.notification=true;
+      }catch(e){console.warn('XCard local payment notification failed',e&&e.message)}
+    }
+    if(plan.shouldSpeak){
+      try{
+        const spoke=await speakPayment(tx);
+        if(spoke)state.voice=true;
+      }catch(e){console.warn('XCard payment voice failed',e&&e.message)}
+    }
+    const finalPlan=evaluatePaymentAlertPlan({tx,prefs:notifPrefs,priorStatus:state,alreadyAlerted:false});
+    if(finalPlan.shouldMarkAlerted){
+      alertedTxIds.add(hash);
+      if(tx&&tx.tx_hash)alertedTxIds.add(String(tx.tx_hash));
+      if(tx&&tx.alertKey)alertedTxIds.add(String(tx.alertKey));
+      if(tx&&tx.id)alertedIds.add(String(tx.id));
+      if(Array.isArray(tx&&tx.mergedIds))tx.mergedIds.forEach(mid=>{if(mid)alertedIds.add(String(mid))});
+      delete alertStatus[hash];
+      saveAlerted();
+      saveAlertStatus();
+      return true;
+    }
+    alertStatus[hash]=state;
+    saveAlertStatus();
+    return false;
+  }finally{alertInFlight.delete(hash)}
+}
+function computeReadOnlyTxHash(tx){
+  const u=user();
+  if(!u||!tx)return String(tx&&tx.tx_hash||'').trim();
+  return String(tx.tx_hash||'').trim()||transactionHash(u.uid,tx)||[u.uid,'id',String(tx.id||'')].join('|');
+}
 function ensureTxHash(tx){const u=user();if(!u||!tx)return '';if(!tx.tx_hash)tx.tx_hash=transactionHash(u.uid,tx)||[u.uid,'id',String(tx.id||'')].join('|');return String(tx.tx_hash||'')}
 let notificationsPrimed=false;
-function alertNewPayments(beforeRows,afterRows){if(!notificationsPrimed)return;const ids=new Set((beforeRows||[]).map(t=>String(t.id||''))),hashes=new Set((beforeRows||[]).map(t=>String(t.tx_hash||''))),sent=new Set();(afterRows||[]).forEach(tx=>{const h=ensureTxHash(tx),id=String(tx.id||'');if(!h||!id||ids.has(id)||hashes.has(h)||sent.has(h)||tx.source==='manual'||!['income','expense'].includes(tx.direction)||tx.status==='failed'||tx.status==='reversed')return;sent.add(h);notifyPayment(tx)})}
-function primeAlertedPayments(){(A().get().transactions||[]).forEach(tx=>{const h=ensureTxHash(tx);if(h)alertedTxIds.add(h)});saveAlerted();notificationsPrimed=true}
-async function setNotificationPreference(key,value){if(!['lockScreen','voice','lang'].includes(key))return false;if(key==='lockScreen'&&value){try{await ensurePaymentChannel()}catch(e){notifPrefs.lockScreen=false;saveNotifPrefs();return false}}notifPrefs[key]=key==='lang'?(value==='hi-IN'?'hi-IN':'en-IN'):!!value;saveNotifPrefs();return true}
-async function testPaymentNotification(){if(notifPrefs.lockScreen){await ensurePaymentChannel();await LocalNotifications.schedule({notifications:[{id:Math.floor(Date.now()%2147483647),title:'XCard test alert',body:'Your payment notification is working.',channelId:'xcard_payments',smallIcon:'ic_stat_xcard',schedule:{at:new Date(Date.now()+500)}}]})}if(notifPrefs.voice)speakPayment({amount:75,direction:'income'});if(!notifPrefs.lockScreen&&!notifPrefs.voice)throw new Error('Turn on at least one notification option first');return true}
+function recordBaselineTransactions(rows){
+  if(!alertBaseline){
+    alertBaseline={initializedAt:Date.now(),ids:new Set(),hashes:new Set()};
+  }
+  const u=user();
+  let changed=false,statusChanged=false;
+  (rows||[]).forEach(tx=>{
+    if(!tx)return;
+    const id=String(tx.id||'').trim();
+    const h=computeReadOnlyTxHash(tx);
+    const ak=String(tx.alertKey||'').trim();
+    const oldH=u?legacyMinorHash(u.uid,tx):'';
+    const mergedIds=Array.isArray(tx.mergedIds)?tx.mergedIds.map(String):[];
+    if(id&&!alertBaseline.ids.has(id)){alertBaseline.ids.add(id);changed=true}
+    if(h&&!alertBaseline.hashes.has(h)){alertBaseline.hashes.add(h);changed=true}
+    if(ak&&!alertBaseline.hashes.has(ak)){alertBaseline.hashes.add(ak);changed=true}
+    if(oldH&&!alertBaseline.hashes.has(oldH)){alertBaseline.hashes.add(oldH);changed=true}
+    if(h&&!alertedTxIds.has(h)){alertedTxIds.add(h);changed=true}
+    if(ak&&!alertedTxIds.has(ak)){alertedTxIds.add(ak);changed=true}
+    if(oldH&&!alertedTxIds.has(oldH)){alertedTxIds.add(oldH);changed=true}
+    if(id&&!alertedIds.has(id)){alertedIds.add(id);changed=true}
+    mergedIds.forEach(mid=>{
+      if(mid&&!alertBaseline.ids.has(mid)){alertBaseline.ids.add(mid);changed=true}
+      if(mid&&!alertedIds.has(mid)){alertedIds.add(mid);changed=true}
+    });
+    [h,ak,oldH,id].forEach(k=>{if(k&&alertStatus[k]){delete alertStatus[k];statusChanged=true}});
+  });
+  if(changed){saveAlertBaseline();saveAlerted()}
+  if(statusChanged)saveAlertStatus();
+}
+function alertNewPayments(beforeRows,afterRows,sourceKind='unknown'){
+  if(!notificationsPrimed||!alertBaseline)return;
+  const u=user(),uid=u?u.uid:'';
+  const beforeIds=new Set((beforeRows||[]).map(t=>String(t.id||'')));
+  const beforeHashes=new Set();
+  (beforeRows||[]).forEach(t=>{
+    const h=computeReadOnlyTxHash(t);if(h)beforeHashes.add(h);
+    const ak=String(t&&t.alertKey||'').trim();if(ak)beforeHashes.add(ak);
+    const oh=uid?legacyMinorHash(uid,t):'';if(oh)beforeHashes.add(oh);
+    if(Array.isArray(t&&t.mergedIds))t.mergedIds.forEach(mid=>{if(mid)beforeIds.add(String(mid))});
+  });
+  const sent=new Set(),now=Date.now();
+  (afterRows||[]).forEach(tx=>{
+    const h=computeReadOnlyTxHash(tx),id=String(tx&&tx.id||'');
+    if(!h||!id||sent.has(h))return;
+    const gate=shouldAlertTransactionEvent({
+      tx:tx.tx_hash?tx:{...tx,tx_hash:h},
+      uid,
+      sourceKind,
+      beforeIds,
+      beforeHashes,
+      baseline:alertBaseline,
+      alertedIds,
+      alertedHashes:alertedTxIds,
+      now
+    });
+    if(!gate.allow)return;
+    sent.add(h);
+    notifyPayment(tx.tx_hash?tx:{...tx,tx_hash:h});
+  });
+}
+async function retryPendingPaymentAlerts(){
+  if(!notificationsPrimed||!alertBaseline)return;
+  const pendingHashes=Object.keys(alertStatus||{});
+  if(!pendingHashes.length)return;
+  const u=user(),uid=u?u.uid:'';
+  const rows=A().get().transactions||[];
+  const {retryable,pruneKeys}=selectRetryablePendingAlerts({
+    pendingStatus:alertStatus,
+    transactions:rows,
+    uid,
+    baseline:alertBaseline,
+    alertedIds,
+    alertedHashes:alertedTxIds,
+    now:Date.now()
+  });
+  if(pruneKeys.length){
+    pruneKeys.forEach(k=>{delete alertStatus[k]});
+    saveAlertStatus();
+  }
+  for(const {tx} of retryable){
+    try{
+      await notifyPayment(tx);
+    }catch(e){
+      console.warn('XCard alert retry skipped for this transaction',e&&e.message);
+    }
+  }
+}
+function primeAlertedPayments(){
+  // Establish a persistent baseline once without modifying user transaction records or alerting.
+  if(!alertBaseline){
+    alertBaseline={initializedAt:Date.now(),ids:new Set(),hashes:new Set()};
+  }
+  recordBaselineTransactions(A().get().transactions||[]);
+  saveAlertBaseline();
+  notificationsPrimed=true;
+}
+async function setNotificationPreference(key,value){if(!['lockScreen','voice','creditSound','debitSound','lang'].includes(key))return false;if(key==='lockScreen'&&value){try{await ensurePaymentChannel()}catch(e){notifPrefs.lockScreen=false;saveNotifPrefs();return false}}notifPrefs[key]=key==='lang'?(value==='hi-IN'?'hi-IN':'en-IN'):!!value;saveNotifPrefs();return true}
+async function testPaymentNotification(){
+  if(!notifPrefs.lockScreen&&!notifPrefs.voice)throw new Error('Turn on at least one notification option first');
+  let voiceWarning='';
+  if(notifPrefs.lockScreen){
+    await ensurePaymentChannel();
+    await LocalNotifications.schedule({notifications:[{
+      id:Math.floor(Date.now()%2147483647),
+      title:'XCard test alert',
+      body:'Your payment notification and sound are working.',
+      channelId:PAYMENT_CHANNEL_ID,
+      sound:'default',
+      smallIcon:'ic_stat_xcard'
+    }]});
+  }
+  if(notifPrefs.voice){
+    const dir=notifPrefs.creditSound!==false?'income':(notifPrefs.debitSound!==false?'expense':null);
+    if(dir){
+      await speakPayment({amount:75,direction:dir},false);
+    }else{
+      voiceWarning='Enable Credit Sound or Debit Sound to hear voice alerts';
+    }
+  }
+  if(voiceWarning&&!notifPrefs.lockScreen)throw new Error(voiceWarning);
+  return true;
+}
 
 function attachSavedAccount(tx,state=A().get()){
  const uid=auth&&auth.currentUser&&auth.currentUser.uid;if(uid)tx.tx_hash=transactionHash(uid,tx);
@@ -259,10 +525,33 @@ async function syncTransactionsCloud(){
   const deletedSet=new Set(deleted);
   const beforeRows=local.map(t=>({...t}));
   const merged=mergeTransactions(remoteItems,local,A().get()).filter(x=>!deletedSet.has(String(x.id)));
-  const encrypted=await sealWith(vkey,{items:merged,deletedIds:deleted});
-  await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
-  if(JSON.stringify(merged)!==JSON.stringify(local)){
-   const state=A().get();state.transactions=merged;A().set(state);alertNewPayments(beforeRows,state.transactions);
+  const outcome=await syncTransactionsSafely({
+   local,
+   remote:remoteItems,
+   deletedIds:deleted,
+   merged,
+   persist:async nextItems=>{
+    const state=A().get();
+    const prev=state.transactions;
+    state.transactions=nextItems;
+    // Do NOT trigger a redundant nested queueCloudSync before this write finishes; persist first.
+    const ok=A().persist?A().persist()!==false:A().set(state)!==false;
+    if(!ok)state.transactions=prev;
+    return ok;
+   },
+   writeRemote:async nextItems=>{
+    const encrypted=await sealWith(vkey,{items:nextItems,deletedIds:deleted});
+    await tmo(setDoc(ref,{version:1,encryption:'AES-256-GCM',encrypted,updatedAt:serverTimestamp()}));
+   },
+   notify:async nextItems=>{
+    if(A().rerender)A().rerender();
+    // Cloud sync / restore must never replay historical payment alerts.
+    recordBaselineTransactions(nextItems);
+   }
+  });
+  if(!outcome.ok){
+   console.warn('XCard aborted cloud transaction write:',outcome.reason);
+   return false;
   }
   return true;
  }catch(e){lastErr=e;console.warn('XCard encrypted transaction sync failed',e&&e.code||e&&e.message);return false}
@@ -272,14 +561,36 @@ let vkey=null,vsalt=null,vcheck=null;
 const KC=()=>'xcard.vk.'+(user()?user().uid:'');
 const kEnc=async t=>(await KS.encrypt({text:t})).data,kDec=async d=>(await KS.decrypt({data:d})).text;
 async function readKeyCache(){const raw=LS(KC());if(!raw)return null;if(raw.startsWith('ks1:')){try{return await kDec(raw.slice(4))}catch(e){return null}}return raw}
-async function writeKeyCache(k){const raw=await exportKey(k);try{LS(KC(),'ks1:'+await kEnc(raw))}catch(e){LS(KC(),raw)}}
+async function writeKeyCache(k){
+ const raw=await exportKey(k);
+ try{
+  const wrapped=await kEnc(raw);
+  LS(KC(),'ks1:'+wrapped);
+ }catch(e){
+  // Never store raw encryption keys in plaintext localStorage; keep key in memory only.
+  console.warn('XCard Keystore unavailable; encryption key will not be cached in plaintext');
+ }
+}
 async function verifyKey(k,check){try{return (await openWith(k,check)).ok===1}catch(e){return false}}
 async function ensureKey(data){
   if(vkey)return true;
   if(data&&data.salt&&data.check){
     vsalt=data.salt;vcheck=data.check;
     const raw=await readKeyCache();
-    if(raw){try{const k=await importKey(raw);if(await verifyKey(k,vcheck)){vkey=k;if(!(LS(KC())||'').startsWith('ks1:'))await writeKeyCache(k);return true}}catch(e){}}
+    if(raw){
+      try{
+        const k=await importKey(raw);
+        if(await verifyKey(k,vcheck)){
+          vkey=k;
+          // Migrate legacy plaintext cache to Keystore-wrapped ks1:, never leaving plaintext behind.
+          if(!(LS(KC())||'').startsWith('ks1:')){
+            LS(KC(),null);
+            await writeKeyCache(k);
+          }
+          return true;
+        }
+      }catch(e){}
+    }
     LS(KC(),null);
     for(;;){
       const p=await ask('Enter your Xcard passphrase');
@@ -307,6 +618,15 @@ async function syncWholeApp(){
   const sec={cards:{},banks:{},transactions:Array.isArray(st.transactions)?st.transactions:[]};
   delete st.transactions; // transaction history must never remain in Firestore's plaintext app state
   if(!hasLocalData){const r=await tmo(getDoc(appDataDoc()));if(r.exists()&&hasData(r.data().state))return null}   // never overwrite a non-empty backup with an empty phone
+  if(sec.transactions.length===0){
+   let localDeleted=[];try{localDeleted=JSON.parse(LS(txDeletedKey())||'[]')}catch(e){}
+   if(localDeleted.length===0){
+    const r=await tmo(getDoc(appDataDoc()));
+    if(r.exists()&&r.data().secrets){
+     try{const rs=await openWith(vkey,r.data().secrets);if(Array.isArray(rs.transactions)&&rs.transactions.length>0){sec.transactions=rs.transactions;console.warn('XCard preserved cloud transactions during app-state sync')}}catch(e){console.warn('XCard could not verify existing cloud secrets before sync; aborting overwrite');return false}
+    }
+   }
+  }
   (st.cards||[]).forEach(c=>{if(c.num||c.cvv||c.extra){sec.cards[c.id]={num:c.num||'',cvv:c.cvv||'',extra:c.extra||[]};delete c.num;delete c.cvv;delete c.extra}});
   (st.banks||[]).forEach(b=>{if(b.acc||b.extra){sec.banks[b.id]={acc:b.acc||'',extra:b.extra||[]};delete b.acc;delete b.extra}});
   await tmo(setDoc(appDataDoc(),{state:st,salt:vsalt,check:vcheck,secrets:await sealWith(vkey,sec),updatedAt:serverTimestamp()}));
@@ -319,7 +639,8 @@ async function loadWholeApp(){
  const data=snap.exists()?snap.data():null;
  const ok=await ensureKey(data&&data.salt?data:null);
  if(data&&data.state&&A().replaceFromCloud){
-  let st=data.state;
+  const localNow=A().get()||{};
+  let st=data.state,secretsFailed=false;
   // Migrate any older plaintext app-state transaction list into the encrypted payload.
   const legacyTransactions=Array.isArray(st.transactions)?st.transactions:[];
   let needsTransactionMigration=legacyTransactions.length>0;
@@ -331,10 +652,17 @@ async function loadWholeApp(){
     (st.banks||[]).forEach(b=>{const x=sec.banks&&sec.banks[b.id];if(x){if(x.acc)b.acc=x.acc;if(x.extra&&x.extra.length)b.extra=x.extra}});
     if(Array.isArray(sec.transactions)){st.transactions=sec.transactions;needsTransactionMigration=false}
     else st.transactions=legacyTransactions;
-   }catch(e){console.warn('XCard could not open secrets',e);st.transactions=legacyTransactions}
+   }catch(e){secretsFailed=true;console.warn('XCard could not open cloud secrets; preserving local data',e&&e.message||e);st.transactions=legacyTransactions}
   }else st.transactions=legacyTransactions;
-  if(isDirty()||(hasData(A().get())&&!hasData(st))){st=mergeAppState(A().get(),st);LS('xcard.dirty','1')}   // unsynced changes, or an empty cloud copy: merge, never overwrite local data
-  A().replaceFromCloud(st);
+  // Always merge local transactions safely so a partial/empty cloud copy can never erase local history.
+  let localDeleted=[];try{localDeleted=JSON.parse(LS(txDeletedKey())||'[]').map(String)}catch(e){}
+  const deletedSet=new Set(localDeleted);
+  if(secretsFailed||isDirty()||(hasData(localNow)&&!hasData(st))){st=mergeAppState(localNow,st);if(!secretsFailed)LS('xcard.dirty','1')}
+  else if(Array.isArray(localNow.transactions)&&localNow.transactions.length>0){
+   st.transactions=mergeTransactions(st.transactions||[],localNow.transactions,st).filter(x=>!deletedSet.has(String(x.id)));
+  }
+  const replaced=A().replaceFromCloud(st);
+  if(replaced===false)console.warn('XCard failed to persist loaded cloud state locally');
   if(needsTransactionMigration)LS('xcard.dirty','1');
   if(isDirty())queueCloudSync();
   else if(ok&&!data.secrets)await syncWholeApp();   // older plain copy: re-save it encrypted
@@ -368,7 +696,7 @@ async function gmailApi(path,method='GET',body=null){
  if(!response.ok)throw new Error(data.error||('Gmail server error '+response.status));
  return data;
 }
-const BANK_MAIL_DOMAINS=['kotak.bank.in','kotak.com','hdfcbank.com','hdfcbank.net','icicibank.com','sbi.co.in','onlinesbi.sbi','axisbank.com','axisbank.co.in','pnb.co.in','bankofbaroda.com','canarabank.com','unionbankofindia.bank.in','idfcfirstbank.com','federalbank.co.in','indusind.com','yesbank.in','rblbank.com','aubank.in','idbi.co.in','bandhanbank.com','indianbank.in','centralbankofindia.co.in','bankofindia.co.in','uco.bank.in','iob.in','dbs.com','hsbc.co.in','standardchartered.com'];
+const BANK_MAIL_DOMAINS=['kotak.bank.in','kotak.com','hdfcbank.com','hdfcbank.net','icicibank.com','sbi.co.in','onlinesbi.sbi','axisbank.com','axisbank.co.in','pnb.co.in','bankofbaroda.com','canarabank.com','unionbankofindia.bank.in','idfcfirstbank.com','federalbank.co.in','indusind.com','yesbank.in','rblbank.com','aubank.in','idbi.co.in','bandhanbank.com','indianbank.in','centralbankofindia.co.in','bankofindia.co.in','uco.bank.in','iob.in','ippbonline.com','dbs.com','hsbc.co.in','standardchartered.com'];
 function isBankGmailTransaction(t){
  const source=String(t.bankDomain||t.bankEmail||t.sourceApp||'').toLowerCase();
  return BANK_MAIL_DOMAINS.some(domain=>source===domain||source.endsWith('.'+domain)||source.endsWith('· '+domain)||source.includes('@'+domain));
@@ -382,19 +710,33 @@ async function fetchGmailTransactions(){
  const key='xcard.gmail.cursor.'+u.uid,signatureKey='xcard.gmail.account-set.'+u.uid;
  // Restart the local page cursor whenever saved cards/bank accounts change, so newly added accounts can match older imported emails.
  if(LS(signatureKey)!==signature){LS(key,null);LS(signatureKey,signature)}
- const cursor=LS(key)||'';
- const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
- const savedState=A().get();
- const items=(Array.isArray(data.items)?data.items:[]).filter(t=>isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),savedState)).map(t=>attachSavedAccount(t,savedState));
- const current=A().get(),before=(current.transactions||[]).length;
- const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||(isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),current)));
- const beforeRows=(current.transactions||[]).map(t=>({...t}));
- const merged=mergeTransactions(retained,items,A().get());
- if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){current.transactions=merged;A().set(current);alertNewPayments(beforeRows,current.transactions)}
- const added=Math.max(0,merged.length-before);
- if(data.lastCursor)LS(key,data.lastCursor);
- LS('xcard.gmail.more.'+u.uid,data.nextCursor?'1':null);
- return {added,more:!!data.nextCursor};
+ let cursor=LS(key)||'',totalAdded=0,more=false;
+ for(let page=0;page<10;page++){
+  const data=await gmailApi('gmailGetTransactions'+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+  const savedState=A().get();
+  const items=(Array.isArray(data.items)?data.items:[]).filter(t=>isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),savedState)).map(t=>attachSavedAccount(t,savedState));
+  const current=A().get(),before=(current.transactions||[]).length;
+  const retained=(current.transactions||[]).filter(t=>t.source!=='gmail'||(isBankGmailTransaction(t)&&/^\d{4}$/.test(String(t.accountHint||''))&&matchesSavedAccount(String(t.accountHint),current)));
+  const beforeRows=(current.transactions||[]).map(t=>({...t}));
+  const merged=mergeTransactions(retained,items,A().get());
+  let persisted=true;
+  if(JSON.stringify(merged)!==JSON.stringify(current.transactions||[])){
+   current.transactions=merged;
+   persisted=A().set(current)!==false;
+   if(persisted){
+    // Only live incremental Gmail syncs after initial backfill may alert; historical backfills stay silent.
+    if(gmailState&&gmailState.initialComplete)alertNewPayments(beforeRows,current.transactions,'gmail-live');
+    else recordBaselineTransactions(current.transactions);
+   }
+  }
+  if(!persisted){console.warn('XCard deferred Gmail cursor update because local persist failed');return {added:totalAdded,more:true}}
+  totalAdded+=Math.max(0,merged.length-before);
+  if(data.lastCursor){cursor=data.lastCursor;LS(key,data.lastCursor)}
+  more=!!data.nextCursor;
+  LS('xcard.gmail.more.'+u.uid,more?'1':null);
+  if(!more)break;
+ }
+ return {added:totalAdded,more};
 }
 // Foreground-only Gmail polling: fast while the first scan runs, slow afterwards, never in the background.
 let gmailT=null,gmailBusy=false;
@@ -470,7 +812,7 @@ window.XN={
   previewPaymentVoice(direction){return previewPaymentVoice(direction)},
   async setNotificationPreference(key,value){return setNotificationPreference(key,value)},
   async testPaymentNotification(){return testPaymentNotification()},
-  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get(),before=(current.transactions||[]).map(x=>({...x}));current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)],current);A().set(current);alertNewPayments(before,current.transactions);return true},
+  importSms(text){const t=parsePaymentText(text,{source:'sms',sourceApp:'Bank SMS'});if(!t)return false;const current=A().get();current.transactions=mergeTransactions(current.transactions||[],[attachSavedAccount(t,current)],current);const ok=A().set(current)!==false;if(ok)recordBaselineTransactions(current.transactions);return ok},
   importGmailTransactions,
   gmailState:()=>gmailState,
   refreshGmailStatus,gmailTick,
@@ -484,16 +826,73 @@ window.XN={
   },
   async enablePaymentTracking(){try{await XcardNotificationReader.openSettings();return true}catch(e){A().toast('Notification access settings could not be opened');return false}},
   async requestStartupPermissions(){
-    try{await Camera.requestPermissions({permissions:['camera']})}catch(e){console.warn('Camera permission request',e)}
-    try{
-      const status=await XcardNotificationReader.status();
-      if(!status.enabled&&!localStorage.getItem('xcard.notification.prompted')){
-        localStorage.setItem('xcard.notification.prompted','1');
-        const o=ov('<h2>Enable payment notifications</h2><p>Allow XCard notification access to detect visible UPI and bank payment alerts. You can skip this and enable it later in Profile.</p><button id="xnp">Open settings</button><button class="g" id="xns">Not now</button>');
-        o.querySelector('#xnp').onclick=async()=>{o.remove();await XcardNotificationReader.openSettings()};
-        o.querySelector('#xns').onclick=()=>o.remove();
-      }
-    }catch(e){console.warn('Notification permission check',e)}
+    const checkAll=async()=>{
+      let camera=false,notifications=false,tracking=false,gmail=false;
+      try{const p=await Camera.checkPermissions();camera=p.camera==='granted'}catch(e){console.warn('Camera permission check failed',e&&e.message)}
+      try{const p=await LocalNotifications.checkPermissions();notifications=p.display==='granted'}catch(e){console.warn('Notification permission check failed',e&&e.message)}
+      try{const s=await XcardNotificationReader.status();tracking=!!s.enabled}catch(e){console.warn('Payment tracking status check failed',e&&e.message)}
+      try{
+        if(online&&auth&&auth.currentUser){
+          const gs=await refreshGmailStatus({sync:false});
+          gmail=!!(gs&&gs.connected);
+        }else gmail=!!(gmailState&&gmailState.connected);
+      }catch(e){gmail=!!(gmailState&&gmailState.connected)}
+      return {camera,notifications,tracking,gmail};
+    };
+    let status=await checkAll();
+    if(status.camera&&status.notifications&&status.tracking&&status.gmail)return true;
+    return await new Promise(resolve=>{
+      const o=ov(`<div style="width:min(100%,360px);text-align:left">
+<h2 style="text-align:center;margin-bottom:6px">Enable required permissions</h2>
+<p style="max-width:none;text-align:center;margin-bottom:18px">Turn on all four permissions below to finish setup and keep payment tracking accurate.</p>
+<div id="xp-list" style="display:grid;gap:10px;margin-bottom:18px"></div>
+<button id="xp-done" disabled aria-disabled="true" style="width:100%;min-width:0;opacity:.45">Done</button>
+</div>`);
+      const list=o.querySelector('#xp-list'),doneBtn=o.querySelector('#xp-done');
+      const rows=[
+        ['camera','Camera','Scan cards quickly on your device',async()=>{hold();try{await Camera.requestPermissions({permissions:['camera']})}finally{release();await refresh()}}],
+        ['notifications','Notifications','Receive incoming and outgoing payment alerts',async()=>{hold();try{await LocalNotifications.requestPermissions()}finally{release();await refresh()}}],
+        ['tracking','Payment Tracking','Allow Android notification access for UPI & bank alerts',async()=>{hold();try{await XcardNotificationReader.openSettings()}finally{release()}}],
+        ['gmail','Gmail Sync','Connect read-only Gmail to detect bank transaction emails',async()=>{hold();try{await importGmailTransactions()}finally{release();await refresh()}}]
+      ];
+      const paint=()=>{
+        list.innerHTML=rows.map(([k,t,d])=>{
+          const on=!!status[k];
+          return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:#ffffff14;border:1px solid ${on?'#1fae6388':'#ffffff22'}">
+<div style="flex:1;min-width:0"><b style="display:block;font-size:14px;color:#fff">${t}</b><small style="display:block;font-size:11.5px;color:#ffffffaa;margin-top:2px;line-height:1.35">${d}</small></div>
+<button type="button" data-pk="${k}" style="min-width:86px;height:36px;padding:0 14px;font-size:12.5px;border-radius:99px;background:${on?'#1fae63':'#fff'};color:${on?'#fff':'#000'};font-weight:700">${on?'Enabled':'Enable'}</button></div>`;
+        }).join('');
+        const allOn=status.camera&&status.notifications&&status.tracking&&status.gmail;
+        doneBtn.disabled=!allOn;
+        doneBtn.setAttribute('aria-disabled',allOn?'false':'true');
+        doneBtn.style.opacity=allOn?'1':'.45';
+      };
+      let refreshing=false;
+      const refresh=async()=>{
+        if(refreshing)return;refreshing=true;
+        try{status=await checkAll();paint()}finally{refreshing=false}
+      };
+      list.addEventListener('click',async e=>{
+        const btn=e.target.closest('[data-pk]');if(!btn)return;
+        const row=rows.find(r=>r[0]===btn.dataset.pk);if(!row)return;
+        if(status[row[0]])return;
+        try{await row[3]()}catch(err){A().toast((err&&err.message)||'Permission request failed')}
+      });
+      let appSub=null,brSub=null;
+      const onVis=()=>{if(document.visibilityState==='visible')refresh()};
+      document.addEventListener('visibilitychange',onVis);
+      App.addListener('appStateChange',({isActive})=>{if(isActive)refresh()}).then(h=>{appSub=h});
+      Browser.addListener('browserFinished',()=>{refresh()}).then(h=>{brSub=h});
+      doneBtn.onclick=()=>{
+        if(!(status.camera&&status.notifications&&status.tracking&&status.gmail))return;
+        document.removeEventListener('visibilitychange',onVis);
+        if(appSub&&appSub.remove)appSub.remove();
+        if(brSub&&brSub.remove)brSub.remove();
+        o.remove();
+        resolve(true);
+      };
+      paint();
+    });
   },
   async syncPaymentNotifications(){
     if(notificationSyncing){notificationAgain=true;return 0}
@@ -503,28 +902,52 @@ window.XN={
       const state=await XcardNotificationReader.status();
       if(!state.enabled)return 0;
       // Read bounded batches, persist transactions first, then acknowledge queue IDs.
-      // A crash or storage error before ack leaves the batch available for retry.
+      // Unparseable items are deferred to encrypted dead-letter after retries so they never starve the queue.
       for(let pass=0;pass<20;pass++){
         const batch=await XcardNotificationReader.peek({limit:200});
         const items=batch.items||[];
         if(!items.length)break;
-        const found=items.map(n=>parsePaymentText((n.title||'')+' '+(n.text||''),{
-          packageName:n.packageName,postTime:n.postTime,notificationId:n.eventId||n.queueId,
-          source:'notification',sourceApp:n.packageName
-        })).filter(Boolean).map(t=>attachSavedAccount(t));
-        if(found.length){
-          const current=A().get();
-          const beforeRows=(current.transactions||[]).map(t=>({...t}));
-          const before=(current.transactions||[]).length;
-          current.transactions=mergeTransactions(current.transactions||[],found,current);
-          A().set(current);
-          alertNewPayments(beforeRows,current.transactions);
-          added+=Math.max(0,current.transactions.length-before);
+        const current=A().get();
+        const beforeRows=(current.transactions||[]).map(t=>({...t}));
+        const outcome=await processNotificationBatchSafely({
+          items,
+          existing:current.transactions||[],
+          parse:n=>{
+            const t=parsePaymentText((n.title||'')+' '+(n.text||''),{
+              packageName:n.packageName,postTime:n.postTime,notificationId:n.eventId||n.queueId,
+              source:'notification',sourceApp:n.packageName
+            });
+            if(!t)return null;
+            t.nativeNotificationDone=n.nativeNotificationDone===true;
+            t.nativeVoiceDone=n.nativeVoiceDone===true;
+            if(n.alertKey)t.alertKey=String(n.alertKey);
+            if(n.eventTime)t.timestamp=Number(n.eventTime)||t.timestamp;
+            if(n.text||n.title)t.originalText=String(n.text||n.title||'').replace(/\s+/g,' ').trim().slice(0,280);
+            t.ingestedAt=Date.now();
+            return attachSavedAccount(t);
+          },
+          merge:(existingRows,foundRows)=>mergeTransactions(existingRows,foundRows,current),
+          persist:async mergedRows=>{
+            const prev=current.transactions;
+            current.transactions=mergedRows;
+            const ok=A().set(current)!==false;
+            if(!ok)current.transactions=prev;
+            return ok;
+          },
+          ack:async ids=>{await XcardNotificationReader.ack({ids})},
+          defer:async(ids,reason)=>{if(XcardNotificationReader.defer)await XcardNotificationReader.defer({ids,reason})},
+          notify:async(prevRows,nextRows)=>{
+            alertNewPayments(prevRows,nextRows,'notification');
+            added+=Math.max(0,nextRows.length-prevRows.length);
+          }
+        });
+        if(!outcome.persisted){
+          console.error('XCard kept notification batch queued because local persistence failed');
+          break;
         }
-        const ids=items.map(n=>n.queueId).filter(Boolean);
-        if(ids.length)await XcardNotificationReader.ack({ids});
         if(items.length<200)break;
       }
+      await retryPendingPaymentAlerts();
       return added;
     }catch(e){console.warn('XCard notification processing paused; queued items will retry',e&&e.message);return added}
     finally{notificationSyncing=false;if(notificationAgain)setTimeout(()=>window.XN.syncPaymentNotifications(),150)}
@@ -602,7 +1025,10 @@ function seal(s){
       const enc=await kEnc(snap);
       if(!secOn){if(await kDec(enc)!==snap)throw new Error('verify');LS('xcard.sec',enc);LS('xcard.sec.on','1');secOn=true;A().persist()}   // plaintext is removed only after a verified round trip
       else LS('xcard.sec',enc);
-    }catch(e){if(secOn){secOn=false;LS('xcard.sec.on',null);A().persist()}}   // Keystore failed: fall back to the previous storage rather than lose data
+    }catch(e){
+      // Never silently downgrade encryption to plaintext when Keystore fails.
+      console.error('XCard Keystore seal failed; refusing to downgrade encryption to plaintext',e&&e.message||e);
+    }
   });
 }
 async function hydrateLocal(){
@@ -631,15 +1057,17 @@ async function start(){
   await hydrateLocal();
   if(lockEl)await tryUnlock();
   if(!cloud)return;
-  await window.XN.requestStartupPermissions();
-  await window.XN.syncPaymentNotifications();
+  // Authenticate before requesting all four permissions (Gmail Sync requires a signed-in Firebase user).
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u){if(!online)return;u=await login()}   // offline without a saved session: keep working locally
   const previousUid=localStorage.getItem('xcard.auth.uid');
   if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
+  await window.XN.requestStartupPermissions();
   primeAlertedPayments();
+  // Process queued payment notifications only after alert state is initialized.
+  await window.XN.syncPaymentNotifications();
   // Gmail sync resumes silently. The user grants Google permission only from the explicit Profile action.
   if(online&&Capacitor.isNativePlatform()){
     try{await refreshGmailStatus({sync:true});}

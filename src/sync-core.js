@@ -31,3 +31,403 @@ export function syncState({online,dirty,failures,lastSync}){
 }
 /** True only for a genuinely expired/missing session. permission-denied (rules) and network errors are NOT auth errors. */
 export const isAuthError=e=>/^(unauthenticated|auth\/(user-token-expired|user-disabled|user-not-found|requires-recent-login|invalid-user-token))$/i.test(String((e&&e.code)||''));
+
+/**
+ * Safe transaction sync pipeline:
+ * 1) Never overwrite non-empty local or remote history with an empty list (unless deleted).
+ * 2) When merged differs from local, persist locally FIRST.
+ * 3) If local persistence returns false, abort immediately — never call writeRemote or notify.
+ */
+export async function syncTransactionsSafely({local=[],remote=[],deletedIds=[],merged,persist,writeRemote,notify}){
+  const delSet=new Set((deletedIds||[]).map(String));
+  const localArr=Array.isArray(local)?local:[];
+  const remoteArr=Array.isArray(remote)?remote:[];
+  const mergedArr=Array.isArray(merged)?merged:[];
+  if(mergedArr.length===0&&localArr.length>0&&localArr.some(x=>!delSet.has(String(x&&x.id)))){
+    return {ok:false,reason:'would-clear-local',wroteRemote:false,notified:false};
+  }
+  if(mergedArr.length===0&&remoteArr.length>0&&delSet.size===0){
+    return {ok:false,reason:'would-clear-remote',wroteRemote:false,notified:false};
+  }
+  const changed=JSON.stringify(mergedArr)!==JSON.stringify(localArr);
+  if(changed){
+    const persisted=await persist(mergedArr);
+    if(persisted===false){
+      return {ok:false,reason:'persist-failed',wroteRemote:false,notified:false};
+    }
+  }
+  await writeRemote(mergedArr);
+  let notified=false;
+  if(changed&&notify){
+    await notify(mergedArr);
+    notified=true;
+  }
+  return {ok:true,changed,wroteRemote:true,notified};
+}
+
+/**
+ * Safe notification batch processor:
+ * - Persists parsed transactions BEFORE acking or alerting.
+ * - If persist returns false, skips ack and alert so queued items remain safe for retry.
+ * - Defers unparseable / corrupt entries so they never starve valid payment alerts.
+ */
+export async function processNotificationBatchSafely({items=[],parse,existing=[],merge,persist,ack,defer,notify}){
+  const parsedQueueIds=[],unparsedQueueIds=[],decryptErrIds=[],found=[];
+  for(const n of Array.isArray(items)?items:[]){
+    if(n&&n.decryptError){
+      if(n.queueId)decryptErrIds.push(String(n.queueId));
+      continue;
+    }
+    const tx=parse?parse(n):null;
+    if(!tx){
+      if(n&&n.queueId)unparsedQueueIds.push(String(n.queueId));
+      continue;
+    }
+    if(n.queueId)parsedQueueIds.push(String(n.queueId));
+    found.push(tx);
+  }
+  let persisted=true,merged=existing,notified=false,acked=false;
+  if(found.length){
+    merged=merge(existing,found);
+    persisted=(await persist(merged))!==false;
+    if(persisted&&notify){
+      await notify(existing,merged);
+      notified=true;
+    }
+  }
+  if(persisted&&parsedQueueIds.length&&ack){
+    await ack(parsedQueueIds);
+    acked=true;
+  }
+  if(unparsedQueueIds.length&&defer){
+    await defer(unparsedQueueIds,'unparsed');
+  }
+  if(decryptErrIds.length&&defer){
+    await defer(decryptErrIds,'decrypt-error');
+  }
+  return {persisted,acked,notified,parsedCount:found.length,unparsedCount:unparsedQueueIds.length,decryptErrCount:decryptErrIds.length,merged};
+}
+
+/**
+ * Safe encryption key-cache migration:
+ * - Keeps valid ks1: Keystore-wrapped caches untouched.
+ * - Never writes a raw/plaintext key to storage.
+ * - Migrates a valid legacy raw key into ks1: via Keystore; removes plaintext entry afterwards.
+ */
+export async function migrateKeyCacheEntry({readRaw,removeRaw,writeWrapped,importKeyFn,verifyKeyFn,wrapFn}){
+  const entry=readRaw();
+  if(!entry)return {key:null,status:'missing'};
+  const isWrapped=entry.startsWith('ks1:');
+  let raw=entry;
+  if(isWrapped){
+    return {key:null,status:'wrapped'};
+  }
+  try{
+    const k=await importKeyFn(raw);
+    const valid=await verifyKeyFn(k);
+    if(!valid){removeRaw();return {key:null,status:'invalid-removed'}}
+    try{
+      const wrapped=await wrapFn(raw);
+      writeWrapped('ks1:'+wrapped);
+      return {key:k,status:'migrated-to-keystore'};
+    }catch(e){
+      // Never leave a raw encryption key in plaintext storage if Keystore is unavailable.
+      removeRaw();
+      return {key:k,status:'keystore-unavailable-plaintext-removed'};
+    }
+  }catch(e){
+    removeRaw();
+    return {key:null,status:'corrupt-removed'};
+  }
+}
+
+/**
+ * Pure payment alert planner:
+ * - Independently evaluates lockScreen, voice, creditSound, and debitSound.
+ * - Never marks a disabled channel as "delivered" in persisted state, so re-enabling it later works cleanly.
+ * - Marks the alert complete once every currently enabled channel has completed (or was done natively).
+ */
+export function evaluatePaymentAlertPlan({tx={},prefs={},priorStatus={},alreadyAlerted=false}){
+  if(!tx||alreadyAlerted||tx.source==='manual'||!['income','expense'].includes(tx.direction)||tx.status==='failed'||tx.status==='reversed'){
+    return {shouldNotify:false,shouldSpeak:false,shouldMarkAlerted:false,notificationAlreadyDone:!!priorStatus.notification,voiceAlreadyDone:!!priorStatus.voice};
+  }
+  const incoming=tx.direction==='income';
+  const lockEnabled=prefs.lockScreen!==false;
+  const voiceEnabled=prefs.voice!==false;
+  const dirSoundEnabled=incoming?prefs.creditSound!==false:prefs.debitSound!==false;
+  const notificationDone=!!priorStatus.notification||tx.nativeNotificationDone===true;
+  const voiceDone=!!priorStatus.voice||tx.nativeVoiceDone===true;
+  const shouldNotify=lockEnabled&&!notificationDone;
+  const shouldSpeak=voiceEnabled&&dirSoundEnabled&&!voiceDone;
+  const notificationSatisfied=!lockEnabled||notificationDone;
+  const voiceSatisfied=!voiceEnabled||!dirSoundEnabled||voiceDone;
+  return {
+    shouldNotify,
+    shouldSpeak,
+    soundEnabled:dirSoundEnabled,
+    shouldMarkAlerted:notificationSatisfied&&voiceSatisfied,
+    notificationAlreadyDone:notificationDone,
+    voiceAlreadyDone:voiceDone
+  };
+}
+
+export const LIVE_ALERT_SOURCE_KINDS=new Set(['notification','sms-live','gmail-live']);
+export const DEFAULT_ALERT_MAX_AGE_MS=15*60*1000;
+
+/**
+ * Legacy minor-unit tx_hash helper so transactions previously hashed with Math.round(amount*100)
+ * are still recognized as historical and never re-alerted after the toFixed(2) hash alignment.
+ */
+export function legacyMinorHash(uid,tx={}){
+  const ref=String(tx.reference||'').replace(/\s+/g,'').toLowerCase();
+  if(!uid||!ref)return '';
+  const minor=Math.round((Number(tx.amount)||0)*100);
+  const type=tx.direction==='income'?'income':'expense';
+  const d=new Date(Number(tx.timestamp)||Date.parse(tx.date||'')||0);
+  const day=Number.isFinite(d.getTime())?d.toISOString().slice(0,10):'';
+  return [String(uid),minor,type,day,ref].join('|');
+}
+
+/**
+ * Strict gate ensuring historical / restored / backfilled transactions NEVER trigger alerts.
+ * Only genuinely NEW live events arriving after baseline initialization may alert.
+ */
+export function shouldAlertTransactionEvent({
+  tx,
+  uid='',
+  sourceKind='unknown',
+  beforeIds=new Set(),
+  beforeHashes=new Set(),
+  baseline=null,
+  alertedIds=new Set(),
+  alertedHashes=new Set(),
+  now=Date.now(),
+  maxAgeMs=DEFAULT_ALERT_MAX_AGE_MS
+}){
+  if(!tx||typeof tx!=='object')return {allow:false,reason:'missing-tx'};
+  if(tx.source==='manual')return {allow:false,reason:'manual-entry'};
+  if(!['income','expense'].includes(tx.direction))return {allow:false,reason:'invalid-direction'};
+  if(tx.status==='failed'||tx.status==='reversed')return {allow:false,reason:'excluded-status'};
+  if(!LIVE_ALERT_SOURCE_KINDS.has(sourceKind))return {allow:false,reason:'non-live-source'};
+  if(!baseline||!(Number(baseline.initializedAt)>0))return {allow:false,reason:'baseline-not-ready'};
+
+  const id=String(tx.id||'').trim();
+  const hash=String(tx.tx_hash||'').trim();
+  const oldHash=uid?legacyMinorHash(uid,tx):'';
+  if(!id)return {allow:false,reason:'missing-id'};
+
+  if(beforeIds.has(id)||(hash&&beforeHashes.has(hash))||(oldHash&&beforeHashes.has(oldHash))){
+    return {allow:false,reason:'already-existed'};
+  }
+  const baseIds=baseline.ids instanceof Set?baseline.ids:new Set(baseline.ids||[]);
+  const baseHashes=baseline.hashes instanceof Set?baseline.hashes:new Set(baseline.hashes||[]);
+  if(baseIds.has(id)||(hash&&baseHashes.has(hash))||(oldHash&&baseHashes.has(oldHash))){
+    return {allow:false,reason:'in-baseline'};
+  }
+  if(alertedIds.has(id)||(hash&&alertedHashes.has(hash))||(oldHash&&alertedHashes.has(oldHash))){
+    return {allow:false,reason:'already-alerted'};
+  }
+  const alertKey=String(tx.alertKey||'').trim();
+  if(alertKey&&(baseHashes.has(alertKey)||alertedHashes.has(alertKey)||beforeHashes.has(alertKey))){
+    return {allow:false,reason:'alert-key-seen'};
+  }
+  const mergedIds=Array.isArray(tx.mergedIds)?tx.mergedIds.map(String):[];
+  if(mergedIds.some(mid=>mid&&(beforeIds.has(mid)||baseIds.has(mid)||alertedIds.has(mid)))){
+    return {allow:false,reason:'merged-existing'};
+  }
+
+  // Event timestamp & freshness gate: never alert on pre-baseline or stale delayed events.
+  const eventTs=Number(tx.timestamp)||Date.parse(tx.date||'')||0;
+  if(eventTs>0){
+    if(eventTs<Number(baseline.initializedAt)-60000){
+      return {allow:false,reason:'older-than-baseline'};
+    }
+    if(now-eventTs>maxAgeMs){
+      return {allow:false,reason:'stale-event'};
+    }
+  }else if(!tx.ingestedAt||now-Number(tx.ingestedAt)>maxAgeMs){
+    return {allow:false,reason:'missing-fresh-timestamp'};
+  }
+
+  return {allow:true,reason:'new-live-event'};
+}
+
+/**
+ * Filters pending alertStatus entries so retryPendingPaymentAlerts() can NEVER replay
+ * historical, already-alerted, merged, manual, failed, reversed, or stale transactions.
+ */
+export function selectRetryablePendingAlerts({
+  pendingStatus={},
+  transactions=[],
+  uid='',
+  baseline=null,
+  alertedIds=new Set(),
+  alertedHashes=new Set(),
+  now=Date.now(),
+  maxAgeMs=DEFAULT_ALERT_MAX_AGE_MS
+}){
+  const retryable=[];
+  const pruneKeys=[];
+  const pendingKeys=Object.keys(pendingStatus||{});
+  if(!pendingKeys.length)return {retryable,pruneKeys};
+
+  const baseIds=baseline&&baseline.ids?(baseline.ids instanceof Set?baseline.ids:new Set(baseline.ids)):new Set();
+  const baseHashes=baseline&&baseline.hashes?(baseline.hashes instanceof Set?baseline.hashes:new Set(baseline.hashes)):new Set();
+  const byKey=new Map();
+  for(const tx of Array.isArray(transactions)?transactions:[]){
+    if(!tx)continue;
+    const h=String(tx.tx_hash||'').trim();
+    const id=String(tx.id||'').trim();
+    const ak=String(tx.alertKey||'').trim();
+    const oh=uid?legacyMinorHash(uid,tx):'';
+    if(h)byKey.set(h,tx);
+    if(ak)byKey.set(ak,tx);
+    if(oh)byKey.set(oh,tx);
+    if(id)byKey.set(id,tx);
+    if(id&&uid)byKey.set([uid,'id',id].join('|'),tx);
+  }
+
+  for(const key of pendingKeys){
+    if(alertedHashes.has(key)||baseHashes.has(key)){
+      pruneKeys.push(key);continue;
+    }
+    const tx=byKey.get(key);
+    if(!tx||tx.source==='manual'||!['income','expense'].includes(tx.direction)||tx.status==='failed'||tx.status==='reversed'){
+      pruneKeys.push(key);continue;
+    }
+    const id=String(tx.id||'').trim();
+    const h=String(tx.tx_hash||'').trim();
+    const ak=String(tx.alertKey||'').trim();
+    const oh=uid?legacyMinorHash(uid,tx):'';
+    const mergedIds=Array.isArray(tx.mergedIds)?tx.mergedIds.map(String):[];
+    if((id&&(alertedIds.has(id)||baseIds.has(id)))||
+       (h&&(alertedHashes.has(h)||baseHashes.has(h)))||
+       (ak&&(alertedHashes.has(ak)||baseHashes.has(ak)))||
+       (oh&&(alertedHashes.has(oh)||baseHashes.has(oh)))||
+       mergedIds.some(mid=>mid&&(alertedIds.has(mid)||baseIds.has(mid)))){
+      pruneKeys.push(key);continue;
+    }
+    if(!baseline||!(Number(baseline.initializedAt)>0)){
+      pruneKeys.push(key);continue;
+    }
+    const eventTs=Number(tx.timestamp)||Date.parse(tx.date||'')||0;
+    if(eventTs>0){
+      if(eventTs<Number(baseline.initializedAt)-60000||now-eventTs>maxAgeMs){
+        pruneKeys.push(key);continue;
+      }
+    }else if(!tx.ingestedAt||now-Number(tx.ingestedAt)>maxAgeMs){
+      pruneKeys.push(key);continue;
+    }
+    retryable.push({key,tx:tx.tx_hash?tx:{...tx,tx_hash:h||key}});
+  }
+  return {retryable,pruneKeys};
+}
+
+const GENERIC_NOTIF_PARTY=/^(?:bank sms|notification|sms|gmail|bank|unknown|payment|upi payment received|upi payment sent|money received|money sent|transaction)$/i;
+const SOURCE_APP_LABELS=[
+  [/nbu\.paisa|googlepay|gpay/i,'Google Pay'],
+  [/phonepe/i,'PhonePe'],
+  [/one97\.paytm|paytm/i,'Paytm'],
+  [/bhim/i,'BHIM'],
+  [/amazonpay|amazon/i,'Amazon Pay'],
+  [/mobikwik/i,'MobiKwik'],
+  [/freecharge/i,'Freecharge'],
+  [/cred/i,'CRED']
+];
+
+function safeNotifSource(tx={}){
+  const app=String(tx.sourceApp||'').trim();
+  for(const [re,label] of SOURCE_APP_LABELS){
+    if(re.test(app))return label;
+  }
+  const type=String(tx.type||'').toLowerCase();
+  if(type==='upi'||tx.upiId)return 'UPI';
+  if(type==='atm')return 'ATM';
+  if(type==='refund')return 'Refund';
+  if(type==='charge')return 'Bank charges';
+  const method=String(tx.paymentMethod||'').trim();
+  if(method&&!/^(?:notification|unknown)$/i.test(method))return method;
+  const src=String(tx.source||'').toLowerCase();
+  if(src==='sms')return 'Bank SMS';
+  if(src==='gmail')return 'Bank Email';
+  if(app&&!app.includes('.')&&!/^notification$/i.test(app))return app;
+  return '';
+}
+
+function safeLast4(tx={}){
+  const raw=String(tx.accountHint||tx.last4||tx.account||'').replace(/\D/g,'');
+  return raw.length>=4?raw.slice(-4):'';
+}
+
+function safeBankName(tx={}){
+  const b=String(tx.bankName||'').trim();
+  if(b)return b;
+  const acc=String(tx.account||'').trim();
+  if(acc){
+    const cleaned=acc.replace(/[•*xX\-.\s]*\d{4,}\s*$/,'').replace(/\s*[·•-]\s*$/,'').trim();
+    if(cleaned&&!/^(?:account|card)$/i.test(cleaned))return cleaned;
+  }
+  return '';
+}
+
+function safeReference(tx={}){
+  const ref=String(tx.reference||'').trim();
+  // Show only clean alphanumeric transaction references (never free text or sensitive digits like card numbers).
+  if(ref&&/^[A-Za-z0-9]{8,24}$/.test(ref))return ref;
+  return '';
+}
+
+/**
+ * Masks any full bank account or card number inside an original notification message
+ * while keeping already-masked suffixes (e.g. XX6548) and meaningful wording intact.
+ */
+export function sanitizeNotificationMessage(raw=''){
+  const text=String(raw||'').replace(/\s+/g,' ').trim();
+  if(!text)return '';
+  // Mask 12-19 digit card numbers or 9-18 digit bank account numbers when not preceded by UTR/RRN/Ref labels.
+  return text.replace(/(?<!(?:utr|rrn|ref|txn|id)[:\s#-]{1,6})\b(\d{9,19})\b/gi,m=>'XX'+m.slice(-4)).slice(0,280);
+}
+
+/**
+ * Formats a dynamic, privacy-safe payment notification payload that preserves
+ * original bank notification wording, full sender/receiver name, masked XX#### suffix,
+ * bank name, and payment source without ever exposing full account numbers or credentials.
+ */
+export function formatPaymentNotification(tx={}){
+  const incoming=tx.direction==='income';
+  const amountNum=Math.abs(Number(tx.amount)||0);
+  const amountStr='₹'+amountNum.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const summaryLabel=incoming?'Money Received':'Money Sent';
+
+  const rawParty=String(tx.counterparty||'').trim();
+  const party=rawParty&&rawParty.length<=80&&!GENERIC_NOTIF_PARTY.test(rawParty)?rawParty:'';
+  const title=party
+    ?`${amountStr} ${incoming?'received from':'sent to'} ${party}`
+    :`${amountStr} ${incoming?'CREDITED':'DEBITED'}`;
+
+  const bank=safeBankName(tx);
+  const last4=safeLast4(tx);
+  const source=safeNotifSource(tx);
+  const ref=safeReference(tx);
+  const originalMsg=sanitizeNotificationMessage(tx.originalText||'');
+
+  const lines=[];
+  if(originalMsg){
+    lines.push(originalMsg);
+  }else if(party){
+    lines.push((incoming?'Amount credited':'Amount debited')+(last4?` ${incoming?'to':'from'} XX${last4}.`:'.'));
+  }else{
+    lines.push(summaryLabel);
+  }
+
+  if(bank&&last4)lines.push(`Bank: ${bank} · XX${last4}`);
+  else if(bank)lines.push(`Bank: ${bank}`);
+  else if(last4)lines.push(`Account: XX${last4}`);
+
+  if(source)lines.push(`Via ${source}`);
+  if(ref&&!originalMsg.toLowerCase().includes(ref.toLowerCase()))lines.push(`Ref: ${ref}`);
+
+  const largeBody=lines.join('\n');
+  const body=lines[0]||'';
+  return {title,body,largeBody,summaryText:bank||summaryLabel,lines};
+}

@@ -14,7 +14,7 @@ const BANK_DOMAINS = {
   "idfcfirstbank.com":"IDFC FIRST Bank","federalbank.co.in":"Federal Bank","indusind.com":"IndusInd Bank",
   "yesbank.in":"YES BANK","rblbank.com":"RBL Bank","aubank.in":"AU Small Finance Bank","idbi.co.in":"IDBI Bank",
   "bandhanbank.com":"Bandhan Bank","indianbank.in":"Indian Bank","centralbankofindia.co.in":"Central Bank of India",
-  "bankofindia.co.in":"Bank of India","uco.bank.in":"UCO Bank","iob.in":"Indian Overseas Bank",
+  "bankofindia.co.in":"Bank of India","uco.bank.in":"UCO Bank","iob.in":"Indian Overseas Bank","ippbonline.com":"India Post Payments Bank",
   "dbs.com":"DBS Bank","hsbc.co.in":"HSBC India","standardchartered.com":"Standard Chartered"
 };
 function bankDomainInfo(value) {
@@ -136,7 +136,9 @@ function parseEmail(message) {
   const body=[subject,...collectParts(p)].join("\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ");
   // Require an explicit account/card suffix so unrelated bank marketing alerts are ignored.
   const suffixText=subject+" "+body;
-  const suffixMatch=suffixText.match(/(?:ending|ends?\s+with|last\s*4(?:\s*digits?)?|(?:card|account|a\/c|acct)(?:\s*(?:no\.?|number))?)\s*[:#-]?\s*(?:[x*•]{2,}\s*)?(\d{4})\b/i) || suffixText.match(/(?:card|account|a\/c|acct)\s*(?:no\.?\s*)?[x*•]{2,}\s*(\d{4})\b/i);
+  const suffixMatch=suffixText.match(/(?:ending|ends?\s+with|last\s*4(?:\s*digits?)?|(?:card|account|a\/c|\bac\b|acct)(?:\s*(?:no\.?|number))?)\s*[:#-]?\s*(?:[x*•]{1,}\s*)?(\d{4})\b/i)
+    || suffixText.match(/(?:card|account|a\/c|\bac\b|acct)(?:\s*(?:no\.?|number))?[x*•]{1,}\s*(\d{4})\b/i)
+    || suffixText.match(/(?:kotak|hdfc|icici|sbi|axis|pnb|boi|bank\s+of\s+india|bob|canara|union|idfc|yes|indusind|federal|idbi|bandhan|ippb)(?:\s+(?:mahindra|first|bank))?\s*[-–—]\s*(\d{4})\b/i);
   const accountHint=suffixMatch?(suffixMatch[1]||""):"";
   if(!accountHint)return null;
   const signal=subject+" "+from+" "+body;
@@ -146,7 +148,17 @@ function parseEmail(message) {
   const matches=[...body.matchAll(/(?:₹|\bINR\s*|\bRs\.?\s*)([\d,]+(?:\.\d{1,2})?)/gi),...body.matchAll(/([\d,]+(?:\.\d{1,2})?)\s*(?:INR|rupees)/gi)];
   if(!matches.length)return null;
   const amount=Number(matches[0][1].replace(/,/g,""));if(!Number.isFinite(amount)||amount<=0)return null;
-  const incoming=/(credited|received|deposited|refund|cashback received)/i.test(body),outgoing=/(debited|withdrawn|paid|sent|transferred|purchase|spent)/i.test(body);
+  const uc=/has\s+sent\s+(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to\s+your\s+(?:bank\s+)?account|credited\s+(?:to|in|into)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|\bac\b|a\.c\.?|acct|account|bank\s+account|card|[x*•]{1,}\s?\d{4})|\byour\s+(?:[a-z]+\s+){0,3}(?:a\/c|\bac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?credited\b|\b(?:received|credited)\s+(?:(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+)?(?:in|into)\s+your\b|\bdeposited\s+(?:in|into|to)\s+your\b/i;
+  const ud=/\bdebited\s+(?:from\s+)?(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|\bac\b|a\.c\.?|acct|account|card|[x*•]{1,}\s?\d{4})|\bamount\s+debited\s+from\b|\byour\s+(?:[a-z]+\s+){0,3}(?:a\/c|\bac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?debited\b|\bwithdrawn\s+from\s+(?:your\s+)?(?:a\/c|\bac\b|acct|account|atm|card)\b/i;
+  const uci=body.search(uc),udi=body.search(ud);
+  let incoming=false,outgoing=false;
+  if(uci>=0&&udi<0)incoming=true;
+  else if(udi>=0&&uci<0)outgoing=true;
+  else if(uci>=0&&udi>=0){incoming=uci<udi;outgoing=!incoming}
+  else{
+    incoming=/(credited|received|deposited|refund|cashback received)/i.test(body);
+    outgoing=/(debited|withdrawn|paid|sent|transferred|purchase|spent)/i.test(body);
+  }
   if(incoming===outgoing)return null;
   const reference=(body.match(/(?:UTR|RRN|UPI\s*Ref(?:erence)?|Txn\s*ID|Transaction\s*ID|Ref(?:erence)?\s*(?:No|Number))\s*[:#-]?\s*([A-Z0-9]{8,})/i)||[])[1]||"";
   const timestamp=Date.parse(date)||Number(message.internalDate)||Date.now();
@@ -279,15 +291,16 @@ async function route(request,env) {
 export default {
   async fetch(request,env) {return route(request,env);},
   async scheduled(controller,env,ctx) {
-    const row=await env.DB.prepare("SELECT uid FROM gmail_connections WHERE connected=1 ORDER BY connected_at LIMIT 1").first();
-    if(!row)return;
-    const conn=await env.DB.prepare("SELECT * FROM gmail_connections WHERE uid=?").bind(row.uid).first();
-    if(!conn)return;
-    try {await syncOne(row.uid,conn,env);}
-    catch(e) {
-      console.error("Scheduled Gmail sync failed",e.status||"sync_error");
-      await env.DB.prepare("UPDATE gmail_connections SET last_error=? WHERE uid=?").bind("Scheduled sync failed",row.uid).run();
-      if(e.status===401||e.status===403)await env.DB.prepare("UPDATE gmail_connections SET connected=0 WHERE uid=?").bind(row.uid).run();
+    const page=await env.DB.prepare("SELECT uid FROM gmail_connections WHERE connected=1 ORDER BY COALESCE(last_batch_at,0) ASC LIMIT 3").all();
+    for(const row of page.results||[]){
+      const conn=await env.DB.prepare("SELECT * FROM gmail_connections WHERE uid=?").bind(row.uid).first();
+      if(!conn)continue;
+      try {await syncOne(row.uid,conn,env);}
+      catch(e) {
+        console.error("Scheduled Gmail sync failed",e.status||"sync_error");
+        await env.DB.prepare("UPDATE gmail_connections SET last_error=?,last_batch_at=? WHERE uid=?").bind("Scheduled sync failed",Date.now(),row.uid).run();
+        if(e.status===401||e.status===403)await env.DB.prepare("UPDATE gmail_connections SET connected=0 WHERE uid=?").bind(row.uid).run();
+      }
     }
   }
 };

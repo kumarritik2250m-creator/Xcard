@@ -119,6 +119,7 @@ svg{display:block}
 .pearl .mc i+i{mix-blend-mode:normal;opacity:.9}
 .rupay{font-weight:800;font-size:17px;letter-spacing:-.02em}.rupay:after{content:"";display:inline-block;margin-left:2px;border:5px solid transparent;border-left:8px solid #f7941d;border-right:0;vertical-align:-1px}
 .amex{font-weight:800;font-size:14px;letter-spacing:.08em;border:2px solid currentColor;padding:1px 5px;border-radius:4px}
+.other-net{font-weight:700;font-size:11px;letter-spacing:.02em;opacity:.9;white-space:nowrap}
 .addslide{border-radius:22px;border:1.5px dashed #c9cde0;background:#ffffffcc;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:6px}
 .addslide .pl{width:54px;height:54px;border-radius:50%;background:#0b0d1a;color:#fff;display:grid;place-items:center;margin-bottom:10px}
 .addslide b{font-size:16px}.addslide small{color:var(--muted);font-size:12px;line-height:1.4}
@@ -424,8 +425,43 @@ body .xo.xgmail .xgmail-card{background:#111}
 .pn-preview-copy b{font-size:12px;font-weight:800}
 .pn-preview-copy small{font-size:11px;line-height:1.45;color:#586174;margin-top:3px}
 .pn-play{width:40px;height:40px;flex:none;border:2px solid #d1d5db;border-radius:50%;display:grid;place-items:center;color:#111827;font-size:15px;padding-left:2px}
+.pn-sound-switch{width:34px;height:20px;flex:none;border:0;border-radius:20px;background:#cbd5e1;padding:3px;display:flex;align-items:center;justify-content:flex-start;transition:background .18s ease}.pn-sound-switch i{display:block;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0002;transition:transform .18s ease}.pn-sound-switch.on{background:#009f78}.pn-sound-switch.on i{transform:translateX(14px)}
 .pn-confirm{height:54px;width:100%;margin-top:16px;border-radius:17px;background:#111827;color:#fff;font-size:15px;font-weight:800;box-shadow:0 8px 18px #1118271c}
 @media(max-height:720px){.pn-sheet{max-height:94dvh;padding-top:8px}.pn-sheet-grab{margin-bottom:12px}.pn-voice-preview{margin-top:10px}.pn-preview-row{padding:8px 0}.pn-confirm{margin-top:10px;height:48px}}
+
+/* Profile page layout restructure (scoped .pf-* only; existing toggles, pills, fonts, signout & nav untouched) */
+.pf-screen{background:#f5f6fa;padding-bottom:calc(156px + env(safe-area-inset-bottom,0px))}
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:max(14px,env(safe-area-inset-top)) 20px 14px}
+.pf-head h1{margin:0;flex:1;text-align:center;font-size:18px;font-weight:700;letter-spacing:-.02em;color:var(--text)}
+.pf-head .pf-hbtn{width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid #eceef4;color:#111;display:grid;place-items:center;flex:none;box-shadow:0 2px 6px rgba(15,23,42,.04)}
+.pf-head .pf-hbtn:active{transform:scale(.95);background:#f4f4f6}
+.pf-hero{margin:4px 20px 0;background:#fff;border:1px solid #eceef4;border-radius:22px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,.04)}
+.pf-hero-top{display:flex;align-items:center;gap:14px;padding:16px 16px 15px;min-width:0}
+.pf-avatar{width:54px;height:54px;font-size:20px;margin:0;flex:none}
+.pf-identity{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pf-name{font-size:16.5px;font-weight:700;letter-spacing:-.02em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-email{font-size:12.5px;font-weight:500;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-provider{font-size:11.5px;font-weight:600;color:#94a3b8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-metrics{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #f0f1f5;background:#fafbfe}
+.pf-metric{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;min-width:0}
+.pf-metric+.pf-metric{border-left:1px solid #f0f1f5}
+.pf-metric-ico{width:28px;height:28px;border-radius:9px;background:#f0f1f5;color:#1f2937;display:grid;place-items:center;flex:none}
+.pf-metric-txt{font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-sec{margin:20px 20px 8px;font-size:11.5px;font-weight:700;color:#8b90a6;letter-spacing:.07em;text-transform:uppercase}
+.pf-group{margin:0 20px;background:#fff;border:1px solid #eceef4;border-radius:20px;overflow:hidden;box-shadow:0 2px 10px rgba(15,23,42,.025)}
+.pf-group .pf-row{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:13px 15px;background:transparent;border:0;border-bottom:1px solid #f1f2f6;border-radius:0;box-shadow:none;margin:0;text-align:left;font-size:14px;font-weight:600;color:var(--text)}
+.pf-group .pf-row:last-child{border-bottom:0}
+.pf-group button.pf-row:active{background:#f7f8fc}
+.pf-row-ico{width:38px;height:38px;border-radius:12px;background:#f3f4f6;color:#334155;display:grid;place-items:center;flex:none}
+.pf-row-ico svg{width:19px;height:19px}
+.pf-row-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.pf-row-copy b{font-size:14px;font-weight:700;color:var(--text);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-row-copy small{font-size:12px;font-weight:500;color:#7b8194;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+.pf-row-copy small.nowrap{white-space:nowrap}
+.pf-row-chev{flex:none;color:#94a3b8;display:grid;place-items:center}
+.pf-note-box{margin:18px 20px 0;padding:13px 14px;background:#eef0f5;border:1px solid #e4e7ee;border-radius:16px;color:#5f6678;font-size:12px;line-height:1.55;display:flex;gap:10px;align-items:flex-start}
+.pf-note-box .pf-note-ico{flex:none;margin-top:1px;color:#64748b}
+.pf-screen .signout-wrap{margin-top:18px;margin-bottom:12px}
 
 </style>
 
@@ -485,10 +521,118 @@ function seed(){
     banks:[]
   };
 }
+/* ---------- card network (BIN/IIN) ---------- */
+var OTHER_NETWORK='Other/Unknown';
+// Checked strictly most-specific first: 8-digit IIN ranges, then 6-digit BIN/IIN ranges.
+// Never relies only on the first digit of the card number.
+var IIN_RANGES_8=[
+  // RuPay - JCB co-branded ranges
+  [35300000,35399999,'RuPay'],
+  [35600000,35699999,'RuPay'],
+  // RuPay domestic & NPCI-allocated blocks
+  [50800000,50899999,'RuPay'],
+  [60600000,60899999,'RuPay'],
+  [65210000,65369999,'RuPay'],
+  [81000000,81999999,'RuPay'],
+  [82000000,82999999,'RuPay'],
+  // Mastercard 2-series and 5-series
+  [22210000,27209999,'Mastercard'],
+  [51000000,55999999,'Mastercard'],
+  // American Express
+  [34000000,34999999,'Amex'],
+  [37000000,37999999,'Amex'],
+  // Visa
+  [40000000,49999999,'Visa']
+];
+var IIN_RANGES_6=[
+  [353000,353999,'RuPay'],
+  [356000,356999,'RuPay'],
+  [508000,508999,'RuPay'],
+  [606000,608999,'RuPay'],
+  [652100,653699,'RuPay'],
+  [810000,819999,'RuPay'],
+  [820000,829999,'RuPay'],
+  [222100,272099,'Mastercard'],
+  [510000,559999,'Mastercard'],
+  [340000,349999,'Amex'],
+  [370000,379999,'Amex'],
+  [400000,499999,'Visa']
+];
+function lookupIIN(digits,ranges,len){
+  if(digits.length<len)return '';
+  var v=parseInt(digits.slice(0,len),10);
+  if(isNaN(v))return '';
+  for(var i=0;i<ranges.length;i++){
+    if(v>=ranges[i][0]&&v<=ranges[i][1])return ranges[i][2];
+  }
+  return '';
+}
+function brandOf(n){
+  var d=String(n||'').replace(/\D/g,'');
+  if(d.length<6)return '';
+  if(d.length>=8){
+    var m8=lookupIIN(d,IIN_RANGES_8,8);
+    if(m8)return m8;
+  }
+  return lookupIIN(d,IIN_RANGES_6,6);
+}
+function normalizeBrand(b){
+  var s=String(b||'').trim().toLowerCase();
+  if(!s)return OTHER_NETWORK;
+  if(s==='visa')return 'Visa';
+  if(s==='mastercard'||s==='master card'||s==='mc')return 'Mastercard';
+  if(s==='rupay'||s==='ru pay')return 'RuPay';
+  if(s==='amex'||s==='american express')return 'Amex';
+  if(s==='other'||s==='unknown'||s==='other/unknown')return OTHER_NETWORK;
+  return OTHER_NETWORK;
+}
+function resolveCardBrand(c){
+  if(!c||typeof c!=='object')return OTHER_NETWORK;
+  var num=String(c.num||'').replace(/\D/g,'');
+  if(num.length>=6){
+    var det=brandOf(num);
+    return det||OTHER_NETWORK;
+  }
+  return normalizeBrand(c.brand);
+}
+function normalizeCards(cards){
+  if(!Array.isArray(cards))return [];
+  for(var i=0;i<cards.length;i++){
+    var c=cards[i];
+    if(c&&typeof c==='object')c.brand=resolveCardBrand(c);
+  }
+  return cards;
+}
+function brandShortLabel(b){
+  var n=normalizeBrand(b);
+  if(n==='Mastercard')return 'MC';
+  if(n==='Visa')return 'VISA';
+  if(n==='RuPay')return 'RuPay';
+  if(n==='Amex')return 'AMEX';
+  return 'OTHER';
+}
+function isValidCardNumber(n,b){
+  var d=String(n||'').replace(/\D/g,'');
+  var net=b===undefined?brandOf(d):b;
+  if(!luhn(d))return false;
+  if(net==='Amex')return d.length===15;
+  if(net==='Mastercard')return d.length===16;
+  if(net==='Visa')return d.length===13||d.length===16||d.length===19;
+  if(net==='RuPay')return d.length===16||d.length===19;
+  return d.length>=12&&d.length<=19;
+}
+function isValidCvc(cvc,b){
+  var c=String(cvc||'');
+  if(!/^\d+$/.test(c))return false;
+  if(b==='Amex')return c.length===4;
+  if(b==='Visa'||b==='Mastercard'||b==='RuPay')return c.length===3;
+  return c.length===3||c.length===4;
+}
+
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.cards&&o.banks)return o}}catch(e){}return null}
-var S=load()||seed();S.name=S.name||'Xcard User';S.cards=(S.cards||[]).filter(function(x){return !x.sample});S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
-function persist(){try{var uid=window.XN&&XN.user&&XN.user()&&XN.user().uid;if(uid)(S.transactions||[]).forEach(function(t){var d=new Date(Number(t.timestamp)||Date.parse(t.date||'')||0),day=Number.isFinite(d.getTime())?d.toISOString().slice(0,10):'';var ref=String(t.reference||'').replace(/\\s+/g,'').toLowerCase();t.tx_hash=ref?[uid,Math.round((Number(t.amount)||0)*100),t.direction==='income'?'income':'expense',day,ref].join('|'):[uid,'id',String(t.id||'')].join('|')});localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S))}catch(e){}if(window.XN&&XN.seal)XN.seal(S)}
-function save(){persist();if(window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();}
+var S=load()||seed();S.name=S.name||'Xcard User';S.cards=normalizeCards((S.cards||[]).filter(function(x){return !x.sample}));S.banks=(S.banks||[]).filter(function(x){return !x.sample});S.transactions=Array.isArray(S.transactions)?S.transactions:[];var rev={},bidx=0;save();
+function persist(){try{var uid=window.XN&&XN.user&&XN.user()&&XN.user().uid;if(uid)(S.transactions||[]).forEach(function(t){var d=new Date(Number(t.timestamp)||Date.parse(t.date||'')||0),day=Number.isFinite(d.getTime())?d.toISOString().slice(0,10):'';var ref=String(t.reference||'').replace(/\s+/g,'').toLowerCase();t.tx_hash=ref?[uid,(Number(t.amount)||0).toFixed(2),t.direction==='income'?'income':'expense',day,ref].join('|'):[uid,'id',String(t.id||'')].join('|')});localStorage.setItem(KEY,JSON.stringify(window.XN&&XN.strip?XN.strip(S):S));if(window.XN&&XN.seal)XN.seal(S);return true}catch(e){console.error('XCard persist failed:',e&&e.message||e);return false}}
+function save(){var ok=persist();if(ok&&window.XN&&window.XN.queueCloudSync)window.XN.queueCloudSync();return ok}
 
 var txf='all', view='home', overlay=null, search='', draft=null, modal=null, toastT=null;
 function reportISODate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}var reportFrom=(function(){var d=new Date();return reportISODate(new Date(d.getFullYear(),d.getMonth(),1))})();var reportTo=reportISODate(new Date());var reportFormat='csv';
@@ -505,17 +649,20 @@ function financialTransactions(from,to){return (S.transactions||[]).filter(funct
 
 /* ---------- card visuals ---------- */
 function brandMark(b){
-  if(b==='Visa')return '<b class="visa">VISA</b>';
-  if(b==='Mastercard')return '<span class="mc"><i></i><i></i></span>';
-  if(b==='RuPay')return '<b class="rupay">RuPay</b>';
-  if(b==='Amex')return '<b class="amex">AMEX</b>';
-  return '';
+  if(!b)return '';
+  var n=normalizeBrand(b);
+  if(n==='Visa')return '<b class="visa">VISA</b>';
+  if(n==='Mastercard')return '<span class="mc"><i></i><i></i></span>';
+  if(n==='RuPay')return '<b class="rupay">RuPay</b>';
+  if(n==='Amex')return '<b class="amex">AMEX</b>';
+  return '<b class="other-net">'+OTHER_NETWORK+'</b>';
 }
 function cardP(c){
+  var b=resolveCardBrand(c);
   return '<div class="card p '+c.colour+(c.frozen?' frozen':'')+'">'
    +'<span class="l4">•••• '+esc(c.last4)+'</span>'+(c.frozen?'<span class="fz">FROZEN</span>':'')
    +I.logo(112)
-   +'<span class="bm">'+brandMark(c.brand)+'</span><span class="ty">'+esc(c.type)+'</span></div>';
+   +'<span class="bm">'+brandMark(b)+'</span><span class="ty">'+esc(c.type)+'</span></div>';
 }
 function cardL(o,id){
   return '<div class="card l '+o.colour+'"'+(id?' id="'+id+'"':'')+'>'
@@ -526,9 +673,10 @@ function cardL(o,id){
    +'<div class="foot"><div><small>Cardholder</small><span>'+esc(o.name||'YOUR NAME')+'</span></div><div><small>Valid thru</small><span>'+esc(o.exp||'MM/YY')+'</span></div><span class="bm">'+brandMark(o.brand)+'</span></div></div>';
 }
 function mini(c,i){
+  var b=resolveCardBrand(c);
   var bg={blue:'linear-gradient(135deg,#3b3b40,#08080a)',ink:'linear-gradient(135deg,#2a2a2e,#000)',pearl:'linear-gradient(135deg,#fafafa,#c9c9cf)'}[c.colour];
   var col=c.colour==='pearl'?'#111':'#fff';
-  return '<button class="mini" data-act="openCard" data-i="'+i+'" style="background:'+bg+';color:'+col+'" aria-label="'+esc(c.brand)+' '+esc(c.last4)+'">'+I.logo(20)+'<b>'+(c.brand==='Mastercard'?'MC':c.brand==='Visa'?'VISA':c.brand==='RuPay'?'RuPay':'AMEX')+'</b></button>';
+  return '<button class="mini" data-act="openCard" data-i="'+i+'" style="background:'+bg+';color:'+col+'" aria-label="'+esc(b)+' '+esc(c.last4)+'">'+I.logo(20)+'<b>'+brandShortLabel(b)+'</b></button>';
 }
 
 /* ---------- screens ---------- */
@@ -570,7 +718,7 @@ function partyName(t,incoming){
 }
 function txHTML(q){
   q=(q||'').toLowerCase();
-  var seenHashes=Object.create(null);var rows=financialTransactions().filter(function(t){var hash=String(t.tx_hash||'').trim();if(hash){if(seenHashes[hash])return false;seenHashes[hash]=true}return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
+  var seenRows=Object.create(null);var rows=financialTransactions().filter(function(t){var hash=String(t.tx_hash||'').trim(),acct=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4),key=hash?(hash+'|'+acct+'|'+(t.direction==='income'?'in':'out')):(t.id?'id|'+String(t.id):'');if(key){if(seenRows[key])return false;seenRows[key]=true}return (txf==='all'||(txf==='income'?t.direction==='income':t.direction!=='income'))&&(!q||[t.counterparty,t.category,t.sourceApp,t.reference,t.note,t.bankName,t.accountHint,srcLabel(t)].join(' ').toLowerCase().indexOf(q)>-1)});
   if(!rows.length)return '<div class="none">'+(q?'No transactions match your search.':'No transactions yet. Add one manually or enable payment notifications.')+'</div>';
   var groups=[],cur=null;
   rows.forEach(function(t){var d=new Date(t.timestamp||Date.now()),k=d.toDateString();if(!cur||cur.k!==k){cur={k:k,d:d,rows:[],i:0,o:0};groups.push(cur)}cur.rows.push(t);if(t.status!=='failed'&&t.status!=='reversed'){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')cur.i+=a;else cur.o+=a}});
@@ -628,17 +776,17 @@ function infoHTML(){
   if(S.idx>=n){
     return '<div class="newcard"><h1>New card</h1><p>Add a Visa, Mastercard, RuPay or Amex. Xcard works out the network as you type.</p><button class="cta ready" style="margin:0;width:100%" data-act="addCard">Add a card</button></div>';
   }
-  var c=S.cards[S.idx];
+  var c=S.cards[S.idx],b=resolveCardBrand(c);
   return '<div class="cbal"><h1>'+money(c.bal)+'</h1><small>'+(c.type==='Credit'?'Available limit':'Balance')+'</small><div style="margin-top:8px"><button class="cx" style="margin:0 auto" data-act="editBal">Edit amount</button></div></div>'
    +'<div class="info"><h3>Card info</h3><div class="info-card">'
-   +'<div class="row"><span>'+infoIcon('card')+'Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,c.brand):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
+   +'<div class="row"><span>'+infoIcon('card')+'Card number</span><b class="cp">'+(c.num?(rev[c.id]?fmtNum(c.num,b):'•••• •••• •••• '+esc(c.last4))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'">'+(rev[c.id]?'Hide':'Show')+'</button>'+cpb(c.num):'•••• '+esc(c.last4))+'</b></div>'
    +'<div class="row"><span>'+infoIcon('user')+'Cardholder</span><b class="cp">'+esc(c.name)+cpb(c.name)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('calendar')+'Expiry</span><b class="cp">'+esc(c.exp)+cpb(c.exp)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('lock')+'CVV</span><b class="cp">'+(c.cvv?(rev[c.id+'c']?esc(c.cvv):'•'.repeat(c.cvv.length))+'<button class="cpb" data-act="reveal" data-id="'+c.id+'c">'+(rev[c.id+'c']?'Hide':'Show')+'</button>'+cpb(c.cvv):'•••')+'</b></div>'
-   +'<div class="row"><span>'+infoIcon('network')+'Network</span><b>'+esc(c.brand)+' '+esc(c.type)+'</b></div>'
+   +'<div class="row"><span>'+infoIcon('network')+'Network</span><b>'+esc(b)+' '+esc(c.type)+'</b></div>'
    +'<div class="row"><span>'+infoIcon('shield')+'Status</span><b style="color:'+(c.frozen?'var(--bad)':'var(--good)')+'">'+(c.frozen?'Frozen':'Active')+'</b></div>'
    +(c.sample?'<div class="row"><span>'+infoIcon('card')+'Data</span><b>Sample card</b></div>':'')
-   +extraRows(c,'card')+'</div><button class="cta ready info-copy" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc('Card: '+c.brand+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,c.brand):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c))+'">Copy all details</button></div>';
+   +extraRows(c,'card')+'</div><button class="cta ready info-copy" style="margin:12px 0 0;width:100%;height:50px" data-act="copy" data-v="'+esc('Card: '+b+' '+c.type+'\nNumber: '+(c.num?fmtNum(c.num,b):'•••• '+c.last4)+'\nName: '+c.name+'\nExpiry: '+c.exp+extraText(c))+'">Copy all details</button></div>';
 }
 function cardsHTML(){
   var slides=S.cards.map(function(c){return '<div class="slide">'+cardP(c)+'</div>'}).join('')
@@ -725,10 +873,13 @@ function bankHTML(){
 function acctHTML(){
   if(!window.XN)return '';
   var u=XN.user();
-  return '<div class="sec"><span>Account and security</span></div><div class="list">'
-   +(XN.cloud?'<div class="set"><span>'+(u?esc(u.email||u.name||'Signed in'):'Not signed in')+'<small>Signed in with Google</small></span></div>':'<div class="set"><span>Firebase not set up<small>Add your keys in src/firebase-config.js</small></span></div>')
-   +'<button class="set" data-act="toggleLock"><span>App lock<small>Fingerprint, face or phone PIN to open Xcard</small></span><span class="tg'+(S.lock?' on':'')+'"></span></button>'
-   +(XN.cloud?'<div class="set"><span>Automatic Firebase backup<small>Cards, bank details and transactions save to this Google account</small></span><span class="cloud-state">ON</span></div>':'')+'</div>';
+  var icoUser='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.8-5 8-5s6.4 1.4 8 5"/></svg>';
+  var icoLock='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  var icoCloud='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 19h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.7 9.4 4.5 4.5 0 0 0 6.5 19Z"/></svg>';
+  return '<div class="pf-sec">Account and security</div><div class="pf-group">'
+   +(XN.cloud?'<div class="pf-row"><span class="pf-row-ico">'+icoUser+'</span><span class="pf-row-copy"><b>'+(u?esc(u.email||u.name||'Signed in'):'Not signed in')+'</b><small>Signed in with Google</small></span></div>':'<div class="pf-row"><span class="pf-row-ico">'+icoUser+'</span><span class="pf-row-copy"><b>Firebase not set up</b><small>Add your keys in src/firebase-config.js</small></span></div>')
+   +'<button class="pf-row" data-act="toggleLock"><span class="pf-row-ico">'+icoLock+'</span><span class="pf-row-copy"><b>App lock</b><small>Fingerprint, face or phone PIN to open Xcard</small></span><span class="tg'+(S.lock?' on':'')+'"></span></button>'
+   +(XN.cloud?'<div class="pf-row"><span class="pf-row-ico">'+icoCloud+'</span><span class="pf-row-copy"><b>Automatic Firebase backup</b><small>Cards, bank details and transactions save to this Google account</small></span><span class="cloud-state">'+syncLabel()+'</span></div>':'')+'</div>';
 }
 var LEGAL_SUPPORT_EMAIL='kumarritik2250@gmail.com';
 function legalModal(page){
@@ -751,23 +902,62 @@ function legalModal(page){
   m=openModal('<button class="legal-back" data-act="legal">← All policies</button><h3>'+p.title+'</h3><div class="legal-copy">'+p.html+'</div>');
   return m;
 }
+function editProfileName(){
+  var u=window.XN&&XN.user?XN.user():null;
+  var cur=(S.name&&S.name!=='Xcard User'?S.name:(u&&u.name)||S.name||'Xcard User');
+  var m=openModal('<h3>Edit profile name</h3><p class="sub">This name is shown on your Xcard profile.</p><div class="form"><label class="fld" id="f-pname"><small>Your name</small><input id="pname" value="'+esc(cur)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div><button class="cta ready" id="pnsave">Save name</button>');
+  var inp=$('#pname',m);
+  $('#pnsave',m).addEventListener('click',function(){
+    S.name=inp.value.trim()||'Xcard User';
+    save();closeModal();renderQuiet();toast('Name updated');
+  });
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter')$('#pnsave',m).click()});
+  setTimeout(function(){inp.focus();inp.select()},50);
+}
 function profileHTML(){
   var u=window.XN&&XN.user?XN.user():null;
-  var displayName=(u&&u.name)||S.name||'Xcard User';
+  var displayName=(S.name&&S.name!=='Xcard User'?S.name:(u&&u.name)||S.name||'Xcard User');
+  var email=u&&u.email?u.email:'';
+  var signedIn=!!(window.XN&&XN.cloud&&u);
   var ini=esc(displayName.charAt(0).toUpperCase()||'X');
   var avatar=u&&u.photoURL?'<img src="'+esc(u.photoURL)+'" alt="Google profile photo" referrerpolicy="no-referrer" decoding="async" onerror="this.parentNode.textContent=this.getAttribute(\'data-i\')" data-i="'+ini+'">':ini;
-  return '<div class="screen more" id="scr"><div class="chead" style="padding-top:max(18px,env(safe-area-inset-top))"><button class="rb" style="background:#fff;box-shadow:0 1px 0 var(--line)" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><span class="sp"></span></div>'
-   +'<div class="pad" style="text-align:center;margin-top:6px"><div class="av big google-avatar" id="avbig">'+avatar+'</div><label class="fld" style="margin-top:18px;text-align:left"><small>Your name</small><input id="pname" value="'+esc(displayName)+'" maxlength="30" placeholder="Your name" autocomplete="off"></label></div>'
-   +'<div class="stats"><div><b>'+S.cards.length+'</b><small>Cards</small></div><div><b>'+S.banks.length+'</b><small>Bank accounts</small></div></div>'
-   +acctHTML()+'<div class="sec"><span>Settings</span></div><div class="list">'
-   +'<button class="pn-row" data-act="openNotifications"><span class="pn-bell">'+I.bell+'</span><span class="pn-row-copy"><b>Payment Notifications</b><small>Manage payment alerts and voice</small></span><span class="pn-chevron">›</span></button>'
-   +'<button class="set" data-act="toggleHide"><span>Hide balances<small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
-   +'<button class="set" data-act="nextCur"><span>Currency<small>Showing amounts in '+S.cur+'</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="paymentSetup"><span>Automatic payment tracking<small>Read visible UPI and bank notifications</small></span>'+I.chev+'</button>'
-   +'<button class="set" data-act="gmailImport"><span>Gmail sync<small>'+(XN.gmailState&&XN.gmailState().connected?(XN.gmailState().initialComplete?'Live':'Scanning')+(XN.gmailState().lastSyncAt?' · '+esc(new Date(XN.gmailState().lastSyncAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):''):'Detect bank emails')+'</small></span><span class="cloud-state">'+(XN.gmailState&&XN.gmailState().connected?'ON':'CONNECT')+'</span></button>'
-   +'<button class="set" data-act="legal"><span>Legal & Support<small>Privacy, terms, data safety and help</small></span>'+I.chev+'</button>'
-    +'<div class="set"><span>Automatic cloud sync<small>'+(XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div></div>'
-   +'<div class="note"><span style="flex:none;margin-top:1px">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'+(XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
+  var cardCount=Array.isArray(S.cards)?S.cards.length:0;
+  var bankCount=Array.isArray(S.banks)?S.banks.length:0;
+  var icoEdit='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  var icoCard='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>';
+  var icoBank='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5zM5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18"/></svg>';
+  var icoEyeOff='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 20c-7 0-11-8-11-8a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+  var icoMail='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
+  var icoTrack='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+  var icoSync='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>';
+  var gmailOn=!!(window.XN&&XN.gmailState&&XN.gmailState().connected);
+  var gmailSub=gmailOn?((XN.gmailState().initialComplete?'Live':'Scanning')+(XN.gmailState().lastSyncAt?' • '+esc(new Date(XN.gmailState().lastSyncAt).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})):'')):'Detect bank emails';
+  return '<div class="screen pf-screen" id="scr">'
+   +'<header class="pf-head"><button class="pf-hbtn" data-act="go" data-v="home" aria-label="Back">'+I.back+'</button><h1>Profile</h1><button class="pf-hbtn" data-act="editProfileName" aria-label="Edit name">'+icoEdit+'</button></header>'
+   +'<section class="pf-hero">'
+     +'<div class="pf-hero-top"><div class="av big google-avatar pf-avatar" id="avbig">'+avatar+'</div>'
+     +'<div class="pf-identity"><div class="pf-name">'+esc(displayName)+'</div>'+(email?'<div class="pf-email">'+esc(email)+'</div>':'')+'<div class="pf-provider">'+(signedIn?'Signed in with Google':'Local profile on this device')+'</div></div></div>'
+     +'<div class="pf-metrics">'
+       +'<div class="pf-metric"><span class="pf-metric-ico">'+icoCard+'</span><span class="pf-metric-txt">'+cardCount+' Card'+(cardCount===1?'':'s')+'</span></div>'
+       +'<div class="pf-metric"><span class="pf-metric-ico">'+icoBank+'</span><span class="pf-metric-txt">'+bankCount+' Bank account'+(bankCount===1?'':'s')+'</span></div>'
+     +'</div>'
+   +'</section>'
+   +acctHTML()
+   +'<div class="pf-sec">Settings</div><div class="pf-group">'
+     +'<button class="pf-row" data-act="openNotifications"><span class="pf-row-ico">'+I.bell+'</span><span class="pf-row-copy"><b>Payment Notifications</b><small>Manage payment alerts and voice</small></span><span class="pf-row-chev">'+I.chev+'</span></button>'
+     +'<button class="pf-row" data-act="toggleHide"><span class="pf-row-ico">'+icoEyeOff+'</span><span class="pf-row-copy"><b>Hide balances</b><small>Mask amounts across the app</small></span><span class="tg'+(S.hide?' on':'')+'"></span></button>'
+   +'</div>'
+   +'<div class="pf-sec">Preferences &amp; Tracking</div><div class="pf-group">'
+     +'<button class="pf-row" data-act="nextCur"><span class="pf-row-ico">'+I.globe+'</span><span class="pf-row-copy"><b>Currency</b><small>Showing amounts in '+S.cur+'</small></span><span class="pf-row-chev">'+I.chev+'</span></button>'
+     +'<button class="pf-row" data-act="paymentSetup"><span class="pf-row-ico">'+icoTrack+'</span><span class="pf-row-copy"><b>Automatic payment tracking</b><small>Read visible UPI and bank notifications</small></span><span class="pf-row-chev">'+I.chev+'</span></button>'
+     +'<button class="pf-row" data-act="gmailImport"><span class="pf-row-ico">'+icoMail+'</span><span class="pf-row-copy"><b>Gmail sync</b><small class="nowrap">'+gmailSub+'</small></span><span class="cloud-state">'+(gmailOn?'ON':'CONNECT')+'</span></button>'
+   +'</div>'
+   +'<div class="pf-sec">Sync &amp; Support</div><div class="pf-group">'
+     +'<div class="pf-row"><span class="pf-row-ico">'+icoSync+'</span><span class="pf-row-copy"><b>Automatic cloud sync</b><small>'+(window.XN&&XN.cloud?'Cards, banks and transactions sync automatically':'Sign in to enable Firebase sync')+'</small></span><span class="cloud-state">'+syncLabel()+'</span></div>'
+     +'<button class="pf-row" data-act="legal"><span class="pf-row-ico">'+I.shield+'</span><span class="pf-row-copy"><b>Legal &amp; Support</b><small>Privacy, terms, data safety and help</small></span><span class="pf-row-chev">'+I.chev+'</span></button>'
+   +'</div>'
+   +'<div class="pf-note-box"><span class="pf-note-ico">'+I.shield+'</span><span>Your cards, bank details and transactions are saved under your signed-in Google account in Firebase. Card numbers, CVV and account numbers are encrypted on this phone before upload. XCard does not verify bank balances.</span></div>'
+   +(window.XN&&XN.cloud?'<div class="signout-wrap"><button class="signout-btn" data-act="signout">Sign out</button></div>':'')+'</div>';
 }
 function paymentNotificationsHTML(){
  var p=window.XN&&XN.notificationPrefs?XN.notificationPrefs():{lockScreen:true,voice:true,lang:'en-IN'};
@@ -787,12 +977,12 @@ function openNotificationLanguage(){
    +'<div class="pn-lang-choices"><button class="pn-lang-option" data-lang="en-IN"><span>English (India)</span><i class="'+(p.lang==='en-IN'?'selected':'')+'">'+(p.lang==='en-IN'?'✓':'')+'</i></button>'
    +'<button class="pn-lang-option" data-lang="hi-IN"><span>Hindi</span><i class="'+(hi?'selected':'')+'">'+(hi?'✓':'')+'</i></button></div>'
    +'<div class="pn-voice-preview"><div class="pn-preview-head"><span class="pn-preview-icon">♫</span><span><b>'+(hi?'Voice Preview (Hindi)':'Voice Preview (English)')+'</b><small>'+(hi?'सुनें कि भुगतान होने पर कैसी आवाज़ आएगी':'Hear how your payment alerts will sound')+'</small></span></div>'
-   +'<div class="pn-preview-row"><span class="pn-preview-type income">↓</span><span class="pn-preview-copy"><b>'+(hi?'पैसे आए (Payment Received)':'Payment Received')+'</b><small>'+received+'</small></span><button class="pn-play" data-preview="income" aria-label="Play payment received voice">▶</button></div>'
-   +'<div class="pn-preview-row"><span class="pn-preview-type expense">↑</span><span class="pn-preview-copy"><b>'+(hi?'पैसे गए (Payment Sent)':'Payment Sent')+'</b><small>'+sent+'</small></span><button class="pn-play" data-preview="expense" aria-label="Play payment sent voice">▶</button></div></div>'
+   +'<div class="pn-preview-row"><span class="pn-preview-type income">↓</span><span class="pn-preview-copy"><b>'+(hi?'पैसे आए (Payment Received)':'Payment Received')+'</b><small>'+received+'</small></span><button class="pn-sound-switch'+(p.creditSound!==false?' on':'')+'" type="button" data-sound-toggle="creditSound" aria-label="Credit sound" aria-pressed="'+(p.creditSound!==false)+'"><i></i></button><button class="pn-play" data-preview="income" aria-label="Play payment received voice">▶</button></div>'
+   +'<div class="pn-preview-row"><span class="pn-preview-type expense">↑</span><span class="pn-preview-copy"><b>'+(hi?'पैसे गए (Payment Sent)':'Payment Sent')+'</b><small>'+sent+'</small></span><button class="pn-sound-switch'+(p.debitSound!==false?' on':'')+'" type="button" data-sound-toggle="debitSound" aria-label="Debit sound" aria-pressed="'+(p.debitSound!==false)+'"><i></i></button><button class="pn-play" data-preview="expense" aria-label="Play payment sent voice">▶</button></div></div>'
    +'<button class="pn-confirm" data-act="pnDismiss">✓ &nbsp; Confirm</button></section>';
  }
  draw();
- m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="pnDismiss"]')){m.remove();return}var lang=e.target.closest('[data-lang]');if(lang){p.lang=lang.dataset.lang;if(window.XN&&XN.setNotificationPreference)XN.setNotificationPreference('lang',p.lang);draw();return}var preview=e.target.closest('[data-preview]');if(preview&&window.XN&&XN.previewPaymentVoice){XN.previewPaymentVoice(preview.dataset.preview)}});
+ m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="pnDismiss"]')){m.remove();return}var lang=e.target.closest('[data-lang]');if(lang){p.lang=lang.dataset.lang;if(window.XN&&XN.setNotificationPreference)XN.setNotificationPreference('lang',p.lang);draw();return}var sound=e.target.closest('[data-sound-toggle]');if(sound){var key=sound.dataset.soundToggle;p[key]=p[key]===false;if(window.XN&&XN.setNotificationPreference){XN.setNotificationPreference(key,p[key]).then(function(ok){if(!ok)toast('Could not update sound setting');draw()})}else draw();return}var preview=e.target.closest('[data-preview]');if(preview&&window.XN&&XN.previewPaymentVoice){XN.previewPaymentVoice(preview.dataset.preview)}});
  document.body.appendChild(m);
 }
 function navHTML(){
@@ -801,20 +991,13 @@ function navHTML(){
 }
 
 /* ---------- add card ---------- */
-function brandOf(n){
-  if(/^4/.test(n))return 'Visa';
-  if(/^(5[1-5]|2[2-7])/.test(n))return 'Mastercard';
-  if(/^3[47]/.test(n))return 'Amex';
-  if(/^(60|65|81|82|508)/.test(n))return 'RuPay';
-  return '';
-}
-function luhn(n){var s=0,d=false;for(var i=n.length-1;i>=0;i--){var x=+n[i];if(d){x*=2;if(x>9)x-=9}s+=x;d=!d}return n.length>0&&s%10===0}
+function luhn(n){var d=String(n||'').replace(/\D/g,''),s=0,alt=false;for(var i=d.length-1;i>=0;i--){var x=+d[i];if(alt){x*=2;if(x>9)x-=9}s+=x;alt=!alt}return d.length>0&&s%10===0}
 function fmtNum(d,b){
   if(b==='Amex'){return (d.slice(0,4)+' '+d.slice(4,10)+' '+d.slice(10,15)).trim()}
   return d.replace(/(.{4})/g,'$1 ').trim();
 }
 function maskNum(d,b){
-  var len=b==='Amex'?15:16,s=(d+new Array(len-d.length+1).join('•')).slice(0,len);
+  var len=b==='Amex'?15:(d.length>16?d.length:16),s=(d+new Array(Math.max(0,len-d.length)+1).join('•')).slice(0,len);
   return fmtNum(s,b);
 }
 function expOK(v){
@@ -829,38 +1012,39 @@ function addHTML(){
    +'<div class="prev" id="prev"></div>'
    +'<div class="crow"><span>Card colour</span><div class="typ" role="group" aria-label="Card type"><button data-act="ctype" data-t="Credit">Credit</button><button data-act="ctype" data-t="Debit">Debit</button></div><div class="sw" role="group" aria-label="Card colour"><button class="c-ink" data-act="ccol" data-c="ink" aria-label="Black"></button><button class="c-blue" data-act="ccol" data-c="blue" aria-label="Blue"></button><button class="c-pearl" data-act="ccol" data-c="pearl" aria-label="White"></button></div></div>'
    +'<div class="form">'
-   +'<label class="fld" id="f-num"><small>Card number</small><span class="wrap"><input id="i-num" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000" maxlength="19"><span id="bm"></span></span></label>'
+   +'<label class="fld" id="f-num"><small>Card number</small><span class="wrap"><input id="i-num" inputmode="numeric" autocomplete="off" placeholder="0000 0000 0000 0000" maxlength="23"><span id="bm"></span></span></label>'
    +'<div class="two"><label class="fld" id="f-exp"><small>Expiry</small><input id="i-exp" inputmode="numeric" autocomplete="off" placeholder="MM/YY" maxlength="5"></label><label class="fld" id="f-cvc"><small>CVC</small><input id="i-cvc" inputmode="numeric" autocomplete="off" placeholder="123" maxlength="4" type="password"></label></div>'
    +'<label class="fld" id="f-name"><small>Name on card</small><input id="i-name" autocomplete="off" placeholder="As it appears on the card" maxlength="26"></label><label class="fld"><small>Balance in INR (optional)</small><input id="i-bal" inputmode="decimal" autocomplete="off" placeholder="0.00"></label></div>'
    +'<div class="safe">'+I.lock+'<span>Saved on this device only. CVC is never saved.</span></div>'
    +'<button class="cta" id="submit" data-act="submitCard">Add card</button></div></div>';
 }
 function updatePreview(){
-  var d=draft,b=brandOf(d.num);
-  $('#prev').innerHTML=cardL({colour:d.colour,type:d.type,num:maskNum(d.num,b),ph:!d.num,name:d.name.toUpperCase(),exp:d.exp,brand:b||'Visa'});
-  $('#bm').innerHTML=b?brandMark(b).replace('font-size:20px',''):'';
-  $('#bm').style.color=b==='Visa'?'#1a2fa8':'inherit';
+  var d=draft,det=brandOf(d.num),showBrand=det||(String(d.num||'').replace(/\D/g,'').length>=6?OTHER_NETWORK:'');
+  $('#prev').innerHTML=cardL({colour:d.colour,type:d.type,num:maskNum(d.num,det),ph:!d.num,name:d.name.toUpperCase(),exp:d.exp,brand:showBrand});
+  $('#bm').innerHTML=showBrand?brandMark(showBrand).replace('font-size:20px',''):'';
+  $('#bm').style.color=det==='Visa'?'#1a2fa8':'inherit';
   document.querySelectorAll('.sw button').forEach(function(x){x.classList.toggle('on',x.dataset.c===d.colour)});
   document.querySelectorAll('.typ button').forEach(function(x){x.classList.toggle('on',x.dataset.t===d.type)});
   var ok=validDraft();
   $('#submit').classList.toggle('ready',ok);
 }
 function validDraft(){
-  var d=draft,b=brandOf(d.num),len=b==='Amex'?15:16;
-  return !!b&&d.num.length===len&&luhn(d.num)&&expOK(d.exp)&&(d.cvc.length===(b==='Amex'?4:3))&&d.name.trim().length>1;
+  var d=draft,b=brandOf(d.num);
+  return isValidCardNumber(d.num,b)&&expOK(d.exp)&&isValidCvc(d.cvc,b)&&d.name.trim().length>1;
 }
 function flagBad(){
-  var d=draft,b=brandOf(d.num),len=b==='Amex'?15:16;
-  $('#f-num').classList.toggle('bad',!(b&&d.num.length===len&&luhn(d.num)));
+  var d=draft,b=brandOf(d.num);
+  $('#f-num').classList.toggle('bad',!isValidCardNumber(d.num,b));
   $('#f-exp').classList.toggle('bad',!expOK(d.exp));
-  $('#f-cvc').classList.toggle('bad',d.cvc.length!==(b==='Amex'?4:3));
+  $('#f-cvc').classList.toggle('bad',!isValidCvc(d.cvc,b));
   $('#f-name').classList.toggle('bad',d.name.trim().length<2);
 }
 function bindAdd(){
   var n=$('#i-num'),e=$('#i-exp'),c=$('#i-cvc'),nm=$('#i-name');
   n.addEventListener('input',function(){
     var raw=n.value.replace(/\D/g,'').slice(0,19),b=brandOf(raw);
-    raw=raw.slice(0,b==='Amex'?15:16);
+    if(b==='Amex')raw=raw.slice(0,15);
+    else if(b==='Mastercard')raw=raw.slice(0,16);
     draft.num=raw;n.value=fmtNum(raw,b);updatePreview();
   });
   e.addEventListener('input',function(){
@@ -877,7 +1061,8 @@ function bindAdd(){
 /* ---------- progress ---------- */
 var pt=null;
 function progHTML(c,stage,pct){
-  var labels=['Verifying your card','Connecting to '+c.brand,'Securing your card'];
+  var netLabel=c.brand===OTHER_NETWORK?'card network':c.brand;
+  var labels=['Verifying your card','Connecting to '+netLabel,'Securing your card'];
   var names=['Verify','Connect','Secure'];
   var icons=[I.id,I.globe,I.lock];
   var nodes='';
@@ -894,7 +1079,7 @@ function progHTML(c,stage,pct){
    +'<div class="steps"><div class="st">'+nodes+'</div><div class="pl2"><b id="plab">'+labels[Math.min(stage,2)]+'</b><span id="ppct">'+Math.round(pct)+'%</span></div></div></div>';
 }
 function runProgress(){
-  var d=draft,b=brandOf(d.num);
+  var d=draft,b=brandOf(d.num)||OTHER_NETWORK;
   var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,cvv:d.cvc,full:d.num};
   overlay='prog';
   var host=document.createElement('div');host.id='ovl';
@@ -953,8 +1138,8 @@ function bankForm(){
 }
 function cardMenu(){
   if(S.idx>=S.cards.length){toast('Swipe to a card first');return}
-  var c=S.cards[S.idx];
-  openModal('<h3>'+esc(c.brand)+' •••• '+esc(c.last4)+'</h3><p class="sub">'+esc(c.type)+' card</p><div class="menu">'
+  var c=S.cards[S.idx],b=resolveCardBrand(c);
+  openModal('<h3>'+esc(b)+' •••• '+esc(c.last4)+'</h3><p class="sub">'+esc(c.type)+' card</p><div class="menu">'
    +'<button data-act="freeze">'+I.snow+(c.frozen?'Unfreeze card':'Freeze card')+'</button>'
    +'<button class="danger" data-act="askRemove">'+I.trash+'Remove card</button></div>');
 }
@@ -973,15 +1158,16 @@ function bankMenu(id){
 
 /* ---------- scan ---------- */
 function findNum(d){
-  var L=[16];
-  for(var a=0;a<L.length;a++)for(var i=0;i+L[a]<=d.length;i++){var s=d.substr(i,L[a]),b=brandOf(s);if(b&&luhn(s)&&s.length===(b==='Amex'?15:16))return s}
+  var L=[19,16,15,13];
+  for(var a=0;a<L.length;a++)for(var i=0;i+L[a]<=d.length;i++){var s=d.substr(i,L[a]),b=brandOf(s);if(b&&isValidCardNumber(s,b))return s}
+  for(var a=0;a<L.length;a++)for(var i=0;i+L[a]<=d.length;i++){var s=d.substr(i,L[a]);if(isValidCardNumber(s,''))return s}
   return '';
 }
 function parseCard(t){
   var up=String(t||'').toUpperCase(),res={num:'',exp:'',name:'',type:'',ok:false};
   var joined=up.replace(/(\d{4})[ \t]*\n[ \t]*(?=\d{4})/g,'$1 ');
-  var m,re=/(?:\d[ \t-]?){13,23}/g,first='';
-  while((m=re.exec(joined))){var d=m[0].replace(/\D/g,''),n=findNum(d);if(n){res.num=n;res.ok=true;break}if(!first&&d.length>=15&&d.length<=19)first=d.slice(0,16)}
+  var m,re=/(?:\d[ \t-]?){12,23}/g,first='';
+  while((m=re.exec(joined))){var d=m[0].replace(/\D/g,''),n=findNum(d);if(n){res.num=n;res.ok=true;break}if(!first&&d.length>=12&&d.length<=19)first=d.slice(0,19)}
   if(!res.num)res.num=first;
   var best=-1,em,er=/\b(0[1-9]|1[0-2])\s*[\/\-]\s*(\d{2})\b/g;
   while((em=er.exec(up))){var v=em[1]+'/'+em[2];if(expOK(v)){var k=+em[2]*12+ +em[1];if(k>best){best=k;res.exp=v}}}
@@ -1005,7 +1191,7 @@ async function nativeScan(){
   }
   draft=newDraft();view='add';render();
   if(!r.num&&!r.exp&&!r.name){toast('Could not read the card. Try again in good light.');return}
-  var b=brandOf(r.num);draft.num=r.num.slice(0,b==='Amex'?15:16);draft.exp=r.exp;draft.name=r.name;if(r.type)draft.type=r.type;
+  var b=brandOf(r.num);draft.num=b==='Amex'?r.num.slice(0,15):b==='Mastercard'?r.num.slice(0,16):r.num.slice(0,19);draft.exp=r.exp;draft.name=r.name;if(r.type)draft.type=r.type;
   $('#i-num').value=fmtNum(draft.num,b);$('#i-exp').value=draft.exp;$('#i-name').value=draft.name;
   updatePreview();
   if(r.ok){toast('Card scanned. Enter the CVC from the back');$('#i-cvc').focus()}else{flagBad();toast('Please check the highlighted details')}
@@ -1033,14 +1219,15 @@ async function scanRun(file){
       if(!r||typeof r!=='object')continue;
       var n=String(r.number||'').replace(/\D/g,'');
       if(!best||n.length>String(best.number||'').length)best=r;
-      if(n&&brandOf(n)&&luhn(n)&&n.length===(brandOf(n)==='Amex'?15:16))good=true,best=r;
+      if(n&&isValidCardNumber(n,brandOf(n)))good=true,best=r;
     }
   }catch(e){}
   closeModal();
   draft=newDraft();view='add';render();
   if(!best){toast('Could not read the card. Please enter it manually.');return}
   var num=String(best.number||'').replace(/\D/g,'').slice(0,19),b=brandOf(num);
-  num=num.slice(0,b==='Amex'?15:16);
+  if(b==='Amex')num=num.slice(0,15);
+  else if(b==='Mastercard')num=num.slice(0,16);
   draft.num=num;
   if(/^\d\d\/\d\d$/.test(best.expiry||''))draft.exp=best.expiry;
   draft.name=String(best.name||'').replace(/[^A-Za-z .'-]/g,'').slice(0,26);
@@ -1109,7 +1296,7 @@ function manualTxForm(){
     var amount=Number($('#tx-amount',m).value),date=$('#tx-date',m).value;
     if(!Number.isFinite(amount)||amount<=0||!date){toast('Enter a valid amount and date');return}
     var reference=$('#tx-ref',m).value.trim();
-    if(reference&&(S.transactions||[]).some(function(x){return x.reference&&x.reference.toLowerCase()===reference.toLowerCase()})){toast('This reference already exists');return}
+    if(reference&&(S.transactions||[]).some(function(x){return x.reference&&x.reference.toLowerCase()===reference.toLowerCase()&&((!x.direction&&!direction)||x.direction===direction)})){toast('This reference already exists');return}
     var timestamp=new Date(date+'T12:00:00').getTime();
     S.transactions=S.transactions||[];
     S.transactions.push({id:'manual:'+Date.now(),amount:amount,direction:direction,counterparty:$('#tx-name',m).value.trim(),category:$('#tx-category',m).value,paymentMethod:$('#tx-method',m).value,reference:reference,note:$('#tx-note',m).value.trim(),source:'manual',sourceApp:'Manual',status:'confirmed',confidence:'user-entered',timestamp:timestamp});
@@ -1117,7 +1304,7 @@ function manualTxForm(){
   };
 }
 /* ---------- render ---------- */
-function hay(it,isB){var x=isB?[it.bank,it.holder,it.kind,it.last4,it.acc,it.ifsc]:[it.brand,it.type,it.last4,it.num,it.name,it.exp,it.frozen?'frozen':'active'];(it.extra||[]).forEach(function(e){x.push(e.k,e.v)});return x.join(' ').toLowerCase()}
+function hay(it,isB){var x=isB?[it.bank,it.holder,it.kind,it.last4,it.acc,it.ifsc]:[resolveCardBrand(it),it.type,it.last4,it.num,it.name,it.exp,it.frozen?'frozen':'active'];(it.extra||[]).forEach(function(e){x.push(e.k,e.v)});return x.join(' ').toLowerCase()}
 function findHits(q,isB){q=q.trim().toLowerCase();if(!q)return [];var qd=q.replace(/\s+/g,''),L=isB?S.banks:S.cards,r=[];L.forEach(function(it,i){var h=hay(it,isB);if(q.split(/\s+/).every(function(t){return h.indexOf(t)>-1})||h.replace(/\s+/g,'').indexOf(qd)>-1)r.push(i)});return r}
 var pickFn=null;
 var quietNext=false;
@@ -1166,7 +1353,7 @@ function render(){
       var res=$('#cres'),h=findHits(cs.value,isB);
       if(!cs.value.trim()){res.innerHTML='';return}
       if(!h.length){res.innerHTML='<div class="rs" style="color:var(--muted)">'+(isB?'No bank found':'No card found')+'</div>';return}
-      res.innerHTML=h.slice(0,6).map(function(i){var it=isB?S.banks[i]:S.cards[i];return '<button class="rs" data-act="pick" data-i="'+i+'">'+(isB?esc(it.bank)+' · •••• '+esc(it.last4)+' · '+esc(it.kind):esc(it.brand)+' •••• '+esc(it.last4)+' · '+esc(it.type)+' · '+esc(it.name))+'</button>'}).join('');
+      res.innerHTML=h.slice(0,6).map(function(i){var it=isB?S.banks[i]:S.cards[i];return '<button class="rs" data-act="pick" data-i="'+i+'">'+(isB?esc(it.bank)+' · •••• '+esc(it.last4)+' · '+esc(it.kind):esc(resolveCardBrand(it))+' •••• '+esc(it.last4)+' · '+esc(it.type)+' · '+esc(it.name))+'</button>'}).join('');
       pickFn(h[0]);
     });
     rail.addEventListener('scroll',function(){
@@ -1179,7 +1366,6 @@ function render(){
       });
     },{passive:true});
   }
-  if(view==='profile'){$('#pname').addEventListener('input',function(e){S.name=e.target.value.trim()||'Xcard User';$('#avbig').textContent=S.name.charAt(0).toUpperCase();save()})}
   if(view==='add'){bindAdd()}
 }
 
@@ -1219,6 +1405,7 @@ app.addEventListener('click',function(e){
   switch(a){
     case 'go':view=t.dataset.v;closeModal();render();break;
     case 'openNotifications':view='notifications';render();break;
+    case 'editProfileName':editProfileName();break;
     case 'pnBack':view='profile';render();break;
     case 'pnToggle':if(window.XN&&XN.setNotificationPreference){var pk=t.dataset.key,pv=!XN.notificationPrefs()[pk];XN.setNotificationPreference(pk,pv).then(function(ok){if(!ok)toast('Notification permission was not granted');render()})}else toast('Payment notifications are available in the Android app');break;
     case 'pnLanguage':openNotificationLanguage();break;
@@ -1293,7 +1480,7 @@ app.addEventListener('click',function(e){
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
 
-window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];save();softRefresh()},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=Array.isArray(S.cards)?S.cards:[];S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];persist();renderQuiet()},hydrate:function(sec){(S.cards||[]).forEach(function(c){var x=sec.cards&&sec.cards[c.id];if(x)Object.assign(c,x)});(S.banks||[]).forEach(function(b){var x=sec.banks&&sec.banks[b.id];if(x)Object.assign(b,x)});renderQuiet()},persist:persist,reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}if(window.XN&&XN.wipe)XN.wipe();view='home';render()},toast:toast,parseCard:parseCard,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view==='report'){view='home';render();return true}if(view==='notifications'){view='profile';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()},rerender:function(){renderQuiet()}};
+window.XApp={get:function(){return S},set:function(o){S=o;S.transactions=Array.isArray(S.transactions)?S.transactions:[];var ok=save();softRefresh();return ok},replaceFromCloud:function(o){S=Object.assign(seed(),o||{});S.name=S.name||'Xcard User';S.cards=normalizeCards(Array.isArray(S.cards)?S.cards:[]);S.banks=Array.isArray(S.banks)?S.banks:[];S.transactions=Array.isArray(S.transactions)?S.transactions:[];var ok=persist();renderQuiet();return ok},hydrate:function(sec){(S.cards||[]).forEach(function(c){var x=sec.cards&&sec.cards[c.id];if(x)Object.assign(c,x)});normalizeCards(S.cards);(S.banks||[]).forEach(function(b){var x=sec.banks&&sec.banks[b.id];if(x)Object.assign(b,x)});renderQuiet()},persist:persist,reset:function(){S=seed();S.name='Xcard User';try{localStorage.removeItem(KEY)}catch(e){}if(window.XN&&XN.wipe)XN.wipe();view='home';render()},toast:toast,parseCard:parseCard,brandOf:brandOf,resolveCardBrand:resolveCardBrand,back:function(){if($('#mask')){closeModal();return true}if($('#ovl'))return true;if(view==='add'){draft=null;view=S.cards.length?'cards':'home';render();return true}if(view==='report'){view='home';render();return true}if(view==='notifications'){view='profile';render();return true}if(view!=='home'){view='home';render();return true}return false},refresh:function(){save();render()},rerender:function(){renderQuiet()}};
 render();
 })();
 </script>
