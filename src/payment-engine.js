@@ -1,11 +1,18 @@
-const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|bankofindia|\bboi\b|ippb|india.?post|idfc|indusind|federal|idbi|bandhan|yesbank|rblbank|aubank|indianbank|centralbank|ucobank|\biob\b|airtel|slice|jupiter|fi\.money|cred|navi|super\.money|bank-sms|messaging|android\.mms|miui\.mms/i;
+const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|bankofindia|\bboi\b|ippb|india.?post|idfc|indusind|federal|idbi|bandhan|yesbank|rblbank|aubank|indianbank|centralbank|ucobank|\biob\b|dbs|hsbc|standardchartered|equitas|ujjivan|kvb|karurvysya|southindianbank|karnataka|tmb|jkb|jkbank|mahabank|bankofmaharashtra|punjabandsind|\bpsb\b|airtel|slice|jupiter|fi\.money|cred|navi|super\.money|bank-sms|messaging|android\.mms|miui\.mms/i;
+const GENERIC_BANK_PKG=/\.(?:bank|banking|fin|finance|upi|pay|wallet|sms|mms)\b|bank-sms|messaging|\.mms\b|\.sms\b/i;
+const EXCLUDED_CHAT_APPS=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\.android|google\.android\.gm|outlook|yahoomail|protonmail|twitter|x\.android|reddit|linkedin|skype|viber|wechat|tencent\.mm|jp\.naver\.line|pinterest|tiktok|musically/i;
+const DLT_HEADER_RE=/^[A-Z]{2}-[A-Z0-9]{4,8}(?:-[A-Z])?$/i;
+export function isExcludedChatApp(pkg=""){const p=String(pkg||"").toLowerCase();return !!p&&EXCLUDED_CHAT_APPS.test(p)}
+export function isSmsSenderHeader(sender=""){return DLT_HEADER_RE.test(String(sender||"").trim())}
 const amountPatterns=[/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i,/([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)/i];
 const MAX_AMOUNT=999999999.99;
 const refPattern=/(?:\butr\b|\brrn\b|\bupi\s*ref(?:erence)?\b|\btxn\s*id\b|\btransaction\s*id\b|\bref(?:erence)?(?:\s*no)?\b)\s*[:#-]?\s*([a-z0-9]{8,})/i;
 const upiPattern=/[a-z0-9._-]+@[a-z0-9.-]+/i;
 const ACCT_WORD=/(?:a\/c|\bac\b|a\.c\.?|acct|account|acc\b|card)(?=\b|[x*•\d])/ig;
-const BANK_NAME_BEFORE_ACCT=/\b(?:kotak|hdfc|icici|sbi|state\s+bank|axis|pnb|punjab\s+national|boi|bank\s+of\s+india|bob|bank\s+of\s+baroda|canara|union\s+bank|idfc|yes\s+bank|indusind|federal|idbi|bandhan|ippb|india\s+post|airtel\s+payments)(?:\s+(?:mahindra|first|payments))?(?:\s+bank)?\s*$/i;
-const BANK_SUFFIX_RE=/\b(?:kotak|hdfc|icici|sbi|state\s+bank(?:\s+of\s+india)?|axis|pnb|punjab\s+national(?:\s+bank)?|boi|bank\s+of\s+india|bob|bank\s+of\s+baroda|canara(?:\s+bank)?|union\s+bank(?:\s+of\s+india)?|idfc(?:\s+first)?(?:\s+bank)?|yes\s+bank|indusind(?:\s+bank)?|federal(?:\s+bank)?|idbi(?:\s+bank)?|bandhan(?:\s+bank)?|ippb|india\s+post\s+payments(?:\s+bank)?|airtel\s+payments(?:\s+bank)?)(?:\s+(?:mahindra|bank))?\s*[-–—]\s*(\d{4})\b/i;
+const GENERIC_BANK_NAME_RE=/\b([A-Z][A-Za-z&.-]+(?:\s+[A-Z][A-Za-z&.-]+){0,3}\s+Bank(?:\s+of\s+[A-Za-z]+)?)\b/;
+const BAD_GENERIC_BANK=/^(?:your|my|our|the|this|that|a|an|any|net|mobile|internet|online|digital|sms|upi|bank|card|credit|debit|savings|current|app|from|to|via|at|in|on)\s+bank\b/i;
+const BANK_NAME_BEFORE_ACCT=/\b(?:bank|[a-z]+bk|[a-z]+bnk|hdfc|icici|sbi|axis|kotak|pnb|boi|bob|canara|idfc|yes|indusind|federal|idbi|bandhan|rbl|aubl|uco|iob|ippb|dbs|hsbc|scb|kvb|sib|tmb|jkb|psb)(?:\s+(?:mahindra|first|payments|small\s+finance|co-?op(?:erative)?))?(?:\s+bank)?\s*$/i;
+const BANK_SUFFIX_RE=/\b([A-Za-z][A-Za-z .&-]{1,36}?\s+Bank(?:\s+of\s+[A-Za-z]+)?|kotak|hdfc|icici|sbi|axis|pnb|boi|bob|canara|idfc|indusind|federal|idbi|bandhan|rbl|ippb|dbs|hsbc|scb)\s*[-–—]\s*(\d{4})\b/i;
 /** Last 4 digits of the account/card a message talks about: "A/c XX6548", "A/cXX0482", "Kotak Bank AC 6548", "bank account Bank Of India-0482", "a/c *6548", "account ending 6548", "card ending with 1234", "XXXXXXXX6548". */
 export function extractAccountSuffix(text=""){
  const t=String(text);let m;
@@ -19,21 +26,98 @@ export function extractAccountSuffix(text=""){
    if(masked)return r[3].slice(-4);
   }
   const bs=seg.match(BANK_SUFFIX_RE);
-  if(bs)return bs[1];
+  if(bs)return bs[2];
  }
  const bsm=t.match(BANK_SUFFIX_RE);
- if(bsm)return bsm[1];
+ if(bsm)return bsm[2];
  const x=t.match(/(?:^|[^a-z0-9])(?:[x*•]{1,}\s?[x*•]*)(\d{4})\b/i);   // standalone mask: XX6548, ****6548
  return x?x[1]:"";
 }
-const BANKS=[["kotak",/kotak/i],["hdfc",/hdfc/i],["icici",/icici/i],["sbi",/\bsbi\b|state bank/i],["axis",/\baxis\b/i],["pnb",/\bpnb\b|punjab national/i],["boi",/bank of india|\bboi\b/i],["bob",/bank of baroda|\bbob\b/i],["canara",/canara/i],["union",/union bank/i],["idfc",/idfc/i],["yes",/yes bank/i],["indusind",/indusind/i],["federal",/federal bank/i],["idbi",/idbi/i],["bandhan",/bandhan/i],["ippb",/ippb|india post/i],["airtel",/airtel payments/i]];
-const BANK_LABELS={kotak:"Kotak Mahindra Bank",hdfc:"HDFC Bank",icici:"ICICI Bank",sbi:"State Bank of India",axis:"Axis Bank",pnb:"Punjab National Bank",boi:"Bank of India",bob:"Bank of Baroda",canara:"Canara Bank",union:"Union Bank of India",idfc:"IDFC FIRST Bank",yes:"YES BANK",indusind:"IndusInd Bank",federal:"Federal Bank",idbi:"IDBI Bank",bandhan:"Bandhan Bank",ippb:"India Post Payments Bank",airtel:"Airtel Payments Bank"};
-/** Normalised bank key from any text ("Kotak Mahindra Bank" -> "kotak"). */
-export function bankKey(text=""){const m=BANKS.find(([,re])=>re.test(String(text)));return m?m[0]:""}
-export function bankDisplayName(key=""){return BANK_LABELS[String(key||"").toLowerCase()]||""}
+const BANKS=[
+ ["hdfc",/hdfc|(?:^|[-_\s])hdfcbk\b/i],
+ ["icici",/icici|(?:^|[-_\s])icicib\b/i],
+ ["sbi",/\bsbi\b|state bank|(?:^|[-_\s])sbi(?:inb|psg|sms|upi|crd)\b/i],
+ ["axis",/\baxis\b|(?:^|[-_\s])axisbk\b/i],
+ ["kotak",/kotak|(?:^|[-_\s])(?:kotakb|kotakm|kmb(?:ank|sms))\b/i],
+ ["pnb",/\bpnb\b|punjab national|(?:^|[-_\s])pnbsms\b/i],
+ ["boi",/bank of india|\bboi\b|(?:^|[-_\s])boiind\b/i],
+ ["bob",/bank of baroda|\bbob\b|(?:^|[-_\s])bob(?:txn|sms|bnk)\b/i],
+ ["canara",/canara|(?:^|[-_\s])canbnk\b/i],
+ ["union",/union bank|(?:^|[-_\s])(?:uboi|unionb)\b/i],
+ ["idfc",/idfc|(?:^|[-_\s])idfccb\b/i],
+ ["yes",/yes bank|yesbank|(?:^|[-_\s])yesbnk\b/i],
+ ["indusind",/indusind|(?:^|[-_\s])indusb\b/i],
+ ["federal",/federal bank|(?:^|[-_\s])fedbnk\b/i],
+ ["idbi",/idbi|(?:^|[-_\s])idbibn\b/i],
+ ["bandhan",/bandhan|(?:^|[-_\s])bndnbk\b/i],
+ ["rbl",/rbl\s*bank|rblbank|(?:^|[-_\s])rblbnk\b/i],
+ ["au",/au\s*small\s*finance|aubank|(?:^|[-_\s])aubl\b/i],
+ ["indian",/indian\s*bank|indianbank|(?:^|[-_\s])indbnk\b/i],
+ ["central",/central\s*bank|centralbank|(?:^|[-_\s])centbk\b/i],
+ ["uco",/uco\s*bank|ucobank|(?:^|[-_\s])ucobnk\b/i],
+ ["iob",/indian\s*overseas|\biob\b|(?:^|[-_\s])iob(?:sms|bnk|chn)\b/i],
+ ["ippb",/ippb|india\s*post/i],
+ ["airtel",/airtel\s*payments|(?:^|[-_\s])airbnk\b/i],
+ ["dbs",/\bdbs\b|dbs\.com|(?:^|[-_\s])dbsbnk\b/i],
+ ["hsbc",/\bhsbc\b/i],
+ ["scb",/standard\s*chartered|\bscb\b/i],
+ ["equitas",/equitas/i],
+ ["ujjivan",/ujjivan/i],
+ ["kvb",/karur\s*vysya|\bkvb\b/i],
+ ["sib",/south\s*indian\s*bank|\bsib\b/i],
+ ["karnataka",/karnataka\s*bank|(?:^|[-_\s])ktkbnk\b/i],
+ ["tmb",/tamilnad\s*mercantile|\btmb\b/i],
+ ["jkb",/j\s*&\s*k\s*bank|jammu\s*and\s*kashmir\s*bank|\bjkbank\b|\bjkb\b/i],
+ ["mahabank",/bank\s*of\s*maharashtra|mahabank|(?:^|[-_\s])mahabk\b/i],
+ ["psb",/punjab\s*(?:and|&)\s*sind\s*bank|\bpsb\b/i]
+];
+const BANK_LABELS={
+ hdfc:"HDFC Bank",icici:"ICICI Bank",sbi:"State Bank of India",axis:"Axis Bank",kotak:"Kotak Mahindra Bank",
+ pnb:"Punjab National Bank",boi:"Bank of India",bob:"Bank of Baroda",canara:"Canara Bank",union:"Union Bank of India",
+ idfc:"IDFC FIRST Bank",yes:"YES BANK",indusind:"IndusInd Bank",federal:"Federal Bank",idbi:"IDBI Bank",
+ bandhan:"Bandhan Bank",rbl:"RBL Bank",au:"AU Small Finance Bank",indian:"Indian Bank",central:"Central Bank of India",
+ uco:"UCO Bank",iob:"Indian Overseas Bank",ippb:"India Post Payments Bank",airtel:"Airtel Payments Bank",
+ dbs:"DBS Bank",hsbc:"HSBC Bank",scb:"Standard Chartered Bank",equitas:"Equitas Small Finance Bank",
+ ujjivan:"Ujjivan Small Finance Bank",kvb:"Karur Vysya Bank",sib:"South Indian Bank",karnataka:"Karnataka Bank",
+ tmb:"Tamilnad Mercantile Bank",jkb:"J&K Bank",mahabank:"Bank of Maharashtra",psb:"Punjab & Sind Bank"
+};
+const DYNAMIC_BANK_LABELS=new Map();
+/** Register an additional bank definition cleanly without modifying parser code. */
+export function registerBank({key,label,pattern}){
+ const k=String(key||"").trim().toLowerCase().replace(/[^a-z0-9-]+/g,"-").replace(/^-|-$/g,"");
+ if(!k||!(pattern instanceof RegExp))return false;
+ const idx=BANKS.findIndex(([id])=>id===k);
+ if(idx>=0)BANKS[idx]=[k,pattern];else BANKS.push([k,pattern]);
+ if(label)BANK_LABELS[k]=String(label).trim();
+ return true;
+}
+function extractGenericBankName(text=""){
+ const t=String(text||"").replace(/\s+/g," ");
+ const m=t.match(GENERIC_BANK_NAME_RE);
+ if(!m)return "";
+ const raw=m[1].trim().replace(/^(?:from|to|via|at|in|on|your|my|our|the|of|a|an)\s+/i,"").trim();
+ if(!raw||raw.length<6||BAD_GENERIC_BANK.test(raw))return "";
+ return raw;
+}
+/** Normalised bank key from any text or DLT SMS header, with safe generic "<Name> Bank" fallback. */
+export function bankKey(text=""){
+ const s=String(text||"");
+ const m=BANKS.find(([,re])=>re.test(s));
+ if(m)return m[0];
+ const g=extractGenericBankName(s);
+ if(!g)return "";
+ const k=g.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+ if(k&&!BANK_LABELS[k]&&!DYNAMIC_BANK_LABELS.has(k))DYNAMIC_BANK_LABELS.set(k,g);
+ return k;
+}
+export function bankDisplayName(key=""){
+ const k=String(key||"").toLowerCase();
+ return BANK_LABELS[k]||DYNAMIC_BANK_LABELS.get(k)||"";
+}
 const last4=v=>String(v||"").replace(/\D/g,"").slice(-4);
 const minorOf=t=>Number.isInteger(t.amountMinor)?t.amountMinor:Math.round((Number(t.amount)||0)*100);
-export const channelOf=t=>t.source==="gmail"?"gmail":(t.source==="sms"||/messaging|\.mms|bank-sms/i.test(String(t.sourceApp||"")))?"sms":"app";
+export const ATM_MATCH_WINDOW_MS=5*60*1000;
+export const channelOf=t=>t.source==="gmail"?"gmail":(t.source==="sms"||/messaging|\.mms|\.sms\b|bank-sms/i.test(String(t.sourceApp||""))||isSmsSenderHeader(t.sender||t.smsSender||""))?"sms":"app";
 const LABELS=[[/nbu\.paisa|googlepay|gpay/i,"Google Pay"],[/phonepe/i,"PhonePe"],[/paytm/i,"Paytm"],[/bhim/i,"BHIM"],[/amazon/i,"Amazon Pay"],[/mobikwik/i,"MobiKwik"],[/freecharge/i,"Freecharge"]];
 export function sourceLabel(t){const c=channelOf(t);if(c==="gmail")return "Gmail";if(c==="sms")return "SMS";const p=String(t.sourceApp||"");const m=LABELS.find(([re])=>re.test(p));return m?m[1]:(p&&!p.includes(".")?p:"Notification")}
 /** Which saved bank/card a transaction belongs to: by the last 4 digits, else by a bank name that matches exactly one saved account. */
@@ -64,7 +148,7 @@ const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|reques
 /** Conservative import gate: status/intent messages are never ledger transactions. */
 const HARD_NON_TRANSACTION=/(?:\bwill\s+be\s+debited\b|\b(?:pending|failed|declined|unsuccessful|scheduled)\b|could not be paid|payment not completed|transaction not completed|\b(?:requested|request from|collect request)\b|\b(?:otp|one.?time password|verification code)\b|\b(?:due date|minimum due|pay now|payment reminder|statement is ready)\b|mandate (?:request|created|registered))/i;
 const PROMOTIONAL_MESSAGE=/(?:special offer|limited.?time offer|coupon|voucher|reward offer|cashback offer|cashback up to|pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|shop now|apply now|win (?:a|up to)|discount code|exclusive deal)/i;
-const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed|to)\b|\b(?:money|payment) received\b|\breceived (?:₹|rs\.?|inr)|\bdeposited\b|\bwithdrawn from\b|\brefund(?:ed)?\b)/i;
+const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed|to)\b|\b(?:money|payment) received\b|\breceived (?:₹|rs\.?|inr)|\bdeposited\b|\bwithdrawn from\b|\b(?:atm|cash)\s+withdrawal\b|\brefund(?:ed)?\b)/i;
 function isNonTransactionMessage(all){
  const text=String(all||"");
  if(HARD_NON_TRANSACTION.test(text))return true;
@@ -74,7 +158,7 @@ function isNonTransactionMessage(all){
 const USER_CREDIT_PHRASE=/has\s+sent\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+to\s+your\s+(?:bank\s+)?account|credited\s+(?:to|in|into)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|bank\s+account|card|[x*•]{1,}\s?\d{4})|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?credited\b|\b(?:received|credited)\s+(?:(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:in|into)\s+your\b|\bdeposited\s+(?:in|into|to)\s+your\b|\b(?:money|payment|credit)\s+received\b|\b(?:sent|paid)\s+you\b|\brefund(?:ed)?\s+(?:to|in|into)\s+your\b|\bdeposit\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?.*\b(?:in|into|to)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|acct|account)/i;
 const USER_DEBIT_PHRASE=/\bdebited\s+(?:from\s+)?(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card|[x*•]{1,}\s?\d{4})|\bdebit\s+(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+from\b|\bdebited\s+from\s+(?!\b[a-z]+'s\b)(?:your\s+)?(?:[x*•]{1,}\s?\d{4})|\bamount\s+debited\s+from\b|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?debited\b|\bwithdrawn\s+from\s+(?:your\s+)?(?:a\/c|ac\b|acct|account|atm|card)\b|\b(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+sent\s+to\b/i;
 const IN_PHRASE=/has sent\s+(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to your bank account|credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:of|received)/i;
-const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|spent|purchase|deducted|transferred to/i;
+const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|\b(?:atm|cash)\s+withdrawal\b|spent|purchase|deducted|transferred to/i;
 function detectDirection(all){
  if(NOT_A_PAYMENT.test(all)&&!/credited|debited|received|paid|sent/i.test(all))return "";
  if(/\brequested?\b|request from|collect request|payment (?:failed|declined)|transaction (?:failed|declined)|\bOTP\b/i.test(all))return "";
@@ -92,43 +176,109 @@ function detectDirection(all){
 }
 const titleCase=x=>String(x).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 /** Short, human payee label. Never returns a raw sentence. */
+const ATM_ID_RE=/\batm\s*(?:id|no\.?|number|terminal)\s*[:#-]?\s*([a-z0-9]{4,16})\b/i;
+const ATM_LOC_RE=/\batm(?:\s+at|\s*\/|\s*[-–—]\s*|\s+(?!withdrawal\b|withdrawn\b|cash\b|debit\b|debited\b|credit\b|txn\b|transaction\b|id\b|no\.?\b|number\b|card\b|of\b|rs\.?\b|inr\b|₹))([A-Za-z][A-Za-z0-9 .,&'/-]{2,38}?)(?=\s+(?:on|via|under|using|ref|utr|rrn|a\/c|ac|acct|account|avl|bal|balance|from|with|card|for)\b|[.,(;]|$)/i;
+const ATM_GENERIC_LOC=/^(?:withdrawal|withdrawn|cash|card|txn|transaction|id|no|number|debit|debited|alert|bank|atm)$/i;
+function extractAtmId(text=""){const m=String(text||"").match(ATM_ID_RE);return m?m[1].toLowerCase():""}
+function extractAtmLocation(text=""){
+ const t=String(text||"").replace(/\s+/g," ");
+ const m=t.match(ATM_LOC_RE);
+ if(!m)return "";
+ const loc=m[1].trim().replace(/^[-–—/\s]+|[-–—/\s]+$/g,"");
+ if(loc.length<2||ATM_GENERIC_LOC.test(loc)||BANKS.some(([,re])=>re.test(loc))||/\b(?:withdraw(?:al|n)|rs\.?|inr|₹)\b/i.test(loc)||/^(?:your|of)\s+/i.test(loc))return "";
+ return /[a-z]/.test(loc)&&/[A-Z]/.test(loc)&&loc!==loc.toUpperCase()?loc:titleCase(loc);
+}
+export function isAtmWithdrawal(t={}){
+ if(!t||t.direction!=="expense")return false;
+ if(t.type==="atm")return true;
+ const text=[t.originalText,t.note,t.counterparty].filter(Boolean).join(" ");
+ return /\batm\b|cash\s+withdraw(?:al|n)|withdrawn\s+(?:from|at)/i.test(text);
+}
+export function localDateKey(ts=0){
+ const d=new Date(Number(ts)||0);
+ if(!Number.isFinite(d.getTime())||d.getTime()<=0)return "";
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+function atmIdOf(t={}){return t.atmId?String(t.atmId).trim().toLowerCase():extractAtmId(t.originalText||t.note||"")}
+function buildSourceRef(t={}){
+ return {source:t.source||channelOf(t),channel:channelOf(t),id:t.id||"",sourceApp:t.sourceApp||"",reference:t.reference||"",accountHint:t.accountHint?String(t.accountHint).slice(-4):"",timestamp:Number(t.timestamp)||0};
+}
+function mergeSourceRefs(a={},b={}){
+ const list=[...(Array.isArray(a.sourceRefs)?a.sourceRefs:[buildSourceRef(a)]),...(Array.isArray(b.sourceRefs)?b.sourceRefs:[buildSourceRef(b)])];
+ const seen=new Set(),out=[];
+ for(const r of list){
+  if(!r||typeof r!=="object")continue;
+  const key=[r.channel||r.source||"",r.id||"",r.reference||""].join("|");
+  if(seen.has(key))continue;
+  seen.add(key);out.push({...r});
+ }
+ return out;
+}
+export function isAtmCrossSourceMatch(a,b,{windowMs=ATM_MATCH_WINDOW_MS}={}){
+ if(!a||!b||a===b)return false;
+ if(!isAtmWithdrawal(a)||!isAtmWithdrawal(b))return false;
+ const chA=channelOf(a),chB=channelOf(b);
+ if(chA===chB||chA==="gmail"||chB==="gmail")return false;
+ if(minorOf(a)<=0||minorOf(a)!==minorOf(b))return false;
+ const bankA=a.bankKey||bankKey(a.bankName||a.originalText||a.sourceApp||"");
+ const bankB=b.bankKey||bankKey(b.bankName||b.originalText||b.sourceApp||"");
+ if(!bankA||!bankB||bankA!==bankB)return false;
+ const dayA=localDateKey(a.timestamp),dayB=localDateKey(b.timestamp);
+ if(!dayA||!dayB||dayA!==dayB)return false;
+ if(Math.abs((Number(a.timestamp)||0)-(Number(b.timestamp)||0))>windowMs)return false;
+ const refA=String(a.reference||"").trim().toLowerCase(),refB=String(b.reference||"").trim().toLowerCase();
+ if(refA&&refB&&refA!==refB)return false;
+ const atmA=atmIdOf(a),atmB=atmIdOf(b);
+ if(atmA&&atmB&&atmA!==atmB)return false;
+ return true;
+}
 export function cleanParty(all,incoming,upi,type){
  const t=String(all).replace(/\s+/g," ");
  const re=incoming?/(?:from|by)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|under|using|upi|ref|vpa|a\/c|acct|account|to|at|-)\b|[.,(;]|$)/i:/(?:to|at)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|under|using|upi|ref|vpa|a\/c|acct|account|from|-)\b|[.,(;]|$)/i;
  let m=incoming?(t.match(/(?:^|\b(?:transactions?|alert|update|notice)\s+)([A-Za-z][A-Za-z .'-]{1,35}?)\s+has\s+sent\s+(?:₹|rs\.?|inr)/i)||t.match(/(?:from)\s+([A-Za-z][A-Za-z0-9 .&'_-]{1,38}?)(?=\s+(?:on|via|under|using|upi|ref|vpa|a\/c|acct|account|to|at|-)\b|[.,(;]|$)/i)||t.match(/^(?:Payment\s+)?(?:from\s+)?([A-Za-z][A-Za-z .'-]{1,30}?)\s+(?:sent|paid)\s+you/i)||t.match(re)):t.match(re),name=m?m[1].trim():"";
  name=name.replace(/^(?:\d+\s+new\s+completed\s+transactions?\s+)/i,"").trim();
  if(/^(?:your|you|a\/c|account|bank|upi|vpa|the)\b/i.test(name)||name.length<2)name="";
+ if(!name&&type==="atm")name=extractAtmLocation(t);
  if(!name&&upi){name=upi.split("@")[0].replace(/[._-]+/g," ").replace(/\d{6,}/g,"").trim()}
  if(name)return /[a-z]/.test(name)&&/[A-Z]/.test(name)&&name!==name.toUpperCase()?name:titleCase(name);
  return type==="atm"?"ATM withdrawal":type==="charge"?"Bank charges":type==="refund"?"Refund":type==="upi"?(incoming?"UPI payment received":"UPI payment sent"):(incoming?"Money received":"Money sent");
 }
 export function parsePaymentNotice(n={}) {
  const pkg=String(n.packageName||""),title=String(n.title||""),body=String(n.text||""),all=title+" "+body;
+ const srcKind=String(n.source||"notification").toLowerCase();
+ if(srcKind==="notification"&&isExcludedChatApp(pkg))return null;
  if(isNonTransactionMessage(all))return null;
- if(!knownApps.test(pkg+" "+title)||!/(paid|payment|debited|credited|received|sent|transferred|success|successful|withdrawn|deposited|refund|₹|inr|rs\.?)/i.test(all))return null;
+ const hasPaymentSignal=/(paid|payment|debited|credited|received|sent|transferred|success|successful|withdrawn|withdrawal|deposited|refund|₹|inr|rs\.?)/i.test(all);
+ if(!hasPaymentSignal)return null;
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>=0.01&&amount<=MAX_AMOUNT)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
+ const accountHint=extractAccountSuffix(all);
+ const resolvedBankKey=bankKey(all+" "+pkg);
+ const knownSource=knownApps.test(pkg+" "+title)||GENERIC_BANK_PKG.test(pkg)||isSmsSenderHeader(title)||srcKind==="sms"||srcKind==="gmail";
+ // Unknown/abbreviated app packages are accepted ONLY with strong structured bank transaction evidence.
+ if(!knownSource&&!(accountHint||ref||resolvedBankKey))return null;
  const dir=detectDirection(all);if(!dir)return null;
  const incoming=dir==="in";
  const atm=!incoming&&/\batm\b|cash withdrawal|withdrawn (?:from|at)/i.test(all),charge=!incoming&&/\b(?:charges?|fees?|gst|penalty|annual fee|amc|sms alert)\b/i.test(all)&&!/paid to|sent to|vpa|upi/i.test(all);
  const type=atm?"atm":charge?"charge":/refund|cashback/i.test(all)?"refund":(upi||/\bupi\b|paisa|phonepe|paytm|bhim|amazonpay|googlepay/i.test(all+" "+pkg))?"upi":"bank";
  const source=pkg.split(".").pop()||"Notification",timestamp=Number(n.postTime)||Date.now();
- const resolvedBankKey=bankKey(pkg+" "+all);
  const bankName=bankDisplayName(resolvedBankKey);
  const merchant=cleanParty(all,incoming,upi,type);
  const notificationId=String(n.notificationId||"");
- const accountHint=extractAccountSuffix(all);
+ const smsHeader=isSmsSenderHeader(title)?title.trim():"";
  // Keep distinct account sides separate when a single UTR appears on both legs of an own-account transfer.
  const id=ref?("utr:"+ref.toLowerCase()+(accountHint?(":"+accountHint+":"+(incoming?"in":"out")):"")):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
- return {id,accountHint,bankKey:resolvedBankKey,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification"};
+ const atmMeta=atm?{...(extractAtmId(all)?{atmId:extractAtmId(all)}:{}),...((!isGenericParty(merchant)?{atmLocation:merchant}:(extractAtmLocation(all)?{atmLocation:extractAtmLocation(all)}:{})))}:{};
+ return {id,accountHint,bankKey:resolvedBankKey,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),...(smsHeader?{sender:smsHeader}:{}),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification",...atmMeta};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
  const timestamp=Number(t.timestamp)||Date.now();
  return {id:t.id||("manual:"+Date.now()+":"+Math.random().toString(36).slice(2)),amount,direction:t.direction==="income"?"income":"expense",counterparty:String(t.counterparty||"").trim().slice(0,90),category:String(t.category||"Other"),account:String(t.account||"").trim().slice(0,50),paymentMethod:String(t.paymentMethod||"UPI"),reference:String(t.reference||"").trim().slice(0,80),source:"manual",sourceApp:"Manual",status:"confirmed",confidence:"user-entered",timestamp,note:String(t.note||"").trim().slice(0,240)};
 }
-export function mergeTransactions(existing=[],incoming=[],accounts=null) {
- const rows=Array.isArray(existing)?existing.map(x=>({...x})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
+export function mergeTransactions(existing=[],incoming=[],accounts=null,options={}) {
+ const rows=Array.isArray(existing)?existing.map(x=>({...x,_existing:true})):[],rank={detected:0,pending:0,confirmed:1,failed:2,reversed:2};
+ const incomingArr=Array.isArray(incoming)?incoming:[];
  const same=(a,b)=>{
   const ar=String(a.reference||"").toLowerCase(),br=String(b.reference||"").toLowerCase();
   const aa=String(a.accountHint||"").slice(-4),ba=String(b.accountHint||"").slice(-4);
@@ -143,33 +293,40 @@ export function mergeTransactions(existing=[],incoming=[],accounts=null) {
   if(String(a.id||"")===String(b.id||""))return true;
   return (a.mergedIds||[]).includes(b.id)||(b.mergedIds||[]).includes(a.id);
  };
- for(const t of incoming){
+ for(const t of incomingArr){
   const i=rows.findIndex(r=>same(r,t));
-  if(i<0){rows.push({...t});continue}
+  if(i<0){rows.push({...t,_incoming:true});continue}
   const old=rows[i];
   if((old.mergedIds||[]).includes(t.id)&&old.id!==t.id){   // already fused into this payment: only fill blanks
-   ["reference","upiId","accountHint","account","bankName","counterparty","originalText","alertKey"].forEach(k=>{if(!old[k]&&t[k])old[k]=t[k]});
+   ["reference","upiId","accountHint","account","bankName","bankKey","counterparty","atmLocation","atmId","originalText","alertKey"].forEach(k=>{if(!old[k]&&t[k])old[k]=t[k]});
+   old.sourceRefs=mergeSourceRefs(old,t);
+   if(isGenericParty(old.counterparty)&&!isGenericParty(t.counterparty))old.counterparty=t.counterparty;
    if(t.nativeNotificationDone===true)old.nativeNotificationDone=true;
    if(t.nativeVoiceDone===true)old.nativeVoiceDone=true;
    continue}
   const oldRank=rank[old.status||"confirmed"]??1,newRank=rank[t.status||"confirmed"]??1;
   const merged={...old,...t,id:old.id||t.id};
+  if(old._existing)merged._existing=true;
+  merged._incoming=true;
   if(old.nativeNotificationDone===true||t.nativeNotificationDone===true)merged.nativeNotificationDone=true;
   if(old.nativeVoiceDone===true||t.nativeVoiceDone===true)merged.nativeVoiceDone=true;
   if(old.id!==t.id||channelOf(old)!==channelOf(t)){   // same payment seen on another channel
    merged.channels=[...new Set([...(old.channels||[channelOf(old)]),...(t.channels||[channelOf(t)])])];
    merged.sources=[...new Set([...(old.sources||[sourceLabel(old)]),...(t.sources||[sourceLabel(t)])])];
    merged.mergedIds=[...new Set([...(old.mergedIds||[]),...(t.mergedIds||[]),...(old.id!==t.id?[t.id]:[])])];
+   merged.sourceRefs=mergeSourceRefs(old,t);
    if(isGenericParty(merged.counterparty)&&!isGenericParty(old.counterparty))merged.counterparty=old.counterparty;
   }
   // Never let an older detected/pending cloud copy undo a user's confirmation.
   if(oldRank>newRank){merged.status=old.status;merged.verifiedAt=old.verifiedAt;merged.reversedAt=old.reversedAt}
   else if(oldRank===newRank&&old.verifiedAt&&!t.verifiedAt)merged.verifiedAt=old.verifiedAt;
   // Preserve useful fields when the newer channel has blanks.
-  ["reference","upiId","accountHint","account","paymentMethod","sourceApp","counterparty","note"].forEach(k=>{if((merged[k]==null||merged[k]==="")&&old[k])merged[k]=old[k]});
+  ["reference","upiId","accountHint","account","bankName","bankKey","atmLocation","atmId","paymentMethod","sourceApp","counterparty","note"].forEach(k=>{if((merged[k]==null||merged[k]==="")&&old[k])merged[k]=old[k]});
   rows[i]=merged;
  }
- if(accounts)fuseChannels(rows,accounts);
+ if(accounts)fuseChannels(rows,accounts,options);
+ else if(incomingArr.length)fuseAtmChannels(rows,{...options,requireIncoming:true});
+ rows.forEach(r=>{delete r._existing;delete r._incoming});
  // Link the two sides of an own-account transfer without collapsing either bank record.
  const byReference=new Map();
  for(const row of rows){
@@ -185,36 +342,74 @@ export function mergeTransactions(existing=[],incoming=[],accounts=null) {
  }
  return rows.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
 }
-const GENERIC_PARTY=/received|successfully|credited|debited|check|upi payment|payment (?:sent|received)|^(?:unknown|bank|upi|sms|gmail)$/i;
+const GENERIC_PARTY=/received|successfully|credited|debited|check|upi payment|atm withdrawal|cash withdrawal|payment (?:sent|received)|^(?:unknown|bank|upi|sms|gmail|atm)$/i;
 export const isGenericParty=v=>{const x=String(v||"").trim();return !x||x.length>40||GENERIC_PARTY.test(x)};
-/**
- * One real payment can be reported by up to three channels (UPI app notification, bank SMS, bank e-mail).
- * Records are fused only when direction + amount match, the times are close, and BOTH resolve to the
- * same saved bank/card. A channel contributes at most one record, so identical repeated payments stay separate.
- */
-export function fuseChannels(rows,accounts){
+function applyFusion(p,q){
+ const ids=[...(p.mergedIds||[]),...(q.mergedIds||[]),q.id].filter(x=>x&&x!==p.id);
+ const pAtmLoc=p.atmLocation||(!isGenericParty(p.counterparty)&&isAtmWithdrawal(p)?p.counterparty:"");
+ const qAtmLoc=q.atmLocation||(!isGenericParty(q.counterparty)&&isAtmWithdrawal(q)?q.counterparty:"");
+ ["reference","upiId","accountHint","account","bankName","bankKey","atmId","paymentMethod","originalText","alertKey"].forEach(k=>{if(!p[k]&&q[k])p[k]=q[k]});
+ if(pAtmLoc||qAtmLoc)p.atmLocation=pAtmLoc||qAtmLoc;
+ if(q.nativeNotificationDone===true)p.nativeNotificationDone=true;
+ if(q.nativeVoiceDone===true)p.nativeVoiceDone=true;
+ if(isGenericParty(p.counterparty)&&!isGenericParty(q.counterparty))p.counterparty=q.counterparty;
+ if(isAtmWithdrawal(p)&&p.atmLocation&&isGenericParty(p.counterparty))p.counterparty=p.atmLocation;
+ p.sourceRefs=mergeSourceRefs(p,q);
+ p.mergedIds=[...new Set(ids)];p.channels=[...new Set([...p.channels,...q.channels])];p.sources=[...new Set([...p.sources,...q.sources])];
+ p.timestamp=Math.min(p.timestamp||Infinity,q.timestamp||Infinity);
+ if(p.channels.length>1&&["detected","pending",undefined].includes(p.status)){p.status="confirmed";p.verifiedAt=p.verifiedAt||Date.now();p.autoMatched=true}
+}
+function fuseAtmChannels(rows,{windowMs=ATM_MATCH_WINDOW_MS,requireIncoming=false}={}){
  const cand=[];
- rows.forEach(r=>{r._k=accountKeyOf(r,accounts);r.channels=r.channels||[channelOf(r)];r.sources=r.sources||[sourceLabel(r)]});
+ rows.forEach(r=>{r.channels=r.channels||[channelOf(r)];r.sources=r.sources||[sourceLabel(r)]});
  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
   const a=rows[i],b=rows[j];
-  if(!a._k||a._k!==b._k||a.direction!==b.direction||minorOf(a)!==minorOf(b))continue;
+  if(requireIncoming&&!a._incoming&&!b._incoming)continue;
   if(a.channels.some(c=>b.channels.includes(c)))continue;
-  const gm=a.channels.includes("gmail")||b.channels.includes("gmail"),win=(gm?10:3)*60000,d=Math.abs((a.timestamp||0)-(b.timestamp||0));
-  if(d<=win)cand.push([d,a,b]);
+  if(!isAtmCrossSourceMatch(a,b,{windowMs}))continue;
+  cand.push([Math.abs((Number(a.timestamp)||0)-(Number(b.timestamp)||0)),a,b]);
  }
  cand.sort((x,y)=>x[0]-y[0]);
  const dead=new Set();
  for(const [,a,b] of cand){
   if(dead.has(a)||dead.has(b)||a.channels.some(c=>b.channels.includes(c)))continue;
   const [p,q]=(b.reference&&!a.reference)||(!a.reference&&channelOf(b)==="app"&&channelOf(a)!=="app")?[b,a]:[a,b];
-  const ids=[...(p.mergedIds||[]),...(q.mergedIds||[]),q.id].filter(x=>x&&x!==p.id);
-  ["reference","upiId","accountHint","account","bankName","paymentMethod","originalText","alertKey"].forEach(k=>{if(!p[k]&&q[k])p[k]=q[k]});
-  if(q.nativeNotificationDone===true)p.nativeNotificationDone=true;
-  if(q.nativeVoiceDone===true)p.nativeVoiceDone=true;
-  if(isGenericParty(p.counterparty)&&!isGenericParty(q.counterparty))p.counterparty=q.counterparty;
-  p.mergedIds=[...new Set(ids)];p.channels=[...new Set([...p.channels,...q.channels])];p.sources=[...new Set([...p.sources,...q.sources])];
-  p.timestamp=Math.min(p.timestamp||Infinity,q.timestamp||Infinity);
-  if(p.channels.length>1&&["detected","pending",undefined].includes(p.status)){p.status="confirmed";p.verifiedAt=p.verifiedAt||Date.now();p.autoMatched=true}
+  applyFusion(p,q);
+  dead.add(q);
+ }
+ for(let i=rows.length-1;i>=0;i--){if(dead.has(rows[i]))rows.splice(i,1)}
+ return rows;
+}
+/**
+ * One real payment can be reported by up to three channels (UPI app notification, bank SMS, bank e-mail).
+ * Records are fused only when direction + amount match, the times are close, and BOTH resolve to the
+ * same saved bank/card (or pass strict cross-source ATM withdrawal matching for SMS + Notification).
+ * A channel contributes at most one record, so identical repeated payments stay separate.
+ */
+export function fuseChannels(rows,accounts,options={}){
+ const cand=[];
+ const atmWindowMs=Number(options.atmWindowMs)>0?Number(options.atmWindowMs):ATM_MATCH_WINDOW_MS;
+ const hasIncomingFlag=rows.some(r=>r._incoming||r._existing);
+ rows.forEach(r=>{r._k=accountKeyOf(r,accounts);r.channels=r.channels||[channelOf(r)];r.sources=r.sources||[sourceLabel(r)]});
+ for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+  const a=rows[i],b=rows[j];
+  if(a.channels.some(c=>b.channels.includes(c)))continue;
+  const d=Math.abs((Number(a.timestamp)||0)-(Number(b.timestamp)||0));
+  const accountMatch=!!(a._k&&a._k===b._k&&a.direction===b.direction&&minorOf(a)===minorOf(b));
+  if(accountMatch){
+   const gm=a.channels.includes("gmail")||b.channels.includes("gmail"),win=(gm?10:3)*60000;
+   if(d<=win){cand.push([d,a,b]);continue}
+  }
+  if((!hasIncomingFlag||a._incoming||b._incoming)&&isAtmCrossSourceMatch(a,b,{windowMs:atmWindowMs})){
+   cand.push([d,a,b]);
+  }
+ }
+ cand.sort((x,y)=>x[0]-y[0]);
+ const dead=new Set();
+ for(const [,a,b] of cand){
+  if(dead.has(a)||dead.has(b)||a.channels.some(c=>b.channels.includes(c)))continue;
+  const [p,q]=(b.reference&&!a.reference)||(!a.reference&&channelOf(b)==="app"&&channelOf(a)!=="app")?[b,a]:[a,b];
+  applyFusion(p,q);
   dead.add(q);
  }
  for(let i=rows.length-1;i>=0;i--){if(dead.has(rows[i]))rows.splice(i,1)}
@@ -225,7 +420,7 @@ export function summarize(rows=[]) {const p=x=>Math.round((Number(x)||0)*100);co
 
 export function parsePaymentText(text="",meta={}) {
  const pkg=String(meta.packageName||"").toLowerCase(),body=String(text||"");
- if(meta.source==="notification" && !knownApps.test(pkg)) return null;
+ if(meta.source==="notification" && isExcludedChatApp(pkg)) return null;
  if(meta.source==="gmail" && /(special offer|coupon|voucher|reward|refer(?:ral)? bonus|cashback up to|claim your|limited time offer)/i.test(body))return null;
- return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:body,text:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
+ return parsePaymentNotice({packageName:meta.source==="sms"?"bank-sms":pkg,title:meta.title||body,text:meta.title?body:"",postTime:meta.postTime,notificationId:meta.notificationId,source:meta.source||"notification",sourceApp:meta.sourceApp||meta.packageName||"SMS"});
 }

@@ -14,23 +14,80 @@ final class XcardAlertGuard {
     static final long DEFAULT_MAX_AGE_MS = 15L * 60L * 1000L;
     static final long REPOST_TIME_ADVANCE_MS = 1_000L;
     static final long CROSS_SOURCE_WINDOW_MS = 3L * 60L * 1000L;
+    static final long ATM_CROSS_SOURCE_WINDOW_MS = 5L * 60L * 1000L;
 
     private XcardAlertGuard() {}
 
+    private static final java.util.regex.Pattern EXCLUDED_CHAT_APPS = java.util.regex.Pattern.compile(
+        "whatsapp|telegram|instagram|facebook|fb\\.orca|fb\\.katana|messenger|snapchat|discord|slack|microsoft\\.teams|org\\.thoughtcrime\\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\\.android|google\\.android\\.gm|outlook|yahoomail|protonmail|twitter|x\\.android|reddit|linkedin|skype|viber|wechat|tencent\\.mm|jp\\.naver\\.line|pinterest|tiktok|musically",
+        java.util.regex.Pattern.CASE_INSENSITIVE
+    );
+    private static final java.util.regex.Pattern DLT_HEADER = java.util.regex.Pattern.compile(
+        "^[A-Z]{2}-[A-Z0-9]{4,8}(?:-[A-Z])?$",
+        java.util.regex.Pattern.CASE_INSENSITIVE
+    );
+
+    static boolean isExcludedChatApp(String pkg) {
+        return pkg != null && !pkg.trim().isEmpty() && EXCLUDED_CHAT_APPS.matcher(pkg).find();
+    }
+
+    static boolean isSmsHeader(String sender) {
+        return sender != null && DLT_HEADER.matcher(sender.trim()).matches();
+    }
+
     static String channelOfPackage(String pkg) {
         String p = normalize(pkg);
-        if (p.contains("messaging") || p.contains(".mms") || p.contains("android.mms")
-            || p.contains("miui.mms") || p.contains("bank-sms")) {
+        if (p.contains("messaging") || p.contains(".mms") || p.contains(".sms")
+            || p.contains("android.mms") || p.contains("miui.mms") || p.contains("bank-sms")) {
             return "sms";
         }
         return "app";
     }
 
+    static boolean isSameLocalDay(long timeA, long timeB) {
+        if (timeA <= 0L || timeB <= 0L) return true;
+        java.util.Calendar a = java.util.Calendar.getInstance();
+        java.util.Calendar b = java.util.Calendar.getInstance();
+        a.setTimeInMillis(timeA);
+        b.setTimeInMillis(timeB);
+        return a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR)
+            && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR);
+    }
+
+    static boolean isAtmPartyOrText(String text) {
+        String t = normalize(text);
+        return t.contains("atm") || t.contains("cash withdraw");
+    }
+
+    /**
+     * Cross-source ATM withdrawal match (SMS <-> Bank Notification):
+     * Same bank, expense/withdrawal direction, exact minor amount, same local calendar date,
+     * within ATM_CROSS_SOURCE_WINDOW_MS (5 min), no conflicting UTR/reference.
+     * Account suffix differences do not automatically block matching.
+     */
+    static boolean isAtmCrossSourceMatch(
+            String channelA, String dirA, long amountMinorA, String bankA, String refA, long timeA,
+            String channelB, String dirB, long amountMinorB, String bankB, String refB, long timeB) {
+        if (channelA == null || channelB == null || channelA.isEmpty() || channelB.isEmpty()) return false;
+        if (channelA.equals(channelB)) return false;
+        if (!"expense".equalsIgnoreCase(dirA) || !"expense".equalsIgnoreCase(dirB)) return false;
+        if (amountMinorA <= 0L || amountMinorA != amountMinorB) return false;
+        if (!isSameLocalDay(timeA, timeB)) return false;
+        if (timeA > 0L && timeB > 0L && Math.abs(timeA - timeB) > ATM_CROSS_SOURCE_WINDOW_MS) return false;
+        String bA = normalize(bankA);
+        String bB = normalize(bankB);
+        if (bA.isEmpty() || bB.isEmpty() || !bA.equals(bB)) return false;
+        String rA = normalize(refA);
+        String rB = normalize(refB);
+        if (!rA.isEmpty() && !rB.isEmpty() && !rA.equals(rB)) return false;
+        return true;
+    }
+
     /**
      * Cross-source match rule matching payment-engine.js fuseChannels():
      * Two records represent the same canonical payment across different sources (app vs sms)
-     * when direction, exact minor amount, and time window (3 min) match, without conflicting
-     * references, account suffixes, or bank names.
+     * when direction, exact minor amount, and time window (3 min; 5 min for ATM) match,
+     * without conflicting references, account suffixes, or bank names.
      * Same-channel payments are NEVER collapsed so distinct same-amount payments stay separate.
      */
     static boolean isCrossSourceMatch(
@@ -40,11 +97,14 @@ final class XcardAlertGuard {
         if (channelA.equals(channelB)) return false;
         if (dirA == null || dirB == null || !dirA.equalsIgnoreCase(dirB)) return false;
         if (amountMinorA <= 0L || amountMinorA != amountMinorB) return false;
-        if (timeA > 0L && timeB > 0L && Math.abs(timeA - timeB) > CROSS_SOURCE_WINDOW_MS) return false;
+        boolean atmHint = isAtmPartyOrText(partyA) || isAtmPartyOrText(partyB);
+        long windowMs = atmHint ? ATM_CROSS_SOURCE_WINDOW_MS : CROSS_SOURCE_WINDOW_MS;
+        if (timeA > 0L && timeB > 0L && Math.abs(timeA - timeB) > windowMs) return false;
+        if (atmHint && !isSameLocalDay(timeA, timeB)) return false;
 
         String na = acctA == null ? "" : acctA.trim();
         String nb = acctB == null ? "" : acctB.trim();
-        if (!na.isEmpty() && !nb.isEmpty() && !na.equals(nb)) return false;
+        if (!atmHint && !na.isEmpty() && !nb.isEmpty() && !na.equals(nb)) return false;
 
         String rA = normalize(refA);
         String rB = normalize(refB);

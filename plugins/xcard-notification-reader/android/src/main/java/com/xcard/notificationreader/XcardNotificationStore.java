@@ -124,8 +124,9 @@ final class XcardNotificationStore extends SQLiteOpenHelper {
   boolean[] state=new boolean[]{false,false};
   if(p==null||channel==null||channel.isEmpty())return state;
   long amountMinor=Math.round(p.amount*100.0);
-  long minTime=eventTime>0L?eventTime-XcardAlertGuard.CROSS_SOURCE_WINDOW_MS:0L;
-  long maxTime=eventTime>0L?eventTime+XcardAlertGuard.CROSS_SOURCE_WINDOW_MS:Long.MAX_VALUE;
+  long scanWindow=Math.max(XcardAlertGuard.CROSS_SOURCE_WINDOW_MS,XcardAlertGuard.ATM_CROSS_SOURCE_WINDOW_MS);
+  long minTime=eventTime>0L?eventTime-scanWindow:0L;
+  long maxTime=eventTime>0L?eventTime+scanWindow:Long.MAX_VALUE;
   String dir=p.direction==null?"":p.direction.toLowerCase(java.util.Locale.ROOT);
   try(Cursor c=getReadableDatabase().query(
     "alerted_payment_ledger",

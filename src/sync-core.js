@@ -71,8 +71,8 @@ export async function syncTransactionsSafely({local=[],remote=[],deletedIds=[],m
  * - If persist returns false, skips ack and alert so queued items remain safe for retry.
  * - Defers unparseable / corrupt entries so they never starve valid payment alerts.
  */
-export async function processNotificationBatchSafely({items=[],parse,existing=[],merge,persist,ack,defer,notify}){
-  const parsedQueueIds=[],unparsedQueueIds=[],decryptErrIds=[],found=[];
+export async function processNotificationBatchSafely({items=[],parse,existing=[],merge,persist,ack,defer,notify,onUnparsed}){
+  const parsedQueueIds=[],unparsedQueueIds=[],decryptErrIds=[],found=[],unparsedItems=[];
   for(const n of Array.isArray(items)?items:[]){
     if(n&&n.decryptError){
       if(n.queueId)decryptErrIds.push(String(n.queueId));
@@ -81,6 +81,7 @@ export async function processNotificationBatchSafely({items=[],parse,existing=[]
     const tx=parse?parse(n):null;
     if(!tx){
       if(n&&n.queueId)unparsedQueueIds.push(String(n.queueId));
+      unparsedItems.push(n);
       continue;
     }
     if(n.queueId)parsedQueueIds.push(String(n.queueId));
@@ -98,6 +99,9 @@ export async function processNotificationBatchSafely({items=[],parse,existing=[]
   if(persisted&&parsedQueueIds.length&&ack){
     await ack(parsedQueueIds);
     acked=true;
+  }
+  if(unparsedItems.length&&onUnparsed){
+    try{await onUnparsed(unparsedItems)}catch(e){}
   }
   if(unparsedQueueIds.length&&defer){
     await defer(unparsedQueueIds,'unparsed');
@@ -430,4 +434,114 @@ export function formatPaymentNotification(tx={}){
   const largeBody=lines.join('\n');
   const body=lines[0]||'';
   return {title,body,largeBody,summaryText:bank||summaryLabel,lines};
+}
+
+// ---- Extensible, strict Gmail bank-domain verification (read-only imports; never auto-trusts unknown domains)
+export const DEFAULT_BANK_MAIL_DOMAINS=Object.freeze([
+  'kotak.bank.in','kotak.com','hdfcbank.com','hdfcbank.net','icicibank.com',
+  'sbi.co.in','onlinesbi.sbi','axisbank.com','axisbank.co.in','pnb.co.in',
+  'bankofbaroda.com','canarabank.com','unionbankofindia.bank.in','idfcfirstbank.com',
+  'federalbank.co.in','indusind.com','yesbank.in','rblbank.com','aubank.in',
+  'idbi.co.in','bandhanbank.com','indianbank.in','centralbankofindia.co.in',
+  'bankofindia.co.in','uco.bank.in','iob.in','ippbonline.com','dbs.com',
+  'hsbc.co.in','standardchartered.com'
+]);
+
+const CONSUMER_EMAIL_DOMAINS=new Set([
+  'gmail.com','googlemail.com','yahoo.com','yahoo.co.in','outlook.com',
+  'hotmail.com','live.com','msn.com','icloud.com','me.com','proton.me',
+  'protonmail.com','rediffmail.com','aol.com','zoho.com','gmx.com','mail.com'
+]);
+
+const STRICT_DOMAIN_RE=/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+/** Validates and normalizes an explicit bank email domain; rejects wildcards, paths, IPs, and consumer email providers. */
+export function normalizeBankMailDomain(input=''){
+  let d=String(input||'').trim().toLowerCase();
+  if(!d)return '';
+  if(d.includes('·'))d=d.split('·').pop().trim();
+  if(d.includes('@')){
+    const parts=d.split('@');
+    if(parts.length!==2||!parts[1])return '';
+    d=parts[1].replace(/[>\s,;)]+$/,'').trim();
+  }
+  d=d.replace(/^\.+|\.+$/g,'');
+  if(!STRICT_DOMAIN_RE.test(d))return '';
+  if(CONSUMER_EMAIL_DOMAINS.has(d))return '';
+  return d;
+}
+
+/** Strict domain/subdomain match: rejects lookalikes (evil-hdfcbank.com) and suffix spoofs (hdfcbank.com.evil.com). */
+export function isVerifiedBankMailDomain(source='',allowlist=DEFAULT_BANK_MAIL_DOMAINS){
+  const domain=normalizeBankMailDomain(source);
+  if(!domain)return false;
+  const list=allowlist instanceof Set?[...allowlist]:(Array.isArray(allowlist)?allowlist:DEFAULT_BANK_MAIL_DOMAINS);
+  for(const raw of list){
+    const allowed=normalizeBankMailDomain(raw);
+    if(!allowed)continue;
+    if(domain===allowed||domain.endsWith('.'+allowed))return true;
+  }
+  return false;
+}
+
+/** Creates an extensible verified bank-domain allowlist without relaxing domain verification. */
+export function createBankDomainRegistry({baseDomains=DEFAULT_BANK_MAIL_DOMAINS,extraDomains=[]}={}){
+  const set=new Set();
+  for(const d of baseDomains){const n=normalizeBankMailDomain(d);if(n)set.add(n)}
+  for(const d of extraDomains){const n=normalizeBankMailDomain(d);if(n)set.add(n)}
+  return {
+    list:()=>[...set].sort(),
+    has:source=>isVerifiedBankMailDomain(source,set),
+    register(domain){
+      const n=normalizeBankMailDomain(domain);
+      if(!n)return {ok:false,reason:'invalid-or-consumer-domain',domain:''};
+      set.add(n);
+      return {ok:true,domain:n};
+    },
+    remove(domain){
+      const n=normalizeBankMailDomain(domain);
+      if(!n||DEFAULT_BANK_MAIL_DOMAINS.includes(n))return false;
+      return set.delete(n);
+    }
+  };
+}
+
+// ---- Safe internal preservation of unknown/ambiguous financial messages (strictly separate from ledger transactions)
+const UNKNOWN_EXCLUDED_PKG=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|youtube|google\.android\.gm|outlook|yahoomail|protonmail|twitter|x\.android|reddit|linkedin/i;
+const UNKNOWN_AMOUNT_RE=/(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?|[\d,]+(?:\.\d{1,2})?\s*(?:rs\.?|inr|₹)/i;
+const UNKNOWN_BANK_HINT_RE=/\b(?:a\/c|ac\b|acct|account|card|debit(?:ed)?|credit(?:ed)?|withdraw(?:n|al)?|atm|upi|imps|neft|rtgs|utr|rrn|ref(?:erence)?|bank|bal(?:ance)?|txn|transaction|spent|refund(?:ed)?)\b/i;
+const UNKNOWN_NOISE_RE=/\b(?:otp|one.?time password|verification code|do not share)\b/i;
+
+export function isEligibleUnknownFinancialMessage(item={}){
+  if(!item||typeof item!=='object'||item.decryptError)return false;
+  const pkg=String(item.packageName||item.sourceApp||'').toLowerCase();
+  if(pkg&&UNKNOWN_EXCLUDED_PKG.test(pkg))return false;
+  const text=[item.title||'',item.text||''].join(' ').trim();
+  if(!text||UNKNOWN_NOISE_RE.test(text))return false;
+  return UNKNOWN_AMOUNT_RE.test(text)&&UNKNOWN_BANK_HINT_RE.test(text);
+}
+
+/**
+ * Stores privacy-sanitized ambiguous financial messages separately from transactions.
+ * Never creates confirmed/pending ledger transactions or affects balances/reports.
+ */
+export function recordUnknownMessageSafely(existing=[],item={},{maxItems=100,now=Date.now()}={}){
+  const list=Array.isArray(existing)?existing.map(x=>({...x})):[];
+  if(!isEligibleUnknownFinancialMessage(item))return {stored:false,items:list};
+  const preview=sanitizeNotificationMessage([item.title||'',item.text||''].filter(Boolean).join(' — '));
+  if(!preview)return {stored:false,items:list};
+  const ts=Number(item.eventTime||item.postTime)||now;
+  const id=String(item.eventId||item.queueId||('unk:'+ts+':'+preview.slice(0,24)));
+  if(list.some(x=>x&&x.id===id))return {stored:false,items:list};
+  const entry={
+    id,
+    source:String(item.source||'notification'),
+    sourceApp:String(item.sourceApp||item.packageName||''),
+    reason:'unparsed-ambiguous',
+    preview,
+    timestamp:ts,
+    capturedAt:now
+  };
+  const next=[entry,...list].slice(0,Math.max(1,maxItems));
+  return {stored:true,entry,items:next};
 }

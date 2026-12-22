@@ -273,7 +273,9 @@ public class XcardNotificationListener extends NotificationListenerService {
   if(XcardAlertGuard.isIgnoredNotification(sbn.getPackageName(),getPackageName(),isGroupSummary,sbn.isOngoing()))return;
 
   String pkg=sbn.getPackageName().toLowerCase(Locale.ROOT);
-  if(!(pkg.contains("nbu.paisa")||pkg.contains("googlepay")||pkg.contains("phonepe")||pkg.contains("one97.paytm")||pkg.contains("paytm")||pkg.contains("bhim")||pkg.contains("amazonpay")||pkg.contains("mobikwik")||pkg.contains("freecharge")||pkg.contains("hdfc")||pkg.contains("sbi")||pkg.contains("icici")||pkg.contains("axis")||pkg.contains("kotak")||pkg.contains("pnb")||pkg.contains("unionbank")||pkg.contains("canarabank")||pkg.contains("bankofbaroda")||pkg.contains("bankofindia")||pkg.contains("boi")||pkg.contains("ippb")||pkg.contains("indiapost")||pkg.contains("india.post")||pkg.contains("idfc")||pkg.contains("indusind")||pkg.contains("federal")||pkg.contains("idbi")||pkg.contains("bandhan")||pkg.contains("yesbank")||pkg.contains("rblbank")||pkg.contains("aubank")||pkg.contains("indianbank")||pkg.contains("centralbank")||pkg.contains("ucobank")||pkg.contains("airtel")||pkg.contains("slice")||pkg.contains("jupiter")||pkg.contains("fi.money")||pkg.contains("cred")||pkg.contains("navi")||pkg.contains("super.money")||pkg.contains("messaging")||pkg.contains("android.mms")||pkg.contains("miui.mms")))return;
+  // Tier 1: Hard-exclude chat, social, browser, and email apps so forwarded messages never create fake transactions.
+  if(XcardAlertGuard.isExcludedChatApp(pkg))return;
+  boolean knownSource=pkg.contains("nbu.paisa")||pkg.contains("googlepay")||pkg.contains("phonepe")||pkg.contains("one97.paytm")||pkg.contains("paytm")||pkg.contains("bhim")||pkg.contains("amazonpay")||pkg.contains("mobikwik")||pkg.contains("freecharge")||pkg.contains("hdfc")||pkg.contains("sbi")||pkg.contains("icici")||pkg.contains("axis")||pkg.contains("kotak")||pkg.contains("pnb")||pkg.contains("unionbank")||pkg.contains("canarabank")||pkg.contains("bankofbaroda")||pkg.contains("bankofindia")||pkg.contains("boi")||pkg.contains("ippb")||pkg.contains("indiapost")||pkg.contains("india.post")||pkg.contains("idfc")||pkg.contains("indusind")||pkg.contains("federal")||pkg.contains("idbi")||pkg.contains("bandhan")||pkg.contains("yesbank")||pkg.contains("rblbank")||pkg.contains("aubank")||pkg.contains("indianbank")||pkg.contains("centralbank")||pkg.contains("ucobank")||pkg.contains("iob")||pkg.contains("dbs")||pkg.contains("hsbc")||pkg.contains("standardchartered")||pkg.contains("equitas")||pkg.contains("ujjivan")||pkg.contains("kvb")||pkg.contains("southindianbank")||pkg.contains("karnataka")||pkg.contains("tmb")||pkg.contains("jkbank")||pkg.contains("mahabank")||pkg.contains("airtel")||pkg.contains("slice")||pkg.contains("jupiter")||pkg.contains("fi.money")||pkg.contains("cred")||pkg.contains("navi")||pkg.contains("super.money")||pkg.contains(".bank")||pkg.contains(".banking")||pkg.contains(".fin")||pkg.contains(".upi")||pkg.contains(".pay")||pkg.contains(".wallet")||pkg.contains(".sms")||pkg.contains("messaging")||pkg.contains("android.mms")||pkg.contains("miui.mms");
 
   Bundle b=n.extras;
   long postTime=sbn.getPostTime();
@@ -289,6 +291,12 @@ public class XcardNotificationListener extends NotificationListenerService {
    String body=cand.body;
    String combined=title+" "+body;
    XcardPaymentParser.Payment payment=XcardPaymentParser.parse(title,body,sbn.getPackageName());
+
+   // Tier 2/3: Unknown/abbreviated app packages are accepted ONLY with strong structured bank transaction evidence.
+   if(!knownSource&&!XcardAlertGuard.isSmsHeader(title)){
+    boolean hasStrongEvidence=payment!=null&&(!payment.accountHint.isEmpty()||!payment.reference.isEmpty()||!payment.bankName.isEmpty());
+    if(!hasStrongEvidence)continue;
+   }
 
    // Ordinary SMS/messages without any payment hint must NEVER trigger queue inserts, JS scans, or alerts.
    if(payment==null && !PAYMENT_HINT_PATTERN.matcher(combined).find())continue;

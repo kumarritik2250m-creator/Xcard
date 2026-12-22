@@ -48,12 +48,21 @@ final class XcardPaymentParser {
     );
 
     private static final Pattern BANK_BEFORE_ACCT = Pattern.compile(
-        "\\b(?:kotak|hdfc|icici|sbi|state\\s+bank|axis|pnb|punjab\\s+national|boi|bank\\s+of\\s+india|bob|bank\\s+of\\s+baroda|canara|union\\s+bank|idfc|yes\\s+bank|indusind|federal|idbi|bandhan|ippb|india\\s+post|airtel\\s+payments)(?:\\s+(?:mahindra|first|payments))?(?:\\s+bank)?\\s*$",
+        "\\b(?:bank|[a-z]+bk|[a-z]+bnk|hdfc|icici|sbi|axis|kotak|pnb|boi|bob|canara|idfc|yes|indusind|federal|idbi|bandhan|rbl|aubl|uco|iob|ippb|dbs|hsbc|scb|kvb|sib|tmb|jkb|psb)(?:\\s+(?:mahindra|first|payments|small\\s+finance|co-?op(?:erative)?))?(?:\\s+bank)?\\s*$",
         Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern BANK_SUFFIX = Pattern.compile(
-        "\\b(?:kotak|hdfc|icici|sbi|state\\s+bank(?:\\s+of\\s+india)?|axis|pnb|punjab\\s+national(?:\\s+bank)?|boi|bank\\s+of\\s+india|bob|bank\\s+of\\s+baroda|canara(?:\\s+bank)?|union\\s+bank(?:\\s+of\\s+india)?|idfc(?:\\s+first)?(?:\\s+bank)?|yes\\s+bank|indusind(?:\\s+bank)?|federal(?:\\s+bank)?|idbi(?:\\s+bank)?|bandhan(?:\\s+bank)?|ippb|india\\s+post\\s+payments(?:\\s+bank)?|airtel\\s+payments(?:\\s+bank)?)(?:\\s+(?:mahindra|bank))?\\s*[-–—]\\s*(\\d{4})\\b",
+        "\\b([A-Za-z][A-Za-z .&-]{1,36}?\\s+Bank(?:\\s+of\\s+[A-Za-z]+)?|kotak|hdfc|icici|sbi|axis|pnb|boi|bob|canara|idfc|indusind|federal|idbi|bandhan|rbl|ippb|dbs|hsbc|scb)\\s*[-–—]\\s*(\\d{4})\\b",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern GENERIC_BANK_NAME = Pattern.compile(
+        "\\b([A-Z][A-Za-z&.-]+(?:\\s+[A-Z][A-Za-z&.-]+){0,3}\\s+Bank(?:\\s+of\\s+[A-Za-z]+)?)\\b"
+    );
+
+    private static final Pattern BAD_GENERIC_BANK = Pattern.compile(
+        "^(?:your|my|our|the|this|that|a|an|any|net|mobile|internet|online|digital|sms|upi|bank|card|credit|debit|savings|current|app|from|to|via|at|in|on)\\s+bank\\b",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -63,33 +72,43 @@ final class XcardPaymentParser {
     );
 
     private static final String[][] BANK_NAMES = new String[][]{
-        {"kotak", "Kotak Mahindra Bank"},
-        {"hdfc", "HDFC Bank"},
-        {"icici", "ICICI Bank"},
-        {"state bank", "State Bank of India"},
-        {"sbi", "State Bank of India"},
-        {"axis", "Axis Bank"},
-        {"punjab national", "Punjab National Bank"},
-        {"pnb", "Punjab National Bank"},
-        {"bank of india", "Bank of India"},
-        {"bankofindia", "Bank of India"},
-        {"boi", "Bank of India"},
-        {"bank of baroda", "Bank of Baroda"},
-        {"bankofbaroda", "Bank of Baroda"},
-        {"bob", "Bank of Baroda"},
-        {"canara", "Canara Bank"},
-        {"union bank", "Union Bank of India"},
-        {"unionbank", "Union Bank of India"},
-        {"idfc", "IDFC FIRST Bank"},
-        {"yes bank", "YES BANK"},
-        {"yesbank", "YES BANK"},
-        {"indusind", "IndusInd Bank"},
-        {"federal", "Federal Bank"},
-        {"idbi", "IDBI Bank"},
-        {"bandhan", "Bandhan Bank"},
-        {"india post", "India Post Payments Bank"},
-        {"ippb", "India Post Payments Bank"},
-        {"airtel payments", "Airtel Payments Bank"}
+        {"hdfc", "HDFC Bank"}, {"hdfcbk", "HDFC Bank"},
+        {"icici", "ICICI Bank"}, {"icicib", "ICICI Bank"},
+        {"state bank", "State Bank of India"}, {"sbi", "State Bank of India"},
+        {"sbiinb", "State Bank of India"}, {"sbipsg", "State Bank of India"}, {"sbisms", "State Bank of India"},
+        {"axis", "Axis Bank"}, {"axisbk", "Axis Bank"},
+        {"kotak", "Kotak Mahindra Bank"}, {"kotakb", "Kotak Mahindra Bank"}, {"kotakm", "Kotak Mahindra Bank"},
+        {"punjab national", "Punjab National Bank"}, {"pnb", "Punjab National Bank"}, {"pnbsms", "Punjab National Bank"},
+        {"bank of india", "Bank of India"}, {"bankofindia", "Bank of India"}, {"boi", "Bank of India"}, {"boiind", "Bank of India"},
+        {"bank of baroda", "Bank of Baroda"}, {"bankofbaroda", "Bank of Baroda"}, {"bob", "Bank of Baroda"}, {"bobtxn", "Bank of Baroda"},
+        {"canara", "Canara Bank"}, {"canbnk", "Canara Bank"},
+        {"union bank", "Union Bank of India"}, {"unionbank", "Union Bank of India"}, {"uboi", "Union Bank of India"}, {"unionb", "Union Bank of India"},
+        {"idfc", "IDFC FIRST Bank"}, {"idfccb", "IDFC FIRST Bank"},
+        {"yes bank", "YES BANK"}, {"yesbank", "YES BANK"}, {"yesbnk", "YES BANK"},
+        {"indusind", "IndusInd Bank"}, {"indusb", "IndusInd Bank"},
+        {"federal", "Federal Bank"}, {"fedbnk", "Federal Bank"},
+        {"idbi", "IDBI Bank"}, {"idbibn", "IDBI Bank"},
+        {"bandhan", "Bandhan Bank"}, {"bndnbk", "Bandhan Bank"},
+        {"rbl bank", "RBL Bank"}, {"rblbank", "RBL Bank"}, {"rblbnk", "RBL Bank"},
+        {"au small finance", "AU Small Finance Bank"}, {"aubank", "AU Small Finance Bank"}, {"aubl", "AU Small Finance Bank"},
+        {"indian bank", "Indian Bank"}, {"indianbank", "Indian Bank"}, {"indbnk", "Indian Bank"},
+        {"central bank", "Central Bank of India"}, {"centralbank", "Central Bank of India"}, {"centbk", "Central Bank of India"},
+        {"uco bank", "UCO Bank"}, {"ucobank", "UCO Bank"}, {"ucobnk", "UCO Bank"},
+        {"indian overseas", "Indian Overseas Bank"}, {"iob", "Indian Overseas Bank"},
+        {"india post", "India Post Payments Bank"}, {"ippb", "India Post Payments Bank"},
+        {"airtel payments", "Airtel Payments Bank"}, {"airbnk", "Airtel Payments Bank"},
+        {"dbs", "DBS Bank"}, {"dbsbnk", "DBS Bank"},
+        {"hsbc", "HSBC Bank"},
+        {"standard chartered", "Standard Chartered Bank"}, {"scb", "Standard Chartered Bank"},
+        {"equitas", "Equitas Small Finance Bank"},
+        {"ujjivan", "Ujjivan Small Finance Bank"},
+        {"karur vysya", "Karur Vysya Bank"}, {"kvb", "Karur Vysya Bank"},
+        {"south indian bank", "South Indian Bank"}, {"sib", "South Indian Bank"},
+        {"karnataka bank", "Karnataka Bank"}, {"ktkbnk", "Karnataka Bank"},
+        {"tamilnad mercantile", "Tamilnad Mercantile Bank"}, {"tmb", "Tamilnad Mercantile Bank"},
+        {"jkbank", "J&K Bank"}, {"jkb", "J&K Bank"},
+        {"bank of maharashtra", "Bank of Maharashtra"}, {"mahabank", "Bank of Maharashtra"}, {"mahabk", "Bank of Maharashtra"},
+        {"punjab and sind", "Punjab & Sind Bank"}, {"psb", "Punjab & Sind Bank"}
     };
 
     private static final double MAX_AMOUNT = 999999999.99;
@@ -138,7 +157,7 @@ final class XcardPaymentParser {
         "\\b(?:paid|payment)\\b.{0,45}\\b(?:successful|completed|to)\\b|" +
         "\\b(?:money|payment) received\\b|" +
         "\\breceived (?:₹|rs\\.?|inr)|\\bdeposited\\b|" +
-        "\\bwithdrawn from\\b|\\brefund(?:ed)?\\b)",
+        "\\bwithdrawn from\\b|\\b(?:atm|cash)\\s+withdrawal\\b|\\brefund(?:ed)?\\b)",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -177,7 +196,7 @@ final class XcardPaymentParser {
     private static final Pattern OUT_PHRASE = Pattern.compile(
         "debited (?:from|by|with|for)|(?:you )?paid|" +
         "you sent|sent to|payment (?:of|to) .* (?:successful|completed)|" +
-        "withdrawn|spent|purchase|deducted|transferred to",
+        "withdrawn|\\b(?:atm|cash)\\s+withdrawal\\b|spent|purchase|deducted|transferred to",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -303,10 +322,10 @@ final class XcardPaymentParser {
                 }
             }
             Matcher bs = BANK_SUFFIX.matcher(seg);
-            if (bs.find()) return bs.group(1);
+            if (bs.find()) return bs.group(2);
         }
         Matcher bsm = BANK_SUFFIX.matcher(text);
-        if (bsm.find()) return bsm.group(1);
+        if (bsm.find()) return bsm.group(2);
         Matcher sm = STANDALONE_MASK.matcher(text);
         return sm.find() ? sm.group(1) : "";
     }
@@ -314,12 +333,19 @@ final class XcardPaymentParser {
     private static String extractBankName(String text) {
         String lower = text.toLowerCase(Locale.ROOT);
         for (String[] entry : BANK_NAMES) {
-            if (entry[0].length() <= 3) {
+            if (entry[0].length() <= 6 && !entry[0].contains(" ")) {
                 if (Pattern.compile("\\b" + Pattern.quote(entry[0]) + "\\b").matcher(lower).find()) {
                     return entry[1];
                 }
             } else if (lower.contains(entry[0])) {
                 return entry[1];
+            }
+        }
+        Matcher gm = GENERIC_BANK_NAME.matcher(text.replaceAll("\\s+", " "));
+        if (gm.find()) {
+            String raw = gm.group(1).trim().replaceFirst("^(?i)(?:from|to|via|at|in|on|your|my|our|the|of|a|an)\\s+", "").trim();
+            if (raw.length() >= 6 && !BAD_GENERIC_BANK.matcher(raw).find()) {
+                return raw;
             }
         }
         return "";

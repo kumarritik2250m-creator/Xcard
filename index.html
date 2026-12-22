@@ -727,8 +727,8 @@ function txHTML(q){
     var head='<div class="day"><span>'+esc(dayLabel(g.d))+'</span><span class="dsum">'+(g.i?'<b class="in">+'+money(g.i)+'</b>':'')+(g.o?'<b>−'+money(g.o)+'</b>':'')+'</span></div>';
     return head+g.rows.map(function(t){
       var off=t.status==='failed'||t.status==='reversed',incoming=t.direction==='income',label=partyName(t,incoming);
-      var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=(t.sources&&t.sources.length>1)?t.sources.join(' + '):srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4);
-      var line2=[bank,account?'•••• '+account:'',t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · ');
+      var time=new Date(t.timestamp||Date.now()).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',hour12:true}),source=(t.sources&&t.sources.length>1)?t.sources.join(' + '):srcLabel(t),bank=t.bankName||(t.source==='manual'?(t.paymentMethod||''):''),account=String(t.accountHint||t.account||'').replace(/\D/g,'').slice(-4),refLabel=resolvedAccountLabel(t);
+      var line2=refLabel?[refLabel,t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · '):[bank,account?'•••• '+account:'',t.type==='atm'?'ATM':t.type==='charge'?'Charges':''].filter(Boolean).join(' · ');
       var ref=t.reference?String(t.reference):'';
       return '<div class="tx'+(off?' off':'')+'" data-act="txMenu" data-id="'+esc(t.id)+'"><div class="ic '+(incoming?'in':'out')+'">'+(incoming?'↙':'↗')+'</div><div class="m"><b>'+esc(label)+'</b>'
         +(line2?'<small>'+esc(line2)+'</small>':'')
@@ -827,16 +827,12 @@ function editBal(){
   setTimeout(function(){$('#xb',m).focus()},50);
 }
 function editCvv(){
-  var c=S.cards[S.idx];if(!c)return;
-  var m=openModal('<h3>CVV</h3><p class="sub">Saved with this card on your phone and in your cloud account. Leave it empty to remove it.</p><div class="form"><label class="fld" id="x-c"><small>CVV for '+esc(c.brand)+' •••• '+esc(c.last4)+'</small><input id="xc" inputmode="numeric" maxlength="4" placeholder="123" value="'+esc(c.cvv||'')+'" autocomplete="off"></label></div><button class="cta ready" id="xcs">Save CVV</button>');
-  $('#xc',m).addEventListener('input',function(e){e.target.value=e.target.value.replace(/\D/g,'')});
-  $('#xcs',m).addEventListener('click',function(){
-    var v=$('#xc',m).value.trim();
-    if(v&&!/^\d{3,4}$/.test(v)){$('#x-c',m).classList.add('bad');return}
-    if(v)c.cvv=v;else delete c.cvv;
-    save();closeModal();$('#cinfo').innerHTML=infoHTML();toast(v?'CVV saved':'CVV removed');
+  var c=S.cards[S.idx];if(!c||!c.cvv){toast('CVV is never saved');return}
+  var m=openModal('<h3>Legacy CVV</h3><p class="sub">XCard no longer saves new CVVs. You can remove the previously saved CVV for '+esc(c.brand)+' •••• '+esc(c.last4)+' below.</p><button class="cta ready" id="xcr">Remove saved CVV</button>');
+  $('#xcr',m).addEventListener('click',function(){
+    delete c.cvv;
+    save();closeModal();$('#cinfo').innerHTML=infoHTML();toast('CVV removed');
   });
-  setTimeout(function(){$('#xc',m).focus()},50);
 }
 function refreshInfo(){$('#cinfo').innerHTML=view==='cards'?infoHTML():bankInfo()}
 function cpb(v){return '<button class="cpb" data-act="copy" data-v="'+esc(v)+'" aria-label="Copy">'+I.copy+'</button>'}
@@ -1080,7 +1076,7 @@ function progHTML(c,stage,pct){
 }
 function runProgress(){
   var d=draft,b=brandOf(d.num)||OTHER_NETWORK;
-  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,cvv:d.cvc,full:d.num};
+  var card={id:'c'+Date.now(),brand:b,type:d.type,last4:d.num.slice(-4),exp:d.exp,name:d.name.trim().toUpperCase(),colour:d.colour,bal:Math.max(0,parseFloat(String(d.bal||'').replace(/,/g,''))||0),frozen:false,full:d.num};
   overlay='prog';
   var host=document.createElement('div');host.id='ovl';
   app.appendChild(host);
@@ -1092,7 +1088,7 @@ function runProgress(){
     var stage=p<33.4?0:p<66.8?1:p<100?2:3;
     if(p>=100){
       clearInterval(pt);
-      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:card.bal,cvv:card.cvv,frozen:false};
+      var rec={id:card.id,brand:card.brand,type:card.type,last4:card.last4,num:card.full,exp:card.exp,name:card.name,colour:card.colour,bal:card.bal,frozen:false};
       S.cards.push(rec);S.idx=S.cards.length-1;save();
       setTimeout(function(){host.innerHTML=doneHTML(card)},350);
       return;
@@ -1262,12 +1258,51 @@ function importSmsForm(){
 }
 function txFind(id){return (S.transactions||[]).find(function(x){return x.id===id})}
 function txSet(id,next){var x=txFind(id);if(!x)return;var ok;if(window.XLedger)ok=XLedger.transition(x,next);else if(x.status!==next){x.status=next;ok=true}if(ok){save();render();toast({confirmed:'Transaction confirmed',failed:'Marked as failed',reversed:'Marked as reversed'}[next])}else toast('Already '+(x.status||'confirmed'))}
+function pad2(n){return String(n).padStart(2,'0')}
+function localDateTimeValue(ts){var d=ts!=null?new Date(Number(ts)):new Date();if(!Number.isFinite(d.getTime()))d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes())}
+function parseLocalDateTimeInput(val,nowDate){
+  var s=String(val||'').trim();if(!s)return NaN;
+  var dtm=s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if(dtm)return new Date(+dtm[1],+dtm[2]-1,+dtm[3],+dtm[4],+dtm[5],dtm[6]?+dtm[6]:0,0).getTime();
+  var dm=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(dm){var now=nowDate||new Date();return new Date(+dm[1],+dm[2]-1,+dm[3],now.getHours(),now.getMinutes(),0,0).getTime()}
+  return NaN;
+}
+function maskedLast4(v){var d=String(v||'').replace(/\D/g,'');return d.length>=4?d.slice(-4):''}
+function resolvedAccountLabel(t){
+  if(!t||!t.accountRefType||t.accountRefType==='unlinked'||!t.accountRefId)return '';
+  if(t.accountRefType==='bank'){
+    var b=(S.banks||[]).find(function(x){return x&&x.id===t.accountRefId});
+    if(b){var bl=maskedLast4(b.last4||b.acc);return b.bank+(bl?' · •••• '+bl:'')}
+  }
+  if(t.accountRefType==='card'){
+    var c=(S.cards||[]).find(function(x){return x&&x.id===t.accountRefId});
+    if(c){var cl=maskedLast4(c.last4||c.num);return resolveCardBrand(c)+' '+(c.type||'Card')+' Card'+(cl?' · •••• '+cl:'')}
+  }
+  return t.account||'';
+}
+function accountOptionsHTML(){
+  var html='<option value="unlinked">Cash / Other (Unlinked)</option>';
+  var banks=Array.isArray(S.banks)?S.banks:[];
+  var cards=Array.isArray(S.cards)?S.cards:[];
+  if(banks.length){
+    html+='<optgroup label="Bank Accounts">';
+    banks.forEach(function(b){if(!b||!b.id)return;var l4=maskedLast4(b.last4||b.acc);var label=b.bank+(b.kind?' ('+b.kind+')':'')+(l4?' · •••• '+l4:'');html+='<option value="bank:'+esc(b.id)+'">'+esc(label)+'</option>'});
+    html+='</optgroup>';
+  }
+  if(cards.length){
+    html+='<optgroup label="Cards">';
+    cards.forEach(function(c){if(!c||!c.id)return;var l4=maskedLast4(c.last4||c.num);var label=resolveCardBrand(c)+' '+(c.type||'Card')+' Card'+(l4?' · •••• '+l4:'');html+='<option value="card:'+esc(c.id)+'">'+esc(label)+'</option>'});
+    html+='</optgroup>';
+  }
+  return html;
+}
 function txMenu(id){
-  var x=txFind(id);if(!x)return;var st=x.status||'confirmed',b='';
+  var x=txFind(id);if(!x)return;var st=x.status||'confirmed',b='',accLabel=resolvedAccountLabel(x),srcDisplay=(x.sources&&x.sources.length>1)?x.sources.join(' + '):(x.source==='notification'?(x.sourceApp||'UPI app'):x.source);
   if(st==='detected'||st==='pending')b+='<button data-act="txFail" data-id="'+esc(id)+'">'+I.minus+'Mark as failed</button>';
   if(st!=='failed'&&st!=='reversed')b+='<button data-act="txRev" data-id="'+esc(id)+'">'+I.conv+'Mark as reversed / refunded</button>';
   b+='<button data-act="txEdit" data-id="'+esc(id)+'">'+I.id+'Edit</button><button class="danger" data-act="txDel" data-id="'+esc(id)+'">'+I.trash+'Delete</button>';
-  openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(x.bankName?' · '+esc(x.bankName):'')+(x.accountHint?' · Account •••• '+esc(String(x.accountHint).slice(-4)):'')+(x.source?' · Source '+esc(x.source==='notification'?(x.sourceApp||'UPI app'):x.source):'')+(x.reference?' · UTR '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
+  openModal('<h3>'+esc(x.counterparty||x.category||'Transaction')+'</h3><p class="sub">'+(x.direction==='income'?'+':'−')+money(Math.abs(Number(x.amount)||0))+' · '+esc(st)+' · '+esc(new Date(x.timestamp||Date.now()).toLocaleString('en-IN'))+(accLabel?' · '+esc(accLabel):((x.bankName?' · '+esc(x.bankName):'')+(x.accountHint?' · Account •••• '+esc(String(x.accountHint).slice(-4)):'')))+(x.atmLocation?' · ATM '+esc(x.atmLocation):'')+(srcDisplay?' · Source '+esc(srcDisplay):'')+(x.reference?' · UTR '+esc(x.reference):'')+'</p><div class="menu">'+b+'</div>');
 }
 function txEdit(id){
   var x=txFind(id);if(!x)return;
@@ -1276,7 +1311,7 @@ function txEdit(id){
 }
 function reportRows(){var from=new Date(reportFrom+'T00:00:00').getTime(),to=new Date(reportTo+'T00:00:00').getTime()+86400000;return financialTransactions(from,to)}
 function reportStats(rows){var income=0,expense=0,cats={};rows.forEach(function(t){var a=Math.abs(Number(t.amount)||0);if(t.direction==='income')income+=a;else{expense+=a;var k=String(t.category||'Other');cats[k]=(cats[k]||0)+a}});return{income:income,expense:expense,net:income-expense,categories:Object.keys(cats).map(function(k){return{name:k,value:cats[k]}}).sort(function(a,b){return b.value-a.value})}}
-function reportPageHTML(){var rows=reportRows(),s=reportStats(rows),total=s.categories.reduce(function(a,x){return a+x.value},0),pal=['#3154e8','#17a477','#e5a13a','#8d68d8','#df6d83','#7192b8','#8c96a9'];var bar=s.categories.map(function(x,i){return '<i style="width:'+(total?x.value/total*100:0)+'%;background:'+pal[i%pal.length]+'"></i>'}).join(''),legend=s.categories.map(function(x,i){return '<div><i style="background:'+pal[i%pal.length]+'"></i><span>'+esc(x.name)+'</span><b>'+money(x.value)+'</b></div>'}).join('');var list=rows.slice().sort(function(a,b){return(Number(b.timestamp)||0)-(Number(a.timestamp)||0)}).slice(0,8).map(function(t){var inc=t.direction==='income';return '<div class="tx"><div class="ic '+(inc?'in':'out')+'">'+(inc?'↙':'↗')+'</div><div class="m"><b>'+esc(t.counterparty||t.category||'Transaction')+'</b><small>'+esc(t.category||'Other')+'</small></div><div class="tv"><div class="v '+(inc?'in':'')+'">'+(inc?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div></div>'}).join('');return '<div class="screen report-screen" id="scr"><header class="report-head"><button class="rb" data-act="reportBack" aria-label="Back">'+I.back+'</button><h1>Report</h1></header><div class="report-date"><input type="date" id="report-from" value="'+esc(reportFrom)+'"><span>to</span><input type="date" id="report-to" value="'+esc(reportTo)+'"></div><section class="report-card"><span class="report-kicker">NET CASH FLOW</span><div class="report-net">'+money(s.net)+'</div><div class="report-split"><div><small>Income</small><b style="color:#14844b">'+money(s.income)+'</b></div><div><small>Expenses</small><b>'+money(s.expense)+'</b></div></div></section><section class="report-card"><h3>Spending breakdown</h3>'+(s.categories.length?'<div class="report-bar">'+bar+'</div><div class="report-legend">'+legend+'</div>':'<div class="report-empty">No expenses in this date range.</div>')+'</section><div class="report-toggle"><button class="'+(reportFormat==='pdf'?'on':'')+'" data-act="reportFormat" data-format="pdf">PDF</button><button class="'+(reportFormat==='csv'?'on':'')+'" data-act="reportFormat" data-format="csv">CSV</button></div><button class="report-download" data-act="downloadStatement">Download Statement</button><div class="report-rows"><h3>Transactions ('+rows.length+')</h3>'+(list||'<div class="report-empty">No transactions for this date range.</div>')+'</div></div>'}
+function reportPageHTML(){var rows=reportRows(),s=reportStats(rows),total=s.categories.reduce(function(a,x){return a+x.value},0),pal=['#3154e8','#17a477','#e5a13a','#8d68d8','#df6d83','#7192b8','#8c96a9'];var bar=s.categories.map(function(x,i){return '<i style="width:'+(total?x.value/total*100:0)+'%;background:'+pal[i%pal.length]+'"></i>'}).join(''),legend=s.categories.map(function(x,i){return '<div><i style="background:'+pal[i%pal.length]+'"></i><span>'+esc(x.name)+'</span><b>'+money(x.value)+'</b></div>'}).join('');var list=rows.slice().sort(function(a,b){return(Number(b.timestamp)||0)-(Number(a.timestamp)||0)}).slice(0,8).map(function(t){var inc=t.direction==='income',dt=new Date(t.timestamp||Date.now()).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',hour12:true});return '<div class="tx"><div class="ic '+(inc?'in':'out')+'">'+(inc?'↙':'↗')+'</div><div class="m"><b>'+esc(t.counterparty||t.category||'Transaction')+'</b><small>'+esc(t.category||'Other')+' · '+esc(dt)+'</small></div><div class="tv"><div class="v '+(inc?'in':'')+'">'+(inc?'+':'−')+money(Math.abs(Number(t.amount)||0))+'</div></div></div>'}).join('');return '<div class="screen report-screen" id="scr"><header class="report-head"><button class="rb" data-act="reportBack" aria-label="Back">'+I.back+'</button><h1>Report</h1></header><div class="report-date"><input type="date" id="report-from" value="'+esc(reportFrom)+'"><span>to</span><input type="date" id="report-to" value="'+esc(reportTo)+'"></div><section class="report-card"><span class="report-kicker">NET CASH FLOW</span><div class="report-net">'+money(s.net)+'</div><div class="report-split"><div><small>Income</small><b style="color:#14844b">'+money(s.income)+'</b></div><div><small>Expenses</small><b>'+money(s.expense)+'</b></div></div></section><section class="report-card"><h3>Spending breakdown</h3>'+(s.categories.length?'<div class="report-bar">'+bar+'</div><div class="report-legend">'+legend+'</div>':'<div class="report-empty">No expenses in this date range.</div>')+'</section><div class="report-toggle"><button class="'+(reportFormat==='pdf'?'on':'')+'" data-act="reportFormat" data-format="pdf">PDF</button><button class="'+(reportFormat==='csv'?'on':'')+'" data-act="reportFormat" data-format="csv">CSV</button></div><button class="report-download" data-act="downloadStatement">Download Statement</button><div class="report-rows"><h3>Transactions ('+rows.length+')</h3>'+(list||'<div class="report-empty">No transactions for this date range.</div>')+'</div></div>'}
 function downloadBlob(blob,name){var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},4000)}
 async function downloadStatement(){if(reportFrom>reportTo){toast('Start date must be before end date');return}if(!window.XReport){toast('Statement exporter is still loading');return}var rows=reportRows(),name='xcard-statement-'+reportFrom+'_'+reportTo;try{var blob=reportFormat==='csv'?new Blob([window.XReport.csvStatement(rows,{from:reportFrom,to:reportTo})],{type:'text/csv;charset=utf-8'}):new Blob([window.XReport.pdfStatement(rows,{from:reportFrom,to:reportTo})],{type:'application/pdf'});if(window.XReportDownload&&typeof window.XReportDownload.download==='function'){await window.XReportDownload.download(blob,name+'.'+reportFormat);toast('Statement file is ready')}else{downloadBlob(blob,name+'.'+reportFormat);toast('Statement download started')}}catch(e){console.error('XCard statement download failed',e);toast((e&&e.message)||'Statement download failed')}}
 function manualTxForm(){
@@ -1284,22 +1319,35 @@ function manualTxForm(){
    +'<div class="form"><div class="typ" id="tx-dir"><button class="on" data-dir="expense">Expense</button><button data-dir="income">Income</button></div>'
    +'<label class="fld"><small>Amount (₹)</small><input id="tx-amount" inputmode="decimal" placeholder="0.00"></label>'
    +'<label class="fld"><small>Person or merchant</small><input id="tx-name" maxlength="80" placeholder="e.g. Grocery shop"></label>'
+   +'<label class="fld"><small id="tx-account-label">Account / Card</small><select id="tx-account" class="fld">'+accountOptionsHTML()+'</select></label>'
    +'<label class="fld"><small>Category</small><select id="tx-category" class="fld"><option>Other</option><option>Food</option><option>Shopping</option><option>Transport</option><option>Bills</option><option>Transfer</option><option>Salary</option><option>Health</option></select></label>'
    +'<label class="fld"><small>Payment method</small><select id="tx-method" class="fld"><option>UPI</option><option>Cash</option><option>Card</option><option>Bank transfer</option><option>Other</option></select></label>'
-   +'<label class="fld"><small>Date</small><input id="tx-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label>'
+   +'<label class="fld"><small>Date</small><input id="tx-date" type="datetime-local" value="'+localDateTimeValue()+'"></label>'
    +'<label class="fld"><small>Reference / UTR (optional)</small><input id="tx-ref" maxlength="80" placeholder="UTR or reference number"></label>'
    +'<label class="fld"><small>Note (optional)</small><input id="tx-note" maxlength="180" placeholder="Add a note"></label></div>'
    +'<button class="cta ready" id="tx-save">Save transaction</button>');
   var direction='expense';
-  m.querySelectorAll('#tx-dir button').forEach(function(b){b.onclick=function(){direction=b.dataset.dir;m.querySelectorAll('#tx-dir button').forEach(function(x){x.classList.toggle('on',x===b)})}});
+  var accLabel=$('#tx-account-label',m);
+  function syncAccLabel(){if(accLabel)accLabel.textContent=direction==='income'?'Received into (Bank / Card)':'Paid from (Bank / Card)'}
+  syncAccLabel();
+  m.querySelectorAll('#tx-dir button').forEach(function(b){b.onclick=function(){direction=b.dataset.dir;m.querySelectorAll('#tx-dir button').forEach(function(x){x.classList.toggle('on',x===b)});syncAccLabel()}});
   $('#tx-save',m).onclick=function(){
     var amount=Number($('#tx-amount',m).value),date=$('#tx-date',m).value;
-    if(!Number.isFinite(amount)||amount<=0||!date){toast('Enter a valid amount and date');return}
+    var timestamp=parseLocalDateTimeInput(date);
+    if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(timestamp)){toast('Enter a valid amount and date');return}
     var reference=$('#tx-ref',m).value.trim();
     if(reference&&(S.transactions||[]).some(function(x){return x.reference&&x.reference.toLowerCase()===reference.toLowerCase()&&((!x.direction&&!direction)||x.direction===direction)})){toast('This reference already exists');return}
-    var timestamp=new Date(date+'T12:00:00').getTime();
+    var selVal=$('#tx-account',m)?$('#tx-account',m).value:'unlinked';
+    var accMeta={accountRefType:'unlinked',accountRefId:'',accountHint:'',bankName:'',account:''};
+    if(selVal.indexOf('bank:')===0){
+      var bid=selVal.slice(5),bank=(S.banks||[]).find(function(x){return x&&x.id===bid});
+      if(bank){var bl=maskedLast4(bank.last4||bank.acc);accMeta={accountRefType:'bank',accountRefId:bank.id,accountHint:bl,bankName:bank.bank||'',account:bank.bank+(bl?' · •••• '+bl:'')}}
+    }else if(selVal.indexOf('card:')===0){
+      var cid=selVal.slice(5),card=(S.cards||[]).find(function(x){return x&&x.id===cid});
+      if(card){var cl=maskedLast4(card.last4||card.num);accMeta={accountRefType:'card',accountRefId:card.id,accountHint:cl,bankName:'',account:resolveCardBrand(card)+' '+(card.type||'Card')+' Card'+(cl?' · •••• '+cl:'')}}
+    }
     S.transactions=S.transactions||[];
-    S.transactions.push({id:'manual:'+Date.now(),amount:amount,direction:direction,counterparty:$('#tx-name',m).value.trim(),category:$('#tx-category',m).value,paymentMethod:$('#tx-method',m).value,reference:reference,note:$('#tx-note',m).value.trim(),source:'manual',sourceApp:'Manual',status:'confirmed',confidence:'user-entered',timestamp:timestamp});
+    S.transactions.push({id:'manual:'+Date.now(),amount:amount,direction:direction,counterparty:$('#tx-name',m).value.trim(),category:$('#tx-category',m).value,paymentMethod:$('#tx-method',m).value,reference:reference,note:$('#tx-note',m).value.trim(),accountRefType:accMeta.accountRefType,accountRefId:accMeta.accountRefId,accountHint:accMeta.accountHint,bankName:accMeta.bankName,account:accMeta.account,source:'manual',sourceApp:'Manual',status:'confirmed',confidence:'user-entered',timestamp:timestamp});
     save();closeModal();render();toast('Transaction saved');
   };
 }

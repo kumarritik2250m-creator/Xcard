@@ -14,12 +14,13 @@ function fold(rows){
   }
   return {income:fromMinor(a.income),expense:fromMinor(a.expense),net:fromMinor(a.income-a.expense),pendingCount:a.pc,pendingAmount:fromMinor(a.pa),count:a.n};
 }
+export const accountGroupKey=t=>(t&&t.accountRefType&&t.accountRefType!=='unlinked'&&t.accountRefId)?(t.accountRefType+':'+t.accountRefId):(t.account||t.paymentMethod||'Unassigned');
 export function summary(rows=[],{from=0,to=Infinity,account}={}){
-  return fold(rows.filter(t=>{const ts=Number(t.timestamp)||0;return ts>=from&&ts<to&&(account==null||(t.account||t.paymentMethod||'Unassigned')===account)}));
+  return fold(rows.filter(t=>{const ts=Number(t.timestamp)||0;return ts>=from&&ts<to&&(account==null||accountGroupKey(t)===account)}));
 }
 export function byAccount(rows=[]){
   const g={};
-  for(const t of rows){const k=(t.account||t.paymentMethod||'Unassigned');(g[k]=g[k]||[]).push(t)}
+  for(const t of rows){const k=accountGroupKey(t);(g[k]=g[k]||[]).push(t)}
   return Object.keys(g).sort().map(k=>({account:k,...fold(g[k])}));
 }
 const keyOf={month:d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),year:d=>String(d.getFullYear())};
