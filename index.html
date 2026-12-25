@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Xcard</title>
 <meta name="claude:search" content="Xcard is a mobile-style wallet app for keeping your debit and credit cards and your bank account details in one place. Swipe through cards, add a card with a live preview and Luhn check, link bank accounts with IFSC validation, and see balances in INR, USD or EUR. Dark home screen, blue card carousel, floating pill navigation. Similar to a fintech or neobank card manager.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Concept: a phone-sized wallet. Dark ink home, white card screens with a blue angular wedge, pastel mist at the foot, floating glass pill nav. */
 :root{
@@ -466,6 +466,46 @@ body .xo.xgmail .xgmail-card{background:#111}
 </style>
 
 </head><body><div id="app"></div>
+
+<!-- Opening animation: shown once per app launch, tap to skip -->
+<style>
+#xintro{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;background:#000;transition:opacity .4s ease}
+#xintro.out{opacity:0;pointer-events:none}
+#xintro svg{width:min(68vw,290px);height:auto;overflow:visible}
+#xintro .st{fill:none;stroke:#fff;stroke-width:140;stroke-dasharray:1;animation:xiDraw .55s cubic-bezier(.65,0,.35,1) var(--d) both}
+#xintro .sw{animation:xiSweep .6s cubic-bezier(.65,0,.35,1) .75s both}
+#xintro .wd{animation:xiWord .7s cubic-bezier(.2,.7,.2,1) 1.1s both}
+#xintro .ln{stroke-dasharray:54;animation:xiLine .5s cubic-bezier(.2,.7,.2,1) 1.35s both}
+@keyframes xiDraw{from{stroke-dashoffset:1;visibility:hidden}1%{visibility:visible}to{stroke-dashoffset:0}}
+@keyframes xiSweep{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes xiWord{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes xiLine{from{stroke-dashoffset:54}to{stroke-dashoffset:0}}
+</style>
+<div id="xintro" role="img" aria-label="Xcard">
+  <svg viewBox="0 0 512 512">
+    <defs>
+      <mask id="xiA" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><path class="st" style="--d:.15s" pathLength="1" d="M115 59L456 453"/></mask>
+      <mask id="xiB" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><path class="st" style="--d:.38s" pathLength="1" d="M456 59L115 453"/></mask>
+    </defs>
+    <path mask="url(#xiA)" fill="#fff" d="M111 112h99l251 288H359z"/>
+    <path mask="url(#xiB)" fill="#fff" d="M360 112h101L211 400H110z"/>
+    <path class="sw" d="M88 358c57-80 149-141 326-178-103 31-190 87-258 178z" fill="#fff" stroke="#000" stroke-width="7" paint-order="stroke"/>
+    <text class="wd" x="263" y="453" fill="#fff" font-family="Arial,Helvetica,sans-serif" font-size="49" font-weight="700" letter-spacing="14" text-anchor="middle">CARDS</text>
+    <path class="ln" d="M64 444h54" stroke="#fff" stroke-width="5"/>
+    <path class="ln" d="M448 444h-54" stroke="#fff" stroke-width="5"/>
+  </svg>
+</div>
+<script>
+(function(){
+  var el=document.getElementById('xintro'),done=false,ready;
+  window.XIntro=new Promise(function(r){ready=r});
+  var still=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function close(){if(done)return;done=true;el.classList.add('out');setTimeout(function(){el.remove();ready()},420)}
+  el.addEventListener('click',close);
+  setTimeout(close,still?600:2300);
+})();
+</script>
+
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>

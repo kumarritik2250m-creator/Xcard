@@ -33,6 +33,7 @@ Xcard keeps your debit/credit cards, bank accounts and money movements in one pl
 
 | | |
 |---|---|
+| **Opening animation** | The Xcard logo draws itself on launch (about 2 seconds, tap to skip); the unlock prompt follows it |
 | **Cards & banks** | Visa, Mastercard, RuPay and Amex detection, carousel UI, custom extra fields, one-tap copy, search |
 | **Live scanner** | Camera auto-captures the 16-digit number (Luhn + network check), expiry and name; gallery upload as fallback |
 | **Sign-in** | Email and password (with reset), phone OTP or Google |

@@ -1131,6 +1131,7 @@ async function bootCloud(){
 }
 async function start(){
   await hydrateLocal();
+  await window.XIntro; // let the opening animation finish before the unlock prompt
   if(lockEl)await tryUnlock();
   if(!cloud)return;
   // Authenticate before requesting all four permissions (Gmail Sync requires a signed-in Firebase user).
