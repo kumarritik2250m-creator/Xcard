@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the X draws itself in the system splash, before the WebView is ready -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="776" android:viewportHeight="776">
+            <group android:translateX="132" android:translateY="132">
+                <path android:fillColor="#2B2B2B" android:pathData="M111 112h99l251 288H359z" />
+        <path android:fillColor="#2B2B2B" android:pathData="M360 112h101L211 400H110z" />
+                <group>
+                    <clip-path android:pathData="M111 112h99l251 288H359z" />
+                    <path android:name="a" android:pathData="M115 59L456 453" android:strokeColor="#FFFFFF" android:strokeWidth="140" android:trimPathEnd="0" />
+                </group>
+                <group>
+                    <clip-path android:pathData="M360 112h101L211 400H110z" />
+                    <path android:name="b" android:pathData="M456 59L115 453" android:strokeColor="#FFFFFF" android:strokeWidth="140" android:trimPathEnd="0" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="a">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType"
+                android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="450"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="b">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueType="floatType"
+                android:valueFrom="0" android:valueTo="1" android:startOffset="200" android:duration="450"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>
