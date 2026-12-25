@@ -210,6 +210,65 @@ test("keeps a genuine completed payment even when a promo footer is present",()=
  assert.equal(tx.amount,1250);
  assert.equal(tx.direction,"expense");
 });
+test("rejects MobiKwik and fintech cashback/top-up/rent-payment promotional offers",()=>{
+ const mk=(pkg,title,text)=>parsePaymentNotice({packageName:pkg,title,text,postTime:1700000000000});
+ // Exact screenshot cases
+ assert.equal(mk("com.mobikwik_new","Add Money","Your Add Money transaction is waiting! Top up your MobiKwik Wallet via Credit Card and get up to ₹100 cashback."),null);
+ assert.equal(mk("com.mobikwik_new","Rent Payment","Make your rent payment and enjoy assured cashback of up to ₹50. Apply now"),null);
+ assert.equal(mk("com.mobikwik_new","Rent Payment","Make your rent payment and enjoy assured cashback of up to ₹50. Applicable T&C."),null);
+ // Related promotional variations
+ assert.equal(mk("com.mobikwik_new","Offer","Top up your wallet and enjoy flat ₹75 cashback. T&C apply"),null);
+ assert.equal(mk("com.phonepe.app","Reward","Get flat ₹200 off on electricity bill payment"),null);
+ assert.equal(mk("net.one97.paytm","Bill Reminder","Pay your credit card bill of ₹5,000 today"),null);
+ assert.equal(mk("com.hdfcbank.app","Card Update","Upgrade your HDFC Credit Card limit to ₹1,00,000"),null);
+ assert.equal(mk("com.mobikwik_new","Cashback","Enjoy cashback of ₹50 on your next recharge!"),null);
+ assert.equal(mk("com.mobikwik_new","Offer","Get up to 50% cashback on food orders. Hurry!"),null);
+ assert.equal(mk("com.mobikwik_new","Offer","Use code SAVE100 for flat ₹100 cashback"),null);
+ assert.equal(mk("com.phonepe.app","Cashback","Complete payment to get ₹50 cashback"),null);
+});
+test("still detects genuine deposits, credited cashback, and credit card spends",()=>{
+ const paytmDeposit=parsePaymentNotice({
+  packageName:"net.one97.paytm",
+  title:"₹100.00 received from Sohan",
+  text:"Deposited in your India Post Payments Bank - 2928 on 25 December 2026.",
+  postTime:1700000000000
+ });
+ assert.ok(paytmDeposit);
+ assert.equal(paytmDeposit.amount,100);
+ assert.equal(paytmDeposit.direction,"income");
+ assert.equal(paytmDeposit.bankKey,"ippb");
+ assert.equal(paytmDeposit.accountHint,"2928");
+
+ const realCashback=parsePaymentNotice({
+  packageName:"com.mobikwik_new",
+  title:"Cashback Credited",
+  text:"Cashback of ₹50 credited to your MobiKwik wallet. Ref 412345678901",
+  postTime:1700000000000
+ });
+ assert.ok(realCashback);
+ assert.equal(realCashback.amount,50);
+ assert.equal(realCashback.direction,"income");
+
+ const realCashbackReceived=parsePaymentNotice({
+  packageName:"net.one97.paytm",
+  title:"Cashback received",
+  text:"Cashback received: ₹25 added to your Paytm wallet.",
+  postTime:1700000000000
+ });
+ assert.ok(realCashbackReceived);
+ assert.equal(realCashbackReceived.amount,25);
+ assert.equal(realCashbackReceived.direction,"income");
+
+ const cardSpend=parsePaymentNotice({
+  packageName:"com.hdfcbank.app",
+  title:"Card Alert",
+  text:"Rs. 500.00 has been debited from your HDFC Bank Credit Card XX1234 at Swiggy",
+  postTime:1700000000000
+ });
+ assert.ok(cardSpend);
+ assert.equal(cardSpend.amount,500);
+ assert.equal(cardSpend.direction,"expense");
+});
 
 test("BOI outgoing transfer and Kotak incoming transfer stay separate and linked",()=>{
  const boi=parsePaymentNotice({

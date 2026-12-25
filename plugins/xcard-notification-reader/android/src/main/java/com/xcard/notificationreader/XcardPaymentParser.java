@@ -145,16 +145,29 @@ final class XcardPaymentParser {
     );
 
     private static final Pattern PROMO = Pattern.compile(
-        "special offer|limited.?time offer|coupon|voucher|reward offer|" +
-        "cashback offer|cashback up to|pre.?approved|loan offer|" +
-        "refer(?:ral)? bonus|refer and earn|claim (?:now|your)|" +
-        "shop now|apply now|win (?:a|up to)|discount code|exclusive deal",
+        "special offer|limited.?time offer|limited period|coupon|voucher|reward offer|" +
+        "cashback offer|cashback (?:of )?up ?to|assured cashback|instant cashback|" +
+        "extra cashback|bonus cashback|" +
+        "flat (?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s*(?:cashback|off|discount|bonus|reward)|" +
+        "(?:flat|up ?to)\\s+\\d{1,3}%\\s*(?:off|cashback|discount)|" +
+        "(?:get|earn|win|enjoy|unlock|grab|avail)\\s+(?:(?:assured|flat|extra|instant|exciting)\\s+)?(?:up ?to\\s+)?(?:₹|rs\\.?|inr)?\\s*[\\d,.]*\\s*(?:cashback|rewards?|bonus|discount|off)\\b|" +
+        "get up ?to\\s*(?:₹|rs\\.?|inr)\\s*[\\d,]+|" +
+        "up ?to\\s*(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s*(?:cashback|off|discount|bonus|reward)|" +
+        "(?:transaction|payment|order|cart|reward|cashback)\\s+is\\s+waiting|" +
+        "top\\s*up\\s+(?:your\\s+)?(?:[a-z]+\\s+)?wallet.{0,60}(?:cashback|offer|reward|bonus|discount|get up ?to)|" +
+        "make\\s+your\\s+(?:(?:first|next|rent|bill|upi|card)\\s+){0,2}(?:payment|recharge|transaction|booking|order)\\s+and\\s+(?:get|earn|win|enjoy|save|unlock|grab|avail)|" +
+        "pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|" +
+        "shop now|apply now|win (?:a|up to)|discount code|promo ?code|use code\\b|" +
+        "exclusive deal|t\\s*&\\s*c\\s*apply|terms\\s+(?:&|and)\\s+conditions\\s+apply|" +
+        "applicable\\s+t\\s*&\\s*c|offer\\s+(?:valid|expires|ends)|hurry\\b|don'?t\\s+miss\\b",
         Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern COMPLETED = Pattern.compile(
         "(?:\\b(?:debited|credited)\\b|" +
-        "\\b(?:paid|payment)\\b.{0,45}\\b(?:successful|completed|to)\\b|" +
+        "\\b(?:paid|payment)\\b.{0,45}\\b(?:successful|completed)\\b|" +
+        "\\bpaid\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?to\\b|" +
+        "\\bpayment\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?(?:done|made|sent\\s+)?to\\s+(?!get\\b|earn\\b|win\\b|enjoy\\b|claim\\b|avail\\b|unlock\\b|save\\b|grab\\b|pay\\b|add\\b|top\\b|make\\b|view\\b|check\\b|know\\b|apply\\b|redeem\\b|complete\\b|finish\\b|use\\b|activate\\b|start\\b|continue\\b)|" +
         "\\b(?:money|payment) received\\b|" +
         "\\breceived (?:₹|rs\\.?|inr)|\\bdeposited\\b|" +
         "\\bwithdrawn from\\b|\\b(?:atm|cash)\\s+withdrawal\\b|\\brefund(?:ed)?\\b)",
@@ -189,7 +202,7 @@ final class XcardPaymentParser {
         "\\bhas sent\\s+(?:₹|rs\\.?|inr)\\s?[\\d,]+(?:\\.\\d{1,2})?\\s+to your bank account|" +
         "credited (?:to|in|into|with)|credit received|money received|" +
         "(?:you(?:'ve| have)? )?received|sent you|paid you|" +
-        "deposited|refund(?:ed)?|cashback (?:of|received)",
+        "deposited|refund(?:ed)?|cashback (?:received|credited)",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -274,10 +287,10 @@ final class XcardPaymentParser {
                 direction = in.start() < out.start() ? "income" : "expense";
             } else {
                 Matcher credit = Pattern.compile(
-                    "\\b(?:credit(?:ed)?|received|deposit(?:ed)?)\\b",
+                    "\\b(?:credited|credit(?!\\s+(?:card|limit|score|line|bureau|history|report|facility)\\b)|received|deposit(?:ed)?)\\b",
                     Pattern.CASE_INSENSITIVE).matcher(all);
                 Matcher debit = Pattern.compile(
-                    "\\b(?:debit(?:ed)?|paid|sent|transferred)\\b",
+                    "\\b(?:debited|debit(?!\\s+card\\b)|paid|sent|transferred)\\b",
                     Pattern.CASE_INSENSITIVE).matcher(all);
 
                 boolean c = credit.find();
