@@ -191,6 +191,37 @@ public class XcardPaymentParserTest {
                     + " ref=" + richOut.reference + " party=" + richOut.party)));
         }
 
+        XcardPaymentParser.Payment boiTransfer = XcardPaymentParser.parse(
+            "",
+            "Rs 500 debited from your A/c XX0482 and credited to Kotak A/c XX6548",
+            "com.boi.app"
+        );
+        if (boiTransfer != null && "Bank of India".equals(boiTransfer.bankName) && "0482".equals(boiTransfer.accountHint)) {
+            passed++; System.out.println("PASS: Transfer attributes posting bank (BOI->Kotak)");
+        } else {
+            failed++; System.out.println("FAIL: Transfer attributes posting bank (BOI->Kotak) | actual=" + (boiTransfer == null ? "null" : boiTransfer.bankName));
+        }
+
+        XcardPaymentParser.Payment axisTransfer = XcardPaymentParser.parse(
+            "",
+            "Rs 250 debited from Axis A/c XX2222 transferred to ICICI A/c XX3333",
+            "com.google.android.apps.messaging"
+        );
+        if (axisTransfer != null && "Axis Bank".equals(axisTransfer.bankName) && "2222".equals(axisTransfer.accountHint)) {
+            passed++; System.out.println("PASS: Transfer attributes sender account bank (Axis->ICICI)");
+        } else {
+            failed++; System.out.println("FAIL: Transfer attributes sender account bank (Axis->ICICI) | actual=" + (axisTransfer == null ? "null" : axisTransfer.bankName));
+        }
+
+        String san1 = XcardPaymentParser.sanitizeMessage("A/c 123456789012 debited Rs 500. Ref no 412345678901");
+        String san2 = XcardPaymentParser.sanitizeMessage("A/c 123456789012 debited Rs 500. Ref No. 412345678901");
+        if ("A/c XX9012 debited Rs 500. Ref no 412345678901".equals(san1)
+            && "A/c XX9012 debited Rs 500. Ref No. 412345678901".equals(san2)) {
+            passed++; System.out.println("PASS: sanitizeMessage masks account while preserving Ref no/No.");
+        } else {
+            failed++; System.out.println("FAIL: sanitizeMessage | san1=" + san1 + " san2=" + san2);
+        }
+
         System.out.println("\nRESULT: " + passed + " passed, "
             + failed + " failed.");
         if (failed > 0) System.exit(1);

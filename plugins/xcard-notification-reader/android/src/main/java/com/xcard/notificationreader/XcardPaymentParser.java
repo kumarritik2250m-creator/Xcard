@@ -293,7 +293,7 @@ final class XcardPaymentParser {
 
         boolean incoming = "income".equals(direction);
         String accountHint = extractAccountSuffix(all);
-        String bankName = extractBankName(pkg + " " + all);
+        String bankName = extractBankName(pkg, title == null ? "" : title, all, accountHint);
         String sourceLabel = extractSourceLabel(pkg, all, incoming);
         String reference = extractReference(all);
         String party = extractParty(all, incoming);
@@ -330,17 +330,50 @@ final class XcardPaymentParser {
         return sm.find() ? sm.group(1) : "";
     }
 
-    private static String extractBankName(String text) {
-        String lower = text.toLowerCase(Locale.ROOT);
-        for (String[] entry : BANK_NAMES) {
-            if (entry[0].length() <= 6 && !entry[0].contains(" ")) {
-                if (Pattern.compile("\\b" + Pattern.quote(entry[0]) + "\\b").matcher(lower).find()) {
-                    return entry[1];
-                }
-            } else if (lower.contains(entry[0])) {
-                return entry[1];
+    private static String extractBankName(String pkg, String title, String all, String accountHint) {
+        if (pkg != null && !pkg.isEmpty()) {
+            String fromPkg = extractBankName(pkg);
+            if (!fromPkg.isEmpty()) return fromPkg;
+        }
+        if (title != null && !title.isEmpty()) {
+            String fromTitle = extractBankName(title);
+            if (!fromTitle.isEmpty()) return fromTitle;
+        }
+        if (accountHint != null && accountHint.length() == 4) {
+            int idx = all.indexOf(accountHint);
+            if (idx > 0) {
+                String before = all.substring(Math.max(0, idx - 40), idx);
+                String fromAcct = extractBankName(before);
+                if (!fromAcct.isEmpty()) return fromAcct;
             }
         }
+        return extractBankName(all);
+    }
+
+    private static String extractBankName(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        String bestName = "";
+        int bestIndex = Integer.MAX_VALUE;
+        int bestLen = -1;
+        for (String[] entry : BANK_NAMES) {
+            String token = entry[0];
+            if (token.length() <= 6 && !token.contains(" ")) {
+                Matcher m = Pattern.compile("\\b" + Pattern.quote(token) + "\\b").matcher(lower);
+                if (m.find() && (m.start() < bestIndex || (m.start() == bestIndex && m.group().length() > bestLen))) {
+                    bestName = entry[1];
+                    bestIndex = m.start();
+                    bestLen = m.group().length();
+                }
+            } else {
+                int idx = lower.indexOf(token);
+                if (idx >= 0 && (idx < bestIndex || (idx == bestIndex && token.length() > bestLen))) {
+                    bestName = entry[1];
+                    bestIndex = idx;
+                    bestLen = token.length();
+                }
+            }
+        }
+        if (!bestName.isEmpty()) return bestName;
         Matcher gm = GENERIC_BANK_NAME.matcher(text.replaceAll("\\s+", " "));
         if (gm.find()) {
             String raw = gm.group(1).trim().replaceFirst("^(?i)(?:from|to|via|at|in|on|your|my|our|the|of|a|an)\\s+", "").trim();
@@ -413,14 +446,28 @@ final class XcardPaymentParser {
         return name;
     }
 
+    private static final Pattern SANITIZE_NUM_PATTERN = Pattern.compile(
+        "(?i)((?:utr|rrn|ref(?:erence)?|txn|transaction|id)(?:\\s*(?:no\\.?|number))?[:\\s#-]+\\d{9,19})\\b|\\b\\d{5,15}(\\d{4})\\b"
+    );
+
     static String sanitizeMessage(String raw) {
         if (raw == null) return "";
         String t = raw.replaceAll("\\s+", " ").trim();
         if (t.isEmpty()) return "";
-        // Mask any full 9-19 digit account/card numbers while keeping UTR/Ref IDs and already-masked XX#### intact.
-        t = t.replaceAll("(?i)(?<!(?:utr|rrn|ref|txn|id)[:\\s#-]{1,6})\\b\\d{5,15}(\\d{4})\\b", "XX$1");
-        if (t.length() > 280) t = t.substring(0, 280).trim();
-        return t;
+        // Mask any full 9-19 digit account/card numbers while keeping UTR/Ref IDs (including "Ref no", "Ref No.", "Ref Number") intact.
+        Matcher m = SANITIZE_NUM_PATTERN.matcher(t);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            if (m.group(1) != null) {
+                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1)));
+            } else {
+                m.appendReplacement(sb, "XX" + m.group(2));
+            }
+        }
+        m.appendTail(sb);
+        String out = sb.toString();
+        if (out.length() > 280) out = out.substring(0, 280).trim();
+        return out;
     }
 
 }

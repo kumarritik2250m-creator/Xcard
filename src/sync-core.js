@@ -388,8 +388,9 @@ function safeReference(tx={}){
 export function sanitizeNotificationMessage(raw=''){
   const text=String(raw||'').replace(/\s+/g,' ').trim();
   if(!text)return '';
-  // Mask 12-19 digit card numbers or 9-18 digit bank account numbers when not preceded by UTR/RRN/Ref labels.
-  return text.replace(/(?<!(?:utr|rrn|ref|txn|id)[:\s#-]{1,6})\b(\d{9,19})\b/gi,m=>'XX'+m.slice(-4)).slice(0,280);
+  // Mask 9-19 digit account/card numbers while keeping UTR/RRN/Ref/Txn IDs (including "Ref no", "Ref No.", "Ref Number") intact.
+  const re=/((?:utr|rrn|ref(?:erence)?|txn|transaction|id)(?:\s*(?:no\.?|number))?[:\s#-]+\d{9,19})\b|\b(\d{9,19})\b/gi;
+  return text.replace(re,(m,refPart,numPart)=>refPart?refPart:'XX'+numPart.slice(-4)).slice(0,280);
 }
 
 /**
@@ -507,7 +508,7 @@ export function createBankDomainRegistry({baseDomains=DEFAULT_BANK_MAIL_DOMAINS,
 }
 
 // ---- Safe internal preservation of unknown/ambiguous financial messages (strictly separate from ledger transactions)
-const UNKNOWN_EXCLUDED_PKG=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|youtube|google\.android\.gm|outlook|yahoomail|protonmail|twitter|x\.android|reddit|linkedin/i;
+const UNKNOWN_EXCLUDED_PKG=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|youtube|google\.android\.gm|outlook|yahoomail|protonmail|twitter|^(?:com\.)?x\.android(?:\.|$)|reddit|linkedin/i;
 const UNKNOWN_AMOUNT_RE=/(?:rs\.?|inr|₹)\s*[\d,]+(?:\.\d{1,2})?|[\d,]+(?:\.\d{1,2})?\s*(?:rs\.?|inr|₹)/i;
 const UNKNOWN_BANK_HINT_RE=/\b(?:a\/c|ac\b|acct|account|card|debit(?:ed)?|credit(?:ed)?|withdraw(?:n|al)?|atm|upi|imps|neft|rtgs|utr|rrn|ref(?:erence)?|bank|bal(?:ance)?|txn|transaction|spent|refund(?:ed)?)\b/i;
 const UNKNOWN_NOISE_RE=/\b(?:otp|one.?time password|verification code|do not share)\b/i;

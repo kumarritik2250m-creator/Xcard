@@ -1,6 +1,6 @@
 const knownApps=/nbu\.paisa|googlepay|gpay|phonepe|one97\.paytm|paytm|bhim|amazonpay|mobikwik|freecharge|hdfc|sbi|icici|axis|kotak|pnb|unionbank|canarabank|bankofbaroda|bankofindia|\bboi\b|ippb|india.?post|idfc|indusind|federal|idbi|bandhan|yesbank|rblbank|aubank|indianbank|centralbank|ucobank|\biob\b|dbs|hsbc|standardchartered|equitas|ujjivan|kvb|karurvysya|southindianbank|karnataka|tmb|jkb|jkbank|mahabank|bankofmaharashtra|punjabandsind|\bpsb\b|airtel|slice|jupiter|fi\.money|cred|navi|super\.money|bank-sms|messaging|android\.mms|miui\.mms/i;
 const GENERIC_BANK_PKG=/\.(?:bank|banking|fin|finance|upi|pay|wallet|sms|mms)\b|bank-sms|messaging|\.mms\b|\.sms\b/i;
-const EXCLUDED_CHAT_APPS=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\.android|google\.android\.gm|outlook|yahoomail|protonmail|twitter|x\.android|reddit|linkedin|skype|viber|wechat|tencent\.mm|jp\.naver\.line|pinterest|tiktok|musically/i;
+const EXCLUDED_CHAT_APPS=/whatsapp|telegram|instagram|facebook|fb\.orca|fb\.katana|messenger|snapchat|discord|slack|microsoft\.teams|org\.thoughtcrime\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\.android|google\.android\.gm|outlook|yahoomail|protonmail|twitter|^(?:com\.)?x\.android(?:\.|$)|reddit|linkedin|skype|viber|wechat|tencent\.mm|jp\.naver\.line|pinterest|tiktok|musically/i;
 const DLT_HEADER_RE=/^[A-Z]{2}-[A-Z0-9]{4,8}(?:-[A-Z])?$/i;
 export function isExcludedChatApp(pkg=""){const p=String(pkg||"").toLowerCase();return !!p&&EXCLUDED_CHAT_APPS.test(p)}
 export function isSmsSenderHeader(sender=""){return DLT_HEADER_RE.test(String(sender||"").trim())}
@@ -102,13 +102,34 @@ function extractGenericBankName(text=""){
 /** Normalised bank key from any text or DLT SMS header, with safe generic "<Name> Bank" fallback. */
 export function bankKey(text=""){
  const s=String(text||"");
- const m=BANKS.find(([,re])=>re.test(s));
- if(m)return m[0];
+ let bestKey="",bestIndex=Infinity,bestLen=-1;
+ for(const [key,re] of BANKS){
+  const m=re.exec(s);
+  if(m&&(m.index<bestIndex||(m.index===bestIndex&&m[0].length>bestLen))){
+   bestKey=key;bestIndex=m.index;bestLen=m[0].length;
+  }
+ }
+ if(bestKey)return bestKey;
  const g=extractGenericBankName(s);
  if(!g)return "";
  const k=g.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
  if(k&&!BANK_LABELS[k]&&!DYNAMIC_BANK_LABELS.has(k))DYNAMIC_BANK_LABELS.set(k,g);
  return k;
+}
+function resolveBankKey(all="",pkg="",title="",accountHint=""){
+ const fromPkg=pkg?bankKey(pkg):"";
+ if(fromPkg)return fromPkg;
+ const fromTitle=title?bankKey(title):"";
+ if(fromTitle)return fromTitle;
+ if(accountHint&&/^\d{4}$/.test(accountHint)){
+  const idx=String(all||"").indexOf(accountHint);
+  if(idx>0){
+   const before=String(all).slice(Math.max(0,idx-40),idx);
+   const fromAcct=bankKey(before);
+   if(fromAcct)return fromAcct;
+  }
+ }
+ return bankKey(all);
 }
 export function bankDisplayName(key=""){
  const k=String(key||"").toLowerCase();
@@ -253,7 +274,7 @@ export function parsePaymentNotice(n={}) {
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>=0.01&&amount<=MAX_AMOUNT)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
  const accountHint=extractAccountSuffix(all);
- const resolvedBankKey=bankKey(all+" "+pkg);
+ const resolvedBankKey=resolveBankKey(all,pkg,title,accountHint);
  const knownSource=knownApps.test(pkg+" "+title)||GENERIC_BANK_PKG.test(pkg)||isSmsSenderHeader(title)||srcKind==="sms"||srcKind==="gmail";
  // Unknown/abbreviated app packages are accepted ONLY with strong structured bank transaction evidence.
  if(!knownSource&&!(accountHint||ref||resolvedBankKey))return null;

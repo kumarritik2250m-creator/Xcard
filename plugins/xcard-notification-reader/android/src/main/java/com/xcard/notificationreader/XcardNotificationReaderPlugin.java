@@ -98,4 +98,17 @@ public class XcardNotificationReaderPlugin extends Plugin {
    JSObject result=new JSObject();result.put("removed",removed);call.resolve(result);
   }catch(Exception e){call.reject("Unable to acknowledge processed notifications",e);}
  }
+ @PluginMethod public void markAlertDone(PluginCall call){
+  try{
+   String alertKey=call.getString("alertKey","");
+   boolean notifDone=call.getBoolean("notificationDone",false);
+   boolean voiceDone=call.getBoolean("voiceDone",false);
+   Long eventTimeObj=call.getLong("eventTime");
+   long eventTime=eventTimeObj==null?0L:eventTimeObj;
+   if(alertKey!=null && !alertKey.isEmpty() && (notifDone || voiceDone)){
+    XcardNotificationStore.get(getContext()).markAlertChannelDone(alertKey,"",eventTime,notifDone,voiceDone);
+   }
+   JSObject result=new JSObject();result.put("saved",true);call.resolve(result);
+  }catch(Exception e){call.reject("Unable to record alert delivery state",e);}
+ }
 }

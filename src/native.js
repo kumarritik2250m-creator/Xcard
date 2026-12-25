@@ -139,6 +139,7 @@ async function notifyPayment(tx){
     voice:!!prior.voice||tx.nativeVoiceDone===true
   };
   const plan=evaluatePaymentAlertPlan({tx,prefs:notifPrefs,priorStatus:state,alreadyAlerted:false});
+  let didNotify=false,didSpeak=false;
   try{
     if(plan.shouldNotify){
       try{
@@ -156,13 +157,22 @@ async function notifyPayment(tx){
           smallIcon:'ic_stat_xcard'
         }]});
         state.notification=true;
+        didNotify=true;
       }catch(e){console.warn('XCard local payment notification failed',e&&e.message)}
     }
     if(plan.shouldSpeak){
       try{
         const spoke=await speakPayment(tx);
-        if(spoke)state.voice=true;
+        if(spoke){state.voice=true;didSpeak=true}
       }catch(e){console.warn('XCard payment voice failed',e&&e.message)}
+    }
+    if(tx.alertKey&&(didNotify||didSpeak)&&XcardNotificationReader&&typeof XcardNotificationReader.markAlertDone==='function'){
+      XcardNotificationReader.markAlertDone({
+        alertKey:String(tx.alertKey),
+        eventTime:Number(tx.timestamp)||0,
+        notificationDone:didNotify,
+        voiceDone:didSpeak
+      }).catch(()=>{});
     }
     const finalPlan=evaluatePaymentAlertPlan({tx,prefs:notifPrefs,priorStatus:state,alreadyAlerted:false});
     if(finalPlan.shouldMarkAlerted){
@@ -482,8 +492,9 @@ async function runSync(){
   if(syncing||!cloud||!db||!user()||!online)return;
   clearTimeout(retryT);syncing=true;const v=ver;notify();
   try{
-    const a=await syncWholeApp(),t=await syncTransactionsCloud();
+    const a=await syncWholeApp();
     if(a===null)return;                       // passphrase not entered yet: keep changes pending, do not overwrite cloud
+    const t=await syncTransactionsCloud();
     if(a&&t){failures=0;lastErr=null;if(ver===v)LS('xcard.dirty',null);LS('xcard.lastSync',String(Date.now()));if(ver!==v)syncT=setTimeout(runSync,300)}
     else throw lastErr||new Error('sync incomplete');
   }catch(e){
@@ -939,7 +950,8 @@ window.XN={
           items,
           existing:current.transactions||[],
           parse:n=>{
-            const t=parsePaymentText((n.title||'')+' '+(n.text||''),{
+            const t=parsePaymentText(n.text||'',{
+              title:n.title||'',
               packageName:n.packageName,postTime:n.postTime,notificationId:n.eventId||n.queueId,
               source:'notification',sourceApp:n.packageName
             });
@@ -1024,19 +1036,43 @@ window.XN={
   async signOut(){
  if(isDirty()){await runSync();if(isDirty()&&!confirm('Some changes have not been backed up yet. Signing out will remove them from this phone. Sign out anyway?'))return false}
  try{if(gmailState&&gmailState.connected)await gmailApi('gmailDisconnect','POST')}catch(e){console.warn('Gmail disconnect during sign-out failed',e.message)}
+ clearTimeout(gmailT);gmailT=null;gmailBusy=false;
  gmailState={connected:false,initialComplete:false};
  LS('xcard.dirty',null);LS('xcard.lastSync',null);failures=0;booted=false;
  vkey=null;vsalt=null;vcheck=null;
+ resetAlertState();
  try{await FirebaseAuthentication.signOut()}catch(e){}
  try{await signOut(auth)}catch(e){}
  localStorage.removeItem('xcard.auth.uid');
  if(A().reset)A().reset();
  await login();
  const fresh=auth.currentUser;
- if(fresh){localStorage.setItem('xcard.auth.uid',fresh.uid);try{await loadWholeApp();booted=true}catch(e){}}
+ if(fresh){
+  localStorage.setItem('xcard.auth.uid',fresh.uid);
+  await bootCloud();
+  primeAlertedPayments();
+  await window.XN.syncPaymentNotifications();
+  if(online&&Capacitor.isNativePlatform()){
+   try{await refreshGmailStatus({sync:true})}catch(e){console.warn('XCard Gmail background sync deferred',e&&e.message)}
+   gmailTick();
+  }
+ }
  return true;
 }
 };
+
+function resetAlertState(){
+ alertedTxIds=new Set();
+ alertedIds=new Set();
+ alertStatus={};
+ alertInFlight=new Set();
+ alertBaseline=null;
+ notificationsPrimed=false;
+ LS(ALERTED_KEY,null);
+ LS(ALERTED_IDS_KEY,null);
+ LS(ALERT_BASELINE_KEY,null);
+ LS(ALERT_STATUS_KEY,null);
+}
 
 // ---- local at-rest protection: card numbers, CVV, account numbers and extra fields are stored encrypted with a hardware-backed Keystore key
 let secOn=LS('xcard.sec.on')==='1',hydrated=!secOn,sealQ=Promise.resolve();
@@ -1101,7 +1137,7 @@ async function start(){
   let u=await new Promise(r=>{const un=onAuthStateChanged(auth,x=>{un();r(x)})});
   if(!u){if(!online)return;u=await login()}   // offline without a saved session: keep working locally
   const previousUid=localStorage.getItem('xcard.auth.uid');
-  if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null)}   // account isolation
+  if(previousUid&&previousUid!==u.uid){if(A().reset)A().reset();LS('xcard.dirty',null);LS('xcard.lastSync',null);resetAlertState()}   // account isolation
   localStorage.setItem('xcard.auth.uid',u.uid);
   await bootCloud();
   await window.XN.requestStartupPermissions();

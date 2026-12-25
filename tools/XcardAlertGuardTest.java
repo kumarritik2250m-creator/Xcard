@@ -133,6 +133,15 @@ public class XcardAlertGuardTest {
             !XcardAlertGuard.isCrossSourceMatch(
                 "app", "income", 100L, "Kotak Mahindra Bank", "6548", "TEST SENDER", "", now,
                 "sms", "income", 100L, "Kotak Mahindra Bank", "6548", "TEST SENDER", "", now + 5L * 60_000L));
+        check("Banking apps ending in x.android are NOT excluded",
+            !XcardAlertGuard.isExcludedChatApp("com.amex.android")
+                && !XcardAlertGuard.isExcludedChatApp("com.kotak.max.android")
+                && !XcardAlertGuard.isExcludedChatApp("com.axis.flex.android")
+                && !XcardAlertGuard.isExcludedChatApp("com.hdfcbank.x.android"));
+        check("X/Twitter Android packages remain excluded",
+            XcardAlertGuard.isExcludedChatApp("com.x.android")
+                && XcardAlertGuard.isExcludedChatApp("x.android")
+                && XcardAlertGuard.isExcludedChatApp("com.twitter.android"));
 
         System.out.println("\nRESULT: " + passed + " passed, " + failed + " failed.");
         if (failed > 0) System.exit(1);

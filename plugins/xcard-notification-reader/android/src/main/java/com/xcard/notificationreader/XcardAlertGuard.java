@@ -19,7 +19,7 @@ final class XcardAlertGuard {
     private XcardAlertGuard() {}
 
     private static final java.util.regex.Pattern EXCLUDED_CHAT_APPS = java.util.regex.Pattern.compile(
-        "whatsapp|telegram|instagram|facebook|fb\\.orca|fb\\.katana|messenger|snapchat|discord|slack|microsoft\\.teams|org\\.thoughtcrime\\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\\.android|google\\.android\\.gm|outlook|yahoomail|protonmail|twitter|x\\.android|reddit|linkedin|skype|viber|wechat|tencent\\.mm|jp\\.naver\\.line|pinterest|tiktok|musically",
+        "whatsapp|telegram|instagram|facebook|fb\\.orca|fb\\.katana|messenger|snapchat|discord|slack|microsoft\\.teams|org\\.thoughtcrime\\.securesms|signal|chrome|firefox|opera|brave|emmx|youtube|gm\\.android|google\\.android\\.gm|outlook|yahoomail|protonmail|twitter|^(?:com\\.)?x\\.android(?:\\.|$)|reddit|linkedin|skype|viber|wechat|tencent\\.mm|jp\\.naver\\.line|pinterest|tiktok|musically",
         java.util.regex.Pattern.CASE_INSENSITIVE
     );
     private static final java.util.regex.Pattern DLT_HEADER = java.util.regex.Pattern.compile(

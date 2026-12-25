@@ -164,14 +164,16 @@ public class XcardNotificationListener extends NotificationListenerService {
    pendingSpeechKeys.clear();
   }
   XcardNotificationStore store=XcardNotificationStore.get(getApplicationContext());
-  for(PendingSpeech p:items){
-   // Re-check durable ledger (exact + cross-source) so a concurrent alert or reconnect can never double-speak.
-   if(p.alertKey!=null && !p.alertKey.isEmpty() && store.getAlertDoneState(p.alertKey)[1])continue;
-   if(p.payment!=null && store.findCrossSourceDoneState(p.channel,p.payment,p.eventTime)[1])continue;
-   boolean spoke=speakNow(p.eventId,p.text,p.lang);
-   if(spoke){
-    store.markAlertChannelDone(p.alertKey,p.contentKey,p.eventTime,false,true,p.channel,p.payment);
-    store.mergeNativeDoneFlags(p.eventId,false,true);
+  synchronized(ALERT_DISPATCH_LOCK){
+   for(PendingSpeech p:items){
+    // Re-check durable ledger (exact + cross-source) so a concurrent alert, JS alert, or reconnect can never double-speak.
+    if(p.alertKey!=null && !p.alertKey.isEmpty() && store.getAlertDoneState(p.alertKey)[1])continue;
+    if(p.payment!=null && store.findCrossSourceDoneState(p.channel,p.payment,p.eventTime)[1])continue;
+    boolean spoke=speakNow(p.eventId,p.text,p.lang);
+    if(spoke){
+     store.markAlertChannelDone(p.alertKey,p.contentKey,p.eventTime,false,true,p.channel,p.payment);
+     store.mergeNativeDoneFlags(p.eventId,false,true);
+    }
    }
   }
  }

@@ -40,6 +40,7 @@ jobs:
           # Force AGP's debug variant to use the Firebase-registered keystore.
           # Merely copying debug.keystore is not sufficient on all AGP versions.
           python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path("android/app/build.gradle")
           s = p.read_text()
@@ -57,7 +58,7 @@ jobs:
               buildTypes {""",
                   1,
               )
-          if "debug { signingConfig signingConfigs.debug }" not in s:
+          if not re.search(r"debug\s*\{\s*signingConfig\s+signingConfigs\.debug\s*\}", s):
               s = s.replace(
                   "    buildTypes {",
                   "    buildTypes {\n        debug { signingConfig signingConfigs.debug }",
@@ -72,17 +73,16 @@ jobs:
           root = Path("android/build.gradle")
           root_text = root.read_text()
           if "com.google.gms:google-services" not in root_text:
-              import re
-              match = re.search(r"(?m)^\\s*dependencies\\s*\\{", root_text)
+              match = re.search(r"(?m)^\s*dependencies\s*\{", root_text)
               if not match:
                   raise SystemExit("Could not find root Android buildscript dependencies block")
-              root_text = root_text[:match.end()] + '\\n        classpath "com.google.gms:google-services:4.4.4"' + root_text[match.end():]
+              root_text = root_text[:match.end()] + '\n        classpath "com.google.gms:google-services:4.4.4"' + root_text[match.end():]
               root.write_text(root_text)
 
           app = Path("android/app/build.gradle")
           app_text = app.read_text()
           if "com.google.gms.google-services" not in app_text:
-              app.write_text(app_text.rstrip() + '\\n\\napply plugin: "com.google.gms.google-services"\\n')
+              app.write_text(app_text.rstrip() + '\n\napply plugin: "com.google.gms.google-services"\n')
           PY
       - name: Build APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
