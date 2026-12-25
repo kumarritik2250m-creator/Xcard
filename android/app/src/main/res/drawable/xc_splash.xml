@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dim X, same size and position as the first frame of the opening animation in index.html -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="776" android:viewportHeight="776">
+    <group android:translateX="132" android:translateY="132">
+        <path android:fillColor="#2B2B2B" android:pathData="M111 112h99l251 288H359z" />
+        <path android:fillColor="#2B2B2B" android:pathData="M360 112h101L211 400H110z" />
+    </group>
+</vector>

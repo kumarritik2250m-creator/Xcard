@@ -2,6 +2,7 @@
   "appId": "com.xcard.app",
   "appName": "Xcard",
   "webDir": "dist",
+  "backgroundColor": "#000000",
   "server": {
     "androidScheme": "https"
   },
