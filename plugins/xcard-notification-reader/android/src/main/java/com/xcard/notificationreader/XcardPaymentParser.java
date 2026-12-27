@@ -74,7 +74,7 @@ final class XcardPaymentParser {
     private static final String[][] BANK_NAMES = new String[][]{
         {"hdfc", "HDFC Bank"}, {"hdfcbk", "HDFC Bank"},
         {"icici", "ICICI Bank"}, {"icicib", "ICICI Bank"},
-        {"state bank", "State Bank of India"}, {"sbi", "State Bank of India"},
+        {"state bank of india", "State Bank of India"}, {"state bank", "State Bank of India"}, {"sbi", "State Bank of India"},
         {"sbiinb", "State Bank of India"}, {"sbipsg", "State Bank of India"}, {"sbisms", "State Bank of India"},
         {"axis", "Axis Bank"}, {"axisbk", "Axis Bank"},
         {"kotak", "Kotak Mahindra Bank"}, {"kotakb", "Kotak Mahindra Bank"}, {"kotakm", "Kotak Mahindra Bank"},
@@ -133,24 +133,91 @@ final class XcardPaymentParser {
         Pattern.CASE_INSENSITIVE
     );
 
+    private static final Pattern ACCOUNT_SUMMARY_MESSAGE = Pattern.compile(
+        "(?:\\b(?:monthly|daily|weekly|yearly|annual|quarterly|fortnightly|periodic|recent|yesterday'?s?|today'?s?|this\\s+(?:month|week|year)'?s?)\\s+(?:a/c|\\bac\\b|a\\.c\\.?|acct|account|card|bank|txn|transaction|spending|expense|credit|debit|payment|financial)?\\s*(?:activity|summary|summaries|report|digest|overview|recap|history|totals?|snapshot)\\b|" +
+        "\\b(?:a/c|\\bac\\b|acct|account)\\s+activity\\b|" +
+        "\\bactivity\\s+so\\s+far\\b|" +
+        "\\bsummary\\s+so\\s+far\\b|" +
+        "\\btransaction\\s+(?:history\\s+)?(?:digest|summary|report|recap)\\b|" +
+        "\\bspending\\s+(?:summary|report|breakdown|digest|analysis|recap|update|tracker)\\b|" +
+        "\\bcategory\\s+(?:report|summary|breakdown|spend)\\b|" +
+        "\\btotal\\s+(?:amount\\s+)?(?:credited|debited|credits?|debits?|inflow|outflow)\\s*(?:so\\s+far|this\\s+(?:month|week|year)|today|yesterday|for\\b|[:\\-–—]|(?:is|was)\\b)|" +
+        "\\b(?:credits?|debits?)\\s+so\\s+far\\b|" +
+        "\\b(?:credit|debit)\\s+summary\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern STATEMENT_BILL_MESSAGE = Pattern.compile(
+        "(?:\\b(?:e-?statement|card\\s+statement|account\\s+statement|monthly\\s+statement|billing\\s+summary|bill\\s+summary|statement\\s+summary)\\b|" +
+        "\\bstatement\\s+(?:is\\s+ready|generated|has\\s+been\\s+generated|will\\s+be\\s+generated|attached|for\\s+the\\s+month|period)\\b|" +
+        "\\bbill\\s+(?:generated|is\\s+ready|for\\s+the\\s+month|amount\\s+is)\\b|" +
+        "\\b(?:total|minimum|min\\.?)\\s+(?:amount\\s+)?due\\b|" +
+        "\\bpayment\\s+due\\s+(?:date|on|by)\\b|" +
+        "\\bdue\\s+(?:date|on|by)\\b|" +
+        "\\bpayment\\s+reminder\\b|" +
+        "\\bpay\\s+now\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern HARD_BILL_ALERT = Pattern.compile(
+        "(?:\\b(?:billing\\s+summary|bill\\s+summary|statement\\s+summary)\\b|" +
+        "\\b(?:total|minimum|min\\.?)\\s+(?:amount\\s+)?due\\b|" +
+        "\\bpayment\\s+due\\s+(?:date|on|by)\\b|" +
+        "\\bdue\\s+(?:date|on|by)\\b|" +
+        "\\bpayment\\s+reminder\\b|" +
+        "\\bpay\\s+now\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern LIMIT_STATUS_MESSAGE = Pattern.compile(
+        "(?:\\b(?:credit|debit|spending|transaction|txn|daily|card|withdrawal|upi)\\s+limit\\b(?:\\s+(?:is|was|has\\s+been|alert|update|updated|revised|increased|decreased|changed|set|reached|exceeded|available|remaining|enhancement|offer|upgrade))?|" +
+        "\\b(?:available|avl\\.?)\\s+(?:credit\\s+)?limit\\b|" +
+        "\\bupgrade\\s+(?:your\\s+)?(?:[a-z]+\\s+){0,3}limit\\b|" +
+        "\\beligib(?:le|ility)\\s+(?:for|to)\\b|" +
+        "\\bpre-?approved\\b|" +
+        "\\b(?:account|a/c|card)\\s+(?:status|blocked|frozen|unfrozen|dormant|suspended|closed|deactivated|dispatched|delivered|renewed|expiring|expired|verified|kyc)\\b|" +
+        "\\bkyc\\s+(?:pending|due|expired|required|reminder|update|verification|status|alert)\\b|" +
+        "\\b(?:upi\\s+|atm\\s+|card\\s+)?pin\\s+(?:changed|set|reset|generated|updated)\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern HARD_STATUS_ALERT = Pattern.compile(
+        "(?:\\b(?:credit|debit|spending|transaction|txn|daily|card|withdrawal|upi)\\s+limit\\b.{0,24}\\b(?:increased|decreased|revised|changed|set|reached|exceeded|enhancement|offer|upgrade)\\b|" +
+        "\\bupgrade\\s+(?:your\\s+)?(?:[a-z]+\\s+){0,3}limit\\b|" +
+        "\\beligib(?:le|ility)\\s+(?:for|to)\\b|" +
+        "\\bpre-?approved\\b|" +
+        "\\b(?:account|a/c|card)\\s+(?:status|blocked|frozen|unfrozen|dormant|suspended|closed|deactivated|dispatched|delivered|renewed|expiring|expired|verified|kyc)\\b|" +
+        "\\bkyc\\s+(?:pending|due|expired|required|reminder|update|verification|status|alert)\\b|" +
+        "\\b(?:upi\\s+|atm\\s+|card\\s+)?pin\\s+(?:changed|set|reset|generated|updated)\\b)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern BALANCE_ONLY_MESSAGE = Pattern.compile(
+        "(?:\\b(?:available|avl\\.?|current|closing|opening|updated|total|ledger|clear|net|your\\s+a/c|account|a/c)\\s+bal(?:ance)?\\b|" +
+        "\\bbal(?:ance)?\\s*(?:is|as\\s+on|of|:)\\s*(?:rs\\.?|inr|₹))",
+        Pattern.CASE_INSENSITIVE
+    );
+
     private static final Pattern HARD_REJECT = Pattern.compile(
         "(?:\\bwill\\s+be\\s+debited\\b|\\b(?:pending|failed|declined|" +
-        "unsuccessful|scheduled)\\b|could not be paid|" +
-        "payment not completed|transaction not completed|" +
-        "\\b(?:requested|request from|collect request)\\b|" +
-        "\\b(?:otp|one.?time password|verification code)\\b|" +
-        "\\b(?:due date|minimum due|pay now|payment reminder|" +
-        "statement is ready)\\b|mandate (?:request|created|registered))",
+        "unsuccessful|scheduled|initiated|processing|in\\s+progress|being\\s+processed|" +
+        "cancelled|canceled|rejected|timed\\s+out|not\\s+completed|not\\s+debited|" +
+        "not\\s+credited|not\\s+processed)\\b|could\\s+not\\s+be\\s+(?:paid|completed|processed)|" +
+        "payment\\s+not\\s+completed|transaction\\s+not\\s+completed|" +
+        "\\b(?:requested|request\\s+from|collect\\s+request|payment\\s+request|money\\s+request)\\b|" +
+        "\\b(?:otp|one.?time\\s+password|verification\\s+code|do\\s+not\\s+share)\\b|" +
+        "\\bmandate\\s+(?:request|created|registered|paused|cancelled|canceled|revoked)\\b|" +
+        "\\bpay\\s+now\\b)",
         Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern PROMO = Pattern.compile(
-        "special offer|limited.?time offer|limited period|coupon|voucher|reward offer|" +
+        "special offer|limited.?time offer|limited period|coupon|voucher|scratch\\s*card|reward offer|" +
         "cashback offer|cashback (?:of )?up ?to|assured cashback|instant cashback|" +
         "extra cashback|bonus cashback|" +
         "flat (?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s*(?:cashback|off|discount|bonus|reward)|" +
         "(?:flat|up ?to)\\s+\\d{1,3}%\\s*(?:off|cashback|discount)|" +
-        "(?:get|earn|win|enjoy|unlock|grab|avail)\\s+(?:(?:assured|flat|extra|instant|exciting)\\s+)?(?:up ?to\\s+)?(?:₹|rs\\.?|inr)?\\s*[\\d,.]*\\s*(?:cashback|rewards?|bonus|discount|off)\\b|" +
+        "(?:get|earn|win|enjoy|unlock|grab|avail|save)\\s+(?:(?:assured|flat|extra|instant|exciting)\\s+)?(?:up ?to\\s+)?(?:₹|rs\\.?|inr)?\\s*[\\d,.]*\\s*(?:cashback|rewards?|bonus|discount|off)\\b|" +
         "get up ?to\\s*(?:₹|rs\\.?|inr)\\s*[\\d,]+|" +
         "up ?to\\s*(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s*(?:cashback|off|discount|bonus|reward)|" +
         "(?:transaction|payment|order|cart|reward|cashback)\\s+is\\s+waiting|" +
@@ -159,7 +226,8 @@ final class XcardPaymentParser {
         "pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|" +
         "shop now|apply now|win (?:a|up to)|discount code|promo ?code|use code\\b|" +
         "exclusive deal|t\\s*&\\s*c\\s*apply|terms\\s+(?:&|and)\\s+conditions\\s+apply|" +
-        "applicable\\s+t\\s*&\\s*c|offer\\s+(?:valid|expires|ends)|hurry\\b|don'?t\\s+miss\\b",
+        "applicable\\s+t\\s*&\\s*c|offer\\s+(?:valid|expires|ends)|hurry\\b|don'?t\\s+miss\\b|" +
+        "you\\s+could\\s+save\\b|you\\s+saved\\b",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -168,11 +236,106 @@ final class XcardPaymentParser {
         "\\b(?:paid|payment)\\b.{0,45}\\b(?:successful|completed)\\b|" +
         "\\bpaid\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?to\\b|" +
         "\\bpayment\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?(?:done|made|sent\\s+)?to\\s+(?!get\\b|earn\\b|win\\b|enjoy\\b|claim\\b|avail\\b|unlock\\b|save\\b|grab\\b|pay\\b|add\\b|top\\b|make\\b|view\\b|check\\b|know\\b|apply\\b|redeem\\b|complete\\b|finish\\b|use\\b|activate\\b|start\\b|continue\\b)|" +
-        "\\b(?:money|payment) received\\b|" +
-        "\\breceived (?:₹|rs\\.?|inr)|\\bdeposited\\b|" +
-        "\\bwithdrawn from\\b|\\b(?:atm|cash)\\s+withdrawal\\b|\\brefund(?:ed)?\\b)",
+        "\\b(?:money|payment|cashback|credit)\\s+received\\b|" +
+        "\\breceived\\s+(?:₹|rs\\.?|inr)|\\b(?:sent|paid)\\s+you\\b|\\bdeposited\\b|\\bcash\\s+deposit\\s+of\\b|" +
+        "\\bwithdrawn\\s+from\\b|\\b(?:atm|cash)\\s+withdrawal\\b|\\brefund(?:ed)?\\b|\\breversed\\b|" +
+        "\\bspent\\s+(?:on|at|using)\\b|\\bautopay\\s+debit\\s+of\\b|\\bdebit\\s+of\\s+(?:₹|rs\\.?|inr))",
         Pattern.CASE_INSENSITIVE
     );
+
+    private static final Pattern INDIVIDUAL_EVENT_EVIDENCE = Pattern.compile(
+        "(?:\\b(?:credited|deposited|refunded|reversed)\\s+(?:to|in|into|with|by)\\b|" +
+        "\\b(?:a/c|\\bac\\b|a\\.c\\.?|acct|account|card|wallet)\\b.{0,30}\\b(?:has\\s+been|is|was)?\\s*(?:credited|debited|refunded|reversed)\\b|" +
+        "\\b(?:debited|deducted|withdrawn)\\s+(?:from|by|with|for|towards|as|a/c|\\bac\\b|a\\.c\\.?|acct|account|card)\\b|" +
+        "\\b(?:debit|credit)\\s+(?:rs\\.?|inr|₹)\\s*[\\d,]+|" +
+        "\\b(?:debit|autopay\\s+debit|cash\\s+deposit|deposit|refund|interest|cashback)\\s+of\\s+(?:₹|rs\\.?|inr)\\s*[\\d,]+|" +
+        "\\bhas\\s+sent\\s+(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+to\\s+your\\b|" +
+        "\\b(?:received|credited)\\s+(?:₹|rs\\.?|inr)\\s*[\\d,]+|" +
+        "\\b(?:money|payment|cashback|credit)\\s+received\\b|" +
+        "\\b(?:sent|paid)\\s+you\\b|" +
+        "\\b(?:paid|payment)\\b.{0,45}\\b(?:successful|completed)\\b|" +
+        "\\bpaid\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?to\\b|" +
+        "\\bpayment\\s+(?:(?:of\\s+)?(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+)?(?:done|made|sent\\s+)?to\\s+(?!get\\b|earn\\b|win\\b|enjoy\\b|claim\\b|avail\\b|unlock\\b|save\\b|grab\\b|pay\\b|add\\b|top\\b|make\\b|view\\b|check\\b|know\\b|apply\\b|redeem\\b|complete\\b|finish\\b|use\\b|activate\\b|start\\b|continue\\b)|" +
+        "\\b(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+(?:sent|transferred)\\s+to\\b|" +
+        "\\b(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+(?:credited|debited|paid|received|withdrawn|deposited|refunded|reversed|spent)\\b|" +
+        "\\b[\\d,]+(?:\\.\\d{1,2})?\\s*(?:rs\\.?|inr|₹)\\s+(?:credited|debited|paid|received|withdrawn|deposited|refunded|reversed|spent)\\b|" +
+        "\\b(?:atm|cash)\\s+withdrawal\\b|\\bspent\\s+(?:on|at|using)\\b|\\bpurchase\\s+(?:of|at|on|for)\\b|" +
+        "\\b(?:credited|debited)\\s+as\\b|\\b(?:credited|debited)\\s+(?:₹|rs\\.?|inr))",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final String AMT_UNIT = "(?:(?:rs\\.?|inr|₹)\\s*[\\d,]+(?:\\.\\d{1,2})?|[\\d,]+(?:\\.\\d{1,2})?\\s*(?:rs\\.?|inr|₹))";
+
+    private static final Pattern DUAL_CREDIT_THEN_DEBIT = Pattern.compile(
+        "(?:" + AMT_UNIT + "\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:credited|received)|(?:total\\s+)?credit(?:ed|s)?\\s*[:\\-–—]?\\s*" + AMT_UNIT + ")"
+        + "[\\s\\S]{0,60}?(?:&|\\band\\b|[,;|/\\n])[\\s\\S]{0,40}?"
+        + "(?:" + AMT_UNIT + "\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:debited|spent|withdrawn)|(?:total\\s+)?debit(?:ed|s)?\\s*[:\\-–—]?\\s*" + AMT_UNIT + ")",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern DUAL_DEBIT_THEN_CREDIT = Pattern.compile(
+        "(?:" + AMT_UNIT + "\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:debited|spent|withdrawn)|(?:total\\s+)?debit(?:ed|s)?\\s*[:\\-–—]?\\s*" + AMT_UNIT + ")"
+        + "[\\s\\S]{0,60}?(?:&|\\band\\b|[,;|/\\n])[\\s\\S]{0,40}?"
+        + "(?:" + AMT_UNIT + "\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:credited|received)|(?:total\\s+)?credit(?:ed|s)?\\s*[:\\-–—]?\\s*" + AMT_UNIT + ")",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern PRIOR_TX_NOTE = Pattern.compile(
+        "\\b(?:previous|prev\\.?|last|earlier)\\s+(?:debit|credit|txn|transaction)\\b",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern AFTER_ACCOUNT_BANK_LINK = Pattern.compile(
+        "^\\s*(?:of|with|in)\\s+([^.,;|\\n]{3,24})",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    static boolean isDualSummaryMessage(String text) {
+        if (text == null || text.isEmpty()) return false;
+        if (PRIOR_TX_NOTE.matcher(text).find()) return false;
+        return DUAL_CREDIT_THEN_DEBIT.matcher(text).find()
+            || DUAL_DEBIT_THEN_CREDIT.matcher(text).find();
+    }
+
+    private static boolean isTrailingFooterAfterEvent(String text, Pattern footerPattern) {
+        Matcher ev = INDIVIDUAL_EVENT_EVIDENCE.matcher(text);
+        if (!ev.find()) return false;
+        Matcher fm = footerPattern.matcher(text);
+        return fm.find() && fm.start() > ev.start();
+    }
+
+    private static boolean isBlockingStatementOrBill(String text) {
+        if (!STATEMENT_BILL_MESSAGE.matcher(text).find()) return false;
+        if (HARD_BILL_ALERT.matcher(text).find()) return true;
+        return !isTrailingFooterAfterEvent(text, STATEMENT_BILL_MESSAGE);
+    }
+
+    private static boolean isBlockingLimitOrStatus(String text) {
+        if (!LIMIT_STATUS_MESSAGE.matcher(text).find()) return false;
+        if (HARD_STATUS_ALERT.matcher(text).find()) return true;
+        return !isTrailingFooterAfterEvent(text, LIMIT_STATUS_MESSAGE);
+    }
+
+    static boolean isSummaryOrInfoHeader(String text) {
+        if (text == null || text.isEmpty()) return false;
+        return ACCOUNT_SUMMARY_MESSAGE.matcher(text).find()
+            || isDualSummaryMessage(text)
+            || isBlockingStatementOrBill(text)
+            || isBlockingLimitOrStatus(text);
+    }
+
+    static boolean isNonTransaction(String text) {
+        if (text == null || text.trim().isEmpty()) return true;
+        if (HARD_REJECT.matcher(text).find()) return true;
+        if (isSummaryOrInfoHeader(text)) return true;
+        if (BALANCE_ONLY_MESSAGE.matcher(text).find() && !INDIVIDUAL_EVENT_EVIDENCE.matcher(text).find()) return true;
+        if (PROMOTIONAL_MESSAGE_MATCH(text) && !COMPLETED.matcher(text).find()) return true;
+        return false;
+    }
+
+    private static boolean PROMOTIONAL_MESSAGE_MATCH(String text) {
+        return PROMO.matcher(text).find();
+    }
 
     private static final Pattern USER_CREDIT_PHRASE = Pattern.compile(
         "\\bhas\\s+sent\\s+(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?\\s+to\\s+your\\s+(?:bank\\s+)?account|" +
@@ -183,7 +346,7 @@ final class XcardPaymentParser {
         "\\bdeposit\\s+of\\s+(?:₹|rs\\.?|inr)\\s*[\\d,]+(?:\\.\\d{1,2})?.*\\b(?:in|into|to)\\s+(?:your\\s+)?(?:[a-z]+\\s+){0,3}(?:a/c|\\bac\\b|acct|account)|" +
         "\\b(?:money|payment|credit)\\s+received\\b|" +
         "\\b(?:sent|paid)\\s+you\\b|" +
-        "\\brefund(?:ed)?\\s+(?:to|in|into)\\s+your\\b",
+        "\\b(?:refund(?:ed)?|reversed)\\s+(?:to|in|into)\\s+your\\b",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -202,7 +365,7 @@ final class XcardPaymentParser {
         "\\bhas sent\\s+(?:₹|rs\\.?|inr)\\s?[\\d,]+(?:\\.\\d{1,2})?\\s+to your bank account|" +
         "credited (?:to|in|into|with)|credit received|money received|" +
         "(?:you(?:'ve| have)? )?received|sent you|paid you|" +
-        "deposited|refund(?:ed)?|cashback (?:received|credited)",
+        "deposited|refund(?:ed)?|reversed|cashback (?:received|credited)",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -224,10 +387,8 @@ final class XcardPaymentParser {
         String all = ((title == null ? "" : title) + " " +
                       (body == null ? "" : body)).trim();
 
-        if (all.isEmpty() || HARD_REJECT.matcher(all).find()) return null;
-
-        if (PROMO.matcher(all).find() &&
-            !COMPLETED.matcher(all).find()) return null;
+        if (all.isEmpty() || isNonTransaction(all)) return null;
+        if (!INDIVIDUAL_EVENT_EVIDENCE.matcher(all).find()) return null;
 
         // Match the canonical JS amount priority:
         // currency-before-amount first, then amount-before-currency.
@@ -343,7 +504,80 @@ final class XcardPaymentParser {
         return sm.find() ? sm.group(1) : "";
     }
 
+    private static String extractBankNameLast(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        String bestName = "";
+        int bestEnd = -1;
+        int bestLen = -1;
+        for (String[] entry : BANK_NAMES) {
+            String token = entry[0];
+            if (token.length() <= 6 && !token.contains(" ")) {
+                Matcher m = Pattern.compile("\\b" + Pattern.quote(token) + "\\b").matcher(lower);
+                while (m.find()) {
+                    if (m.end() > bestEnd || (m.end() == bestEnd && m.group().length() > bestLen)) {
+                        bestName = entry[1];
+                        bestEnd = m.end();
+                        bestLen = m.group().length();
+                    }
+                }
+            } else {
+                int idx = lower.lastIndexOf(token);
+                while (idx >= 0 && "bank of india".equals(token) && idx >= 6 && "state ".equals(lower.substring(idx - 6, idx))) {
+                    idx = idx > 0 ? lower.lastIndexOf(token, idx - 1) : -1;
+                }
+                if (idx >= 0) {
+                    int end = idx + token.length();
+                    if (end > bestEnd || (end == bestEnd && token.length() > bestLen)) {
+                        bestName = entry[1];
+                        bestEnd = end;
+                        bestLen = token.length();
+                    }
+                }
+            }
+        }
+        if (!bestName.isEmpty()) return bestName;
+        Matcher gm = GENERIC_BANK_NAME.matcher(text.replaceAll("\\s+", " "));
+        String lastGeneric = "";
+        while (gm.find()) {
+            String raw = gm.group(1).trim().replaceFirst("^(?i)(?:from|to|via|at|in|on|your|my|our|the|of|a|an)\\s+", "").trim();
+            if (raw.length() >= 6 && !BAD_GENERIC_BANK.matcher(raw).find()) {
+                lastGeneric = raw;
+            }
+        }
+        return lastGeneric;
+    }
+
+    private static String extractBankNameNearAccount(String all, String accountHint) {
+        if (accountHint == null || accountHint.length() != 4) return "";
+        int from = 0;
+        while (from < all.length()) {
+            int idx = all.indexOf(accountHint, from);
+            if (idx < 0) break;
+            int start = Math.max(0, idx - 72);
+            String before = all.substring(start, idx);
+            if (start > 0) {
+                int ws = before.indexOf(' ');
+                if (ws > 0 && ws < 20) before = before.substring(ws + 1);
+            }
+            String fromBefore = extractBankNameLast(before);
+            if (!fromBefore.isEmpty()) return fromBefore;
+            int afterStart = idx + accountHint.length();
+            if (afterStart < all.length()) {
+                String after = all.substring(afterStart, Math.min(all.length(), afterStart + 28));
+                Matcher link = AFTER_ACCOUNT_BANK_LINK.matcher(after);
+                if (link.find()) {
+                    String fromAfter = extractBankName(link.group(1));
+                    if (!fromAfter.isEmpty()) return fromAfter;
+                }
+            }
+            from = afterStart;
+        }
+        return "";
+    }
+
     private static String extractBankName(String pkg, String title, String all, String accountHint) {
+        String fromAcct = extractBankNameNearAccount(all, accountHint);
+        if (!fromAcct.isEmpty()) return fromAcct;
         if (pkg != null && !pkg.isEmpty()) {
             String fromPkg = extractBankName(pkg);
             if (!fromPkg.isEmpty()) return fromPkg;
@@ -352,14 +586,7 @@ final class XcardPaymentParser {
             String fromTitle = extractBankName(title);
             if (!fromTitle.isEmpty()) return fromTitle;
         }
-        if (accountHint != null && accountHint.length() == 4) {
-            int idx = all.indexOf(accountHint);
-            if (idx > 0) {
-                String before = all.substring(Math.max(0, idx - 40), idx);
-                String fromAcct = extractBankName(before);
-                if (!fromAcct.isEmpty()) return fromAcct;
-            }
-        }
+        if (accountHint != null && accountHint.length() == 4) return "";
         return extractBankName(all);
     }
 

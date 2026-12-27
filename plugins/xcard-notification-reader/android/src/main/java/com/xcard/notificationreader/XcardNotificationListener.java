@@ -244,8 +244,25 @@ public class XcardNotificationListener extends NotificationListenerService {
   }
 
   // 2) InboxStyle: inspect each line individually so an ordinary SMS never concatenates with an older bank SMS line.
+  // Also guard against multi-line account summary/statement digests without dropping unrelated genuine SMS lines.
   CharSequence[] lines=b.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
   if(lines!=null && lines.length>0){
+   if(XcardPaymentParser.isSummaryOrInfoHeader(baseTitle)){
+    return out;
+   }
+   StringBuilder wholeInbox=new StringBuilder(baseTitle);
+   for(CharSequence line:lines){
+    if(line!=null)wholeInbox.append('\n').append(line);
+   }
+   if(XcardPaymentParser.isDualSummaryMessage(wholeInbox.toString())){
+    boolean hasSummaryHeader=false;
+    for(CharSequence line:lines){
+     if(line!=null && XcardPaymentParser.isSummaryOrInfoHeader(line.toString())){
+      hasSummaryHeader=true;break;
+     }
+    }
+    if(hasSummaryHeader)return out;
+   }
    for(CharSequence line:lines){
     String lineStr=line==null?"":line.toString().trim();
     if(!lineStr.isEmpty()){
@@ -300,8 +317,8 @@ public class XcardNotificationListener extends NotificationListenerService {
     if(!hasStrongEvidence)continue;
    }
 
-   // Ordinary SMS/messages without any payment hint must NEVER trigger queue inserts, JS scans, or alerts.
-   if(payment==null && !PAYMENT_HINT_PATTERN.matcher(combined).find())continue;
+   // Ordinary SMS/messages without any payment hint, or rejected summary/status/info messages, must NEVER trigger queue inserts, JS scans, or alerts.
+   if(payment==null && (XcardPaymentParser.isNonTransaction(combined) || !PAYMENT_HINT_PATTERN.matcher(combined).find()))continue;
 
    try{
     long effectiveTime=cand.eventTime>0L?cand.eventTime:postTime;

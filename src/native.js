@@ -15,7 +15,7 @@ import {getFirestore,doc,setDoc,getDoc,serverTimestamp} from 'firebase/firestore
 import {firebaseConfig} from './firebase-config.js';
 import {seal as sealVault,open,newSalt,makeKey,sealWith,openWith,exportKey,importKey} from './vault.js';
 import {XcardNotificationReader} from '@xcard/notification-reader';
-import {parsePaymentText,mergeTransactions,matchesSavedAccount,transactionHash} from './payment-engine.js';
+import {parsePaymentText,mergeTransactions,matchesSavedAccount,resolveSavedAccount,transactionHash} from './payment-engine.js';
 import * as XLedger from './ledger.js';
 window.XLedger=XLedger;
 if(window.XApp&&window.XApp.rerender)window.XApp.rerender();
@@ -324,12 +324,35 @@ async function testPaymentNotification(){
 
 function attachSavedAccount(tx,state=A().get()){
  const uid=auth&&auth.currentUser&&auth.currentUser.uid;if(uid)tx.tx_hash=transactionHash(uid,tx);
- if(!tx||!tx.accountHint)return tx;
- const suffix=String(tx.accountHint).slice(-4);
- const bank=(state.banks||[]).find(x=>String(x.last4||x.acc||'').replace(/\D/g,'').slice(-4)===suffix);
- if(bank){tx.account=bank.bank+' •••• '+suffix;tx.bankName=tx.bankName||bank.bank;if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}return tx}
- const card=(state.cards||[]).find(x=>String(x.last4||x.num||'').replace(/\D/g,'').slice(-4)===suffix);
- if(card){tx.account=(card.brand||'Card')+' •••• '+suffix;if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}}
+ if(!tx)return tx;
+ const match=resolveSavedAccount(tx,state);
+ if(!match){
+  tx.accountRefType='unlinked';
+  tx.accountRefId='';
+  tx.account='';
+  tx.accountStatus='unlinked';
+  tx.accountLabel='Unlinked / Unknown Account';
+  return tx;
+ }
+ const suffix=match.suffix;
+ if(match.type==='bank'){
+  const bank=match.item;
+  tx.accountRefType='bank';
+  tx.accountRefId=bank.id;
+  tx.accountStatus='linked';
+  delete tx.accountLabel;
+  tx.account=bank.bank+' •••• '+suffix;
+  tx.bankName=tx.bankName||bank.bank;
+  if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}
+  return tx;
+ }
+ const card=match.item;
+ tx.accountRefType='card';
+ tx.accountRefId=card.id;
+ tx.accountStatus='linked';
+ delete tx.accountLabel;
+ tx.account=(card.brand||'Card')+' •••• '+suffix;
+ if(tx.reference&&['sms','gmail'].includes(tx.source)){tx.status='confirmed';tx.verifiedAt=tx.timestamp||Date.now();tx.confidence='bank-confirmed'}
  return tx;
 }
 const st=document.createElement('style');
@@ -342,7 +365,7 @@ const st3=document.createElement('style');
 st3.textContent=`.xo.xlock{background:#000;justify-content:flex-start;padding:0;gap:0}.xo.xlock:before{content:"";position:absolute;left:50%;top:-140px;width:420px;height:420px;margin-left:-210px;border-radius:50%;background:radial-gradient(circle,#ffffff14,transparent 65%);pointer-events:none}.xo.xlock .xk-top{margin-top:clamp(56px,11vh,96px);display:flex;flex-direction:column;align-items:center;gap:14px;position:relative}.xo.xlock .xk-top img{width:76px;height:76px;border-radius:22px;border:1px solid #26262a;box-shadow:0 12px 30px #0008}.xo.xlock .xk-top b{font-size:22px;font-weight:700;letter-spacing:-.04em;color:#e9e9ec}.xo.xlock #xu{position:absolute;left:50%;top:50%;width:132px;height:132px;min-width:0;padding:0;margin:-66px 0 0 -66px;border-radius:50%;background:#111113;border:1px solid #232326;box-shadow:none;color:#fff;display:grid;place-items:center}.xo.xlock #xu:before,.xo.xlock #xu:after{content:"";position:absolute;inset:-14px;border-radius:50%;border:1px solid #ffffff14}.xo.xlock #xu:after{inset:-30px;border-color:#ffffff0b}.xo.xlock #xu2{position:absolute;left:28px;right:28px;bottom:max(28px,env(safe-area-inset-bottom));width:auto;min-width:0;height:58px;border-radius:99px;background:#fff;color:#000;font-size:17px;font-weight:700;letter-spacing:-.02em;box-shadow:none}.xo.xlock #xu svg{width:60px;height:60px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}`;
 document.head.appendChild(st3);
 const LOGO='<svg viewBox="0 0 64 48"><use href="#mark"/></svg>';
-const LOGIN_LOGO='<img class="xlogin-logo" src="/xcard-logo.svg" alt="X Cards">';
+const LOGIN_LOGO='<img class="xlogin-logo" src="/xcard-logo.png" alt="X Cards">';
 const ov=html=>{const o=document.createElement('div');o.className='xo';o.innerHTML=html;document.body.appendChild(o);return o};
 
 // ---- timing guards so system dialogs (camera, fingerprint) don't re-lock the app

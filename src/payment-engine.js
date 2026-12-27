@@ -36,11 +36,11 @@ export function extractAccountSuffix(text=""){
 const BANKS=[
  ["hdfc",/hdfc|(?:^|[-_\s])hdfcbk\b/i],
  ["icici",/icici|(?:^|[-_\s])icicib\b/i],
- ["sbi",/\bsbi\b|state bank|(?:^|[-_\s])sbi(?:inb|psg|sms|upi|crd)\b/i],
+ ["sbi",/\bsbi\b|state bank(?:\s+of\s+india)?|(?:^|[-_\s])sbi(?:inb|psg|sms|upi|crd)\b/i],
  ["axis",/\baxis\b|(?:^|[-_\s])axisbk\b/i],
  ["kotak",/kotak|(?:^|[-_\s])(?:kotakb|kotakm|kmb(?:ank|sms))\b/i],
  ["pnb",/\bpnb\b|punjab national|(?:^|[-_\s])pnbsms\b/i],
- ["boi",/bank of india|\bboi\b|(?:^|[-_\s])boiind\b/i],
+ ["boi",/(?<!state\s)bank of india|\bboi\b|(?:^|[-_\s])boiind\b/i],
  ["bob",/bank of baroda|\bbob\b|(?:^|[-_\s])bob(?:txn|sms|bnk)\b/i],
  ["canara",/canara|(?:^|[-_\s])canbnk\b/i],
  ["union",/union bank|(?:^|[-_\s])(?:uboi|unionb)\b/i],
@@ -116,19 +116,57 @@ export function bankKey(text=""){
  if(k&&!BANK_LABELS[k]&&!DYNAMIC_BANK_LABELS.has(k))DYNAMIC_BANK_LABELS.set(k,g);
  return k;
 }
+function bankKeyLast(text=""){
+ const s=String(text||"");
+ let bestKey="",bestEnd=-1,bestLen=-1;
+ for(const [key,re] of BANKS){
+  const g=new RegExp(re.source,re.flags.includes("g")?re.flags:re.flags+"g");
+  let m;
+  while((m=g.exec(s))){
+   const end=m.index+m[0].length;
+   if(end>bestEnd||(end===bestEnd&&m[0].length>bestLen)){
+    bestKey=key;bestEnd=end;bestLen=m[0].length;
+   }
+   if(m[0].length===0)g.lastIndex++;
+  }
+ }
+ if(bestKey)return bestKey;
+ const g=extractGenericBankName(s);
+ if(!g)return "";
+ const k=g.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+ if(k&&!BANK_LABELS[k]&&!DYNAMIC_BANK_LABELS.has(k))DYNAMIC_BANK_LABELS.set(k,g);
+ return k;
+}
+function extractBankKeyNearAccount(all="",accountHint=""){
+ if(!accountHint||!/^\d{4}$/.test(accountHint))return "";
+ const s=String(all||"");
+ let from=0;
+ while(from<s.length){
+  const idx=s.indexOf(accountHint,from);
+  if(idx<0)break;
+  const start=Math.max(0,idx-72);
+  let before=s.slice(start,idx);
+  if(start>0){const ws=before.indexOf(" ");if(ws>0&&ws<20)before=before.slice(ws+1)}
+  const kBefore=bankKeyLast(before);
+  if(kBefore)return kBefore;
+  const after=s.slice(idx+accountHint.length,idx+accountHint.length+28);
+  const afterLink=after.match(/^\s*(?:of|with|in)\s+([^.,;|\n]{3,24})/i);
+  if(afterLink){
+   const kAfter=bankKey(afterLink[1]);
+   if(kAfter)return kAfter;
+  }
+  from=idx+accountHint.length;
+ }
+ return "";
+}
 function resolveBankKey(all="",pkg="",title="",accountHint=""){
+ const fromAcct=extractBankKeyNearAccount(all,accountHint);
+ if(fromAcct)return fromAcct;
  const fromPkg=pkg?bankKey(pkg):"";
  if(fromPkg)return fromPkg;
  const fromTitle=title?bankKey(title):"";
  if(fromTitle)return fromTitle;
- if(accountHint&&/^\d{4}$/.test(accountHint)){
-  const idx=String(all||"").indexOf(accountHint);
-  if(idx>0){
-   const before=String(all).slice(Math.max(0,idx-40),idx);
-   const fromAcct=bankKey(before);
-   if(fromAcct)return fromAcct;
-  }
- }
+ if(accountHint&&/^\d{4}$/.test(accountHint))return "";
  return bankKey(all);
 }
 export function bankDisplayName(key=""){
@@ -141,13 +179,30 @@ export const ATM_MATCH_WINDOW_MS=5*60*1000;
 export const channelOf=t=>t.source==="gmail"?"gmail":(t.source==="sms"||/messaging|\.mms|\.sms\b|bank-sms/i.test(String(t.sourceApp||""))||isSmsSenderHeader(t.sender||t.smsSender||""))?"sms":"app";
 const LABELS=[[/nbu\.paisa|googlepay|gpay/i,"Google Pay"],[/phonepe/i,"PhonePe"],[/paytm/i,"Paytm"],[/bhim/i,"BHIM"],[/amazon/i,"Amazon Pay"],[/mobikwik/i,"MobiKwik"],[/freecharge/i,"Freecharge"]];
 export function sourceLabel(t){const c=channelOf(t);if(c==="gmail")return "Gmail";if(c==="sms")return "SMS";const p=String(t.sourceApp||"");const m=LABELS.find(([re])=>re.test(p));return m?m[1]:(p&&!p.includes(".")?p:"Notification")}
-/** Which saved bank/card a transaction belongs to: by the last 4 digits, else by a bank name that matches exactly one saved account. */
+/**
+ * Strict saved bank/card resolver.
+ * Associates a transaction ONLY when reliable account evidence exists (a valid 4-digit account/card suffix)
+ * with no bank conflict and a unique saved match. Never assigns based on bank name alone, sender ID,
+ * notification app name, amount, transaction type, or single-saved-account fallback.
+ */
+export function resolveSavedAccount(t,acc={}){
+ if(!t||typeof t!=="object")return null;
+ const s=last4(t.accountHint);
+ if(!/^\d{4}$/.test(s))return null;
+ const banks=(Array.isArray(acc.banks)?acc.banks:[]).filter(x=>x&&x.id!=null).map(x=>({type:"bank",k:"b:"+x.id,item:x,l:last4(x.last4||x.acc),b:bankKey(x.bank||x.name||"")}));
+ const cards=(Array.isArray(acc.cards)?acc.cards:[]).filter(x=>x&&x.id!=null).map(x=>({type:"card",k:"c:"+x.id,item:x,l:last4(x.last4||x.num),b:bankKey(x.bank||x.brand||x.name||"")}));
+ const suffixMatches=[...banks,...cards].filter(a=>a.l===s);
+ if(!suffixMatches.length)return null;
+ const txBank=String(t.accountBankKey||t.bankKey||bankKey(t.bankName||"")||"").trim().toLowerCase();
+ const compatible=txBank?suffixMatches.filter(a=>!a.b||a.b===txBank):suffixMatches;
+ if(compatible.length===1)return {type:compatible[0].type,item:compatible[0].item,key:compatible[0].k,suffix:s,bankKey:compatible[0].b||txBank};
+ // Ambiguous (multiple compatible accounts sharing the same suffix) or bank conflict -> leave Unlinked.
+ return null;
+}
+/** Which saved bank/card a transaction belongs to: strictly requires reliable suffix evidence with no bank conflict. */
 export function accountKeyOf(t,acc={}){
- const all=[...(acc.banks||[]).map(x=>({k:"b:"+x.id,l:last4(x.last4||x.acc),b:bankKey(x.bank)})),...(acc.cards||[]).map(x=>({k:"c:"+x.id,l:last4(x.last4||x.num),b:bankKey(x.bank)}))];
- const s=last4(t.accountHint),bk=t.bankKey||bankKey(t.bankName||"");
- if(/^\d{4}$/.test(s)){const m=all.filter(a=>a.l===s);if(m.length===1)return m[0].k;if(m.length>1&&bk){const n=m.filter(a=>a.b===bk);if(n.length===1)return n[0].k}return ""}
- if(bk){const m=all.filter(a=>a.b===bk);if(m.length===1)return m[0].k}
- return "";
+ const resolved=resolveSavedAccount(t,acc);
+ return resolved?resolved.key:"";
 }
 export function matchesSavedAccount(suffix,state={}) {
  const target=String(suffix||"").replace(/\D/g,"").slice(-4);
@@ -166,19 +221,88 @@ function hashText(value=""){
  return (a>>>0).toString(36)+(b>>>0).toString(36);
 }
 const NOT_A_PAYMENT=/\botp\b|one.?time password|do not share|requested?\b|request from|collect request|will be debited|has been scheduled|reminder|payment (?:failed|declined|unsuccessful)|transaction (?:failed|declined)|failed|declined|insufficient|due (?:on|by|date)|min(?:imum)? due|pay now|offer|cashback offer|win |earn /i;
-/** Conservative import gate: status/intent messages are never ledger transactions. */
-const HARD_NON_TRANSACTION=/(?:\bwill\s+be\s+debited\b|\b(?:pending|failed|declined|unsuccessful|scheduled)\b|could not be paid|payment not completed|transaction not completed|\b(?:requested|request from|collect request)\b|\b(?:otp|one.?time password|verification code)\b|\b(?:due date|minimum due|pay now|payment reminder|statement is ready)\b|mandate (?:request|created|registered))/i;
-const PROMOTIONAL_MESSAGE=/(?:special offer|limited.?time offer|limited period|coupon|voucher|reward offer|cashback offer|cashback (?:of )?up ?to|assured cashback|instant cashback|extra cashback|bonus cashback|flat (?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cashback|off|discount|bonus|reward)|(?:flat|up ?to)\s+\d{1,3}%\s*(?:off|cashback|discount)|(?:get|earn|win|enjoy|unlock|grab|avail)\s+(?:(?:assured|flat|extra|instant|exciting)\s+)?(?:up ?to\s+)?(?:₹|rs\.?|inr)?\s*[\d,.]*\s*(?:cashback|rewards?|bonus|discount|off)\b|get up ?to\s*(?:₹|rs\.?|inr)\s*[\d,]+|up ?to\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cashback|off|discount|bonus|reward)|(?:transaction|payment|order|cart|reward|cashback)\s+is\s+waiting|top\s*up\s+(?:your\s+)?(?:[a-z]+\s+)?wallet.{0,60}(?:cashback|offer|reward|bonus|discount|get up ?to)|make\s+your\s+(?:(?:first|next|rent|bill|upi|card)\s+){0,2}(?:payment|recharge|transaction|booking|order)\s+and\s+(?:get|earn|win|enjoy|save|unlock|grab|avail)|pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|shop now|apply now|win (?:a|up to)|discount code|promo ?code|use code\b|exclusive deal|t\s*&\s*c\s*apply|terms\s+(?:&|and)\s+conditions\s+apply|applicable\s+t\s*&\s*c|offer\s+(?:valid|expires|ends)|hurry\b|don'?t\s+miss\b)/i;
-const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed)\b|\bpaid\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?to\b|\bpayment\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:done|made|sent\s+)?to\s+(?!get\b|earn\b|win\b|enjoy\b|claim\b|avail\b|unlock\b|save\b|grab\b|pay\b|add\b|top\b|make\b|view\b|check\b|know\b|apply\b|redeem\b|complete\b|finish\b|use\b|activate\b|start\b|continue\b)|\b(?:money|payment) received\b|\breceived (?:₹|rs\.?|inr)|\bdeposited\b|\bwithdrawn from\b|\b(?:atm|cash)\s+withdrawal\b|\brefund(?:ed)?\b)/i;
+/** Context-aware summary / digest / statement / status / non-completed rejection patterns. */
+const ACCOUNT_SUMMARY_MESSAGE=/(?:\b(?:monthly|daily|weekly|yearly|annual|quarterly|fortnightly|periodic|recent|yesterday'?s?|today'?s?|this\s+(?:month|week|year)'?s?)\s+(?:a\/c|ac\b|a\.c\.?|acct|account|card|bank|txn|transaction|spending|expense|credit|debit|payment|financial)?\s*(?:activity|summary|summaries|report|digest|overview|recap|history|totals?|snapshot)\b|\b(?:a\/c|ac\b|acct|account)\s+activity\b|\bactivity\s+so\s+far\b|\bsummary\s+so\s+far\b|\btransaction\s+(?:history\s+)?(?:digest|summary|report|recap)\b|\bspending\s+(?:summary|report|breakdown|digest|analysis|recap|update|tracker)\b|\bcategory\s+(?:report|summary|breakdown|spend)\b|\btotal\s+(?:amount\s+)?(?:credited|debited|credits?|debits?|inflow|outflow)\s*(?:so\s+far|this\s+(?:month|week|year)|today|yesterday|for\b|[:\-–—]|(?:is|was)\b)|\b(?:credits?|debits?)\s+so\s+far\b|\b(?:credit|debit)\s+summary\b)/i;
+const STATEMENT_BILL_MESSAGE=/(?:\b(?:e-?statement|card\s+statement|account\s+statement|monthly\s+statement|billing\s+summary|bill\s+summary|statement\s+summary)\b|\bstatement\s+(?:is\s+ready|generated|has\s+been\s+generated|will\s+be\s+generated|attached|for\s+the\s+month|period)\b|\bbill\s+(?:generated|is\s+ready|for\s+the\s+month|amount\s+is)\b|\b(?:total|minimum|min\.?)\s+(?:amount\s+)?due\b|\bpayment\s+due\s+(?:date|on|by)\b|\bdue\s+(?:date|on|by)\b|\bpayment\s+reminder\b|\bpay\s+now\b)/i;
+const HARD_BILL_ALERT=/(?:\b(?:billing\s+summary|bill\s+summary|statement\s+summary)\b|\b(?:total|minimum|min\.?)\s+(?:amount\s+)?due\b|\bpayment\s+due\s+(?:date|on|by)\b|\bdue\s+(?:date|on|by)\b|\bpayment\s+reminder\b|\bpay\s+now\b)/i;
+const LIMIT_STATUS_MESSAGE=/(?:\b(?:credit|debit|spending|transaction|txn|daily|card|withdrawal|upi)\s+limit\b(?:\s+(?:is|was|has\s+been|alert|update|updated|revised|increased|decreased|changed|set|reached|exceeded|available|remaining|enhancement|offer|upgrade))?|\b(?:available|avl\.?)\s+(?:credit\s+)?limit\b|\bupgrade\s+(?:your\s+)?(?:[a-z]+\s+){0,3}limit\b|\beligib(?:le|ility)\s+(?:for|to)\b|\bpre-?approved\b|\b(?:account|a\/c|card)\s+(?:status|blocked|frozen|unfrozen|dormant|suspended|closed|deactivated|dispatched|delivered|renewed|expiring|expired|verified|kyc)\b|\bkyc\s+(?:pending|due|expired|required|reminder|update|verification|status|alert)\b|\b(?:upi\s+|atm\s+|card\s+)?pin\s+(?:changed|set|reset|generated|updated)\b)/i;
+const HARD_STATUS_ALERT=/(?:\b(?:credit|debit|spending|transaction|txn|daily|card|withdrawal|upi)\s+limit\b.{0,24}\b(?:increased|decreased|revised|changed|set|reached|exceeded|enhancement|offer|upgrade)\b|\bupgrade\s+(?:your\s+)?(?:[a-z]+\s+){0,3}limit\b|\beligib(?:le|ility)\s+(?:for|to)\b|\bpre-?approved\b|\b(?:account|a\/c|card)\s+(?:status|blocked|frozen|unfrozen|dormant|suspended|closed|deactivated|dispatched|delivered|renewed|expiring|expired|verified|kyc)\b|\bkyc\s+(?:pending|due|expired|required|reminder|update|verification|status|alert)\b|\b(?:upi\s+|atm\s+|card\s+)?pin\s+(?:changed|set|reset|generated|updated)\b)/i;
+const BALANCE_ONLY_MESSAGE=/(?:\b(?:available|avl\.?|current|closing|opening|updated|total|ledger|clear|net|your\s+a\/c|account|a\/c)\s+bal(?:ance)?\b|\bbal(?:ance)?\s*(?:is|as\s+on|of|:)\s*(?:rs\.?|inr|₹))/i;
+/** Conservative import gate: status/intent/summary messages are never ledger transactions. */
+const HARD_NON_TRANSACTION=/(?:\bwill\s+be\s+debited\b|\b(?:pending|failed|declined|unsuccessful|scheduled|initiated|processing|in\s+progress|being\s+processed|cancelled|canceled|rejected|timed\s+out|not\s+completed|not\s+debited|not\s+credited|not\s+processed)\b|could\s+not\s+be\s+(?:paid|completed|processed)|payment\s+not\s+completed|transaction\s+not\s+completed|\b(?:requested|request\s+from|collect\s+request|payment\s+request|money\s+request)\b|\b(?:otp|one.?time\s+password|verification\s+code|do\s+not\s+share)\b|\bmandate\s+(?:request|created|registered|paused|cancelled|canceled|revoked)\b|\bpay\s+now\b)/i;
+const PROMOTIONAL_MESSAGE=/(?:special offer|limited.?time offer|limited period|coupon|voucher|scratch\s*card|reward offer|cashback offer|cashback (?:of )?up ?to|assured cashback|instant cashback|extra cashback|bonus cashback|flat (?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cashback|off|discount|bonus|reward)|(?:flat|up ?to)\s+\d{1,3}%\s*(?:off|cashback|discount)|(?:get|earn|win|enjoy|unlock|grab|avail|save)\s+(?:(?:assured|flat|extra|instant|exciting)\s+)?(?:up ?to\s+)?(?:₹|rs\.?|inr)?\s*[\d,.]*\s*(?:cashback|rewards?|bonus|discount|off)\b|get up ?to\s*(?:₹|rs\.?|inr)\s*[\d,]+|up ?to\s*(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:cashback|off|discount|bonus|reward)|(?:transaction|payment|order|cart|reward|cashback)\s+is\s+waiting|top\s*up\s+(?:your\s+)?(?:[a-z]+\s+)?wallet.{0,60}(?:cashback|offer|reward|bonus|discount|get up ?to)|make\s+your\s+(?:(?:first|next|rent|bill|upi|card)\s+){0,2}(?:payment|recharge|transaction|booking|order)\s+and\s+(?:get|earn|win|enjoy|save|unlock|grab|avail)|pre.?approved|loan offer|refer(?:ral)? bonus|refer and earn|claim (?:now|your)|shop now|apply now|win (?:a|up to)|discount code|promo ?code|use code\b|exclusive deal|t\s*&\s*c\s*apply|terms\s+(?:&|and)\s+conditions\s+apply|applicable\s+t\s*&\s*c|offer\s+(?:valid|expires|ends)|hurry\b|don'?t\s+miss\b|you\s+could\s+save\b|you\s+saved\b)/i;
+const COMPLETED_TRANSACTION_SIGNAL=/(?:\b(?:debited|credited)\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed)\b|\bpaid\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?to\b|\bpayment\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:done|made|sent\s+)?to\s+(?!get\b|earn\b|win\b|enjoy\b|claim\b|avail\b|unlock\b|save\b|grab\b|pay\b|add\b|top\b|make\b|view\b|check\b|know\b|apply\b|redeem\b|complete\b|finish\b|use\b|activate\b|start\b|continue\b)|\b(?:money|payment|cashback|credit)\s+received\b|\breceived\s+(?:₹|rs\.?|inr)|\b(?:sent|paid)\s+you\b|\bdeposited\b|\bcash\s+deposit\s+of\b|\bwithdrawn\s+from\b|\b(?:atm|cash)\s+withdrawal\b|\brefund(?:ed)?\b|\breversed\b|\bspent\s+(?:on|at|using)\b|\bautopay\s+debit\s+of\b|\bdebit\s+of\s+(?:₹|rs\.?|inr))/i;
+/** Individual completed event check: rejects messages that merely mention an amount with vague words or balance updates. */
+const INDIVIDUAL_EVENT_EVIDENCE=/(?:\b(?:credited|deposited|refunded|reversed)\s+(?:to|in|into|with|by)\b|\b(?:a\/c|ac\b|a\.c\.?|acct|account|card|wallet)\b.{0,30}\b(?:has\s+been|is|was)?\s*(?:credited|debited|refunded|reversed)\b|\b(?:debited|deducted|withdrawn)\s+(?:from|by|with|for|towards|as|a\/c|ac\b|a\.c\.?|acct|account|card)\b|\b(?:debit|credit)\s+(?:rs\.?|inr|₹)\s*[\d,]+|\b(?:debit|autopay\s+debit|cash\s+deposit|deposit|refund|interest|cashback)\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+|\bhas\s+sent\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+to\s+your\b|\b(?:received|credited)\s+(?:₹|rs\.?|inr)\s*[\d,]+|\b(?:money|payment|cashback|credit)\s+received\b|\b(?:sent|paid)\s+you\b|\b(?:paid|payment)\b.{0,45}\b(?:successful|completed)\b|\bpaid\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?to\b|\bpayment\s+(?:(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:done|made|sent\s+)?to\s+(?!get\b|earn\b|win\b|enjoy\b|claim\b|avail\b|unlock\b|save\b|grab\b|pay\b|add\b|top\b|make\b|view\b|check\b|know\b|apply\b|redeem\b|complete\b|finish\b|use\b|activate\b|start\b|continue\b)|\b(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+(?:sent|transferred)\s+to\b|\b(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+(?:credited|debited|paid|received|withdrawn|deposited|refunded|reversed|spent)\b|\b[\d,]+(?:\.\d{1,2})?\s*(?:rs\.?|inr|₹)\s+(?:credited|debited|paid|received|withdrawn|deposited|refunded|reversed|spent)\b|\b(?:atm|cash)\s+withdrawal\b|\bspent\s+(?:on|at|using)\b|\bpurchase\s+(?:of|at|on|for)\b|\b(?:credited|debited)\s+as\b|\b(?:credited|debited)\s+(?:₹|rs\.?|inr))/i;
+/** Detects messages summarizing BOTH credit and debit totals (two distinct amount+direction summary clauses). */
+const AMT_UNIT="(?:(?:rs\\.?|inr|₹)\\s*[\\d,]+(?:\\.\\d{1,2})?|[\\d,]+(?:\\.\\d{1,2})?\\s*(?:rs\\.?|inr|₹))";
+const DUAL_CREDIT_THEN_DEBIT_RE=new RegExp(
+ "(?:"+AMT_UNIT+"\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:credited|received)|(?:total\\s+)?credit(?:ed|s)?\\s*[:\\-–—]?\\s*"+AMT_UNIT+")"
+ +"[\\s\\S]{0,60}?(?:&|\\band\\b|[,;|/\\n])[\\s\\S]{0,40}?"
+ +"(?:"+AMT_UNIT+"\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:debited|spent|withdrawn)|(?:total\\s+)?debit(?:ed|s)?\\s*[:\\-–—]?\\s*"+AMT_UNIT+")",
+ "i"
+);
+const DUAL_DEBIT_THEN_CREDIT_RE=new RegExp(
+ "(?:"+AMT_UNIT+"\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:debited|spent|withdrawn)|(?:total\\s+)?debit(?:ed|s)?\\s*[:\\-–—]?\\s*"+AMT_UNIT+")"
+ +"[\\s\\S]{0,60}?(?:&|\\band\\b|[,;|/\\n])[\\s\\S]{0,40}?"
+ +"(?:"+AMT_UNIT+"\\s+(?:was\\s+|has\\s+been\\s+|is\\s+)?(?:credited|received)|(?:total\\s+)?credit(?:ed|s)?\\s*[:\\-–—]?\\s*"+AMT_UNIT+")",
+ "i"
+);
+const PRIOR_TX_NOTE_RE=/\b(?:previous|prev\.?|last|earlier)\s+(?:debit|credit|txn|transaction)\b/i;
+function isDualSummaryMessage(text=""){
+ const t=String(text||"");
+ if(PRIOR_TX_NOTE_RE.test(t))return false;
+ return DUAL_CREDIT_THEN_DEBIT_RE.test(t)||DUAL_DEBIT_THEN_CREDIT_RE.test(t);
+}
+function isTrailingFooterAfterEvent(text,footerRe){
+ const ev=INDIVIDUAL_EVENT_EVIDENCE.exec(text);
+ if(!ev)return false;
+ const fm=footerRe.exec(text);
+ return !!fm&&fm.index>ev.index;
+}
+function isBlockingStatementOrBill(text){
+ if(!STATEMENT_BILL_MESSAGE.test(text))return false;
+ if(HARD_BILL_ALERT.test(text))return true;
+ return !isTrailingFooterAfterEvent(text,STATEMENT_BILL_MESSAGE);
+}
+function isBlockingLimitOrStatus(text){
+ if(!LIMIT_STATUS_MESSAGE.test(text))return false;
+ if(HARD_STATUS_ALERT.test(text))return true;
+ return !isTrailingFooterAfterEvent(text,LIMIT_STATUS_MESSAGE);
+}
+export function isSummaryOrInfoMessage(all=""){
+ const text=String(all||"");
+ if(ACCOUNT_SUMMARY_MESSAGE.test(text))return true;
+ if(isDualSummaryMessage(text))return true;
+ if(isBlockingStatementOrBill(text))return true;
+ if(isBlockingLimitOrStatus(text))return true;
+ return false;
+}
 function isNonTransactionMessage(all){
  const text=String(all||"");
  if(HARD_NON_TRANSACTION.test(text))return true;
+ if(isSummaryOrInfoMessage(text))return true;
+ if(BALANCE_ONLY_MESSAGE.test(text)&&!INDIVIDUAL_EVENT_EVIDENCE.test(text))return true;
  if(PROMOTIONAL_MESSAGE.test(text)&&!COMPLETED_TRANSACTION_SIGNAL.test(text))return true;
+ if(!INDIVIDUAL_EVENT_EVIDENCE.test(text))return true;
  return false;
 }
-const USER_CREDIT_PHRASE=/has\s+sent\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+to\s+your\s+(?:bank\s+)?account|credited\s+(?:to|in|into)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|bank\s+account|card|[x*•]{1,}\s?\d{4})|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?credited\b|\b(?:received|credited)\s+(?:(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:in|into)\s+your\b|\bdeposited\s+(?:in|into|to)\s+your\b|\b(?:money|payment|credit)\s+received\b|\b(?:sent|paid)\s+you\b|\brefund(?:ed)?\s+(?:to|in|into)\s+your\b|\bdeposit\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?.*\b(?:in|into|to)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|acct|account)/i;
-const USER_DEBIT_PHRASE=/\bdebited\s+(?:from\s+)?(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card|[x*•]{1,}\s?\d{4})|\bdebit\s+(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+from\b|\bdebited\s+from\s+(?!\b[a-z]+'s\b)(?:your\s+)?(?:[x*•]{1,}\s?\d{4})|\bamount\s+debited\s+from\b|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?debited\b|\bwithdrawn\s+from\s+(?:your\s+)?(?:a\/c|ac\b|acct|account|atm|card)\b|\b(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+sent\s+to\b/i;
-const IN_PHRASE=/has sent\s+(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to your bank account|credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|cashback (?:received|credited)/i;
+export function classifyMessageContext(input={}){
+ const text=typeof input==="string"?input:((input.title||"")+" "+(input.text||""));
+ const t=String(text||"").trim();
+ if(!t)return {kind:"empty",isTransaction:false,reason:"empty"};
+ if(HARD_NON_TRANSACTION.test(t))return {kind:"non_completed",isTransaction:false,reason:"hard_non_transaction"};
+ if(ACCOUNT_SUMMARY_MESSAGE.test(t)||isDualSummaryMessage(t))return {kind:"summary",isTransaction:false,reason:"account_summary"};
+ if(isBlockingStatementOrBill(t))return {kind:"statement",isTransaction:false,reason:"statement_or_bill"};
+ if(isBlockingLimitOrStatus(t))return {kind:"status_alert",isTransaction:false,reason:"limit_or_status"};
+ if(BALANCE_ONLY_MESSAGE.test(t)&&!INDIVIDUAL_EVENT_EVIDENCE.test(t))return {kind:"balance",isTransaction:false,reason:"balance_only"};
+ if(PROMOTIONAL_MESSAGE.test(t)&&!COMPLETED_TRANSACTION_SIGNAL.test(t))return {kind:"promotional",isTransaction:false,reason:"promotional_offer"};
+ if(!INDIVIDUAL_EVENT_EVIDENCE.test(t))return {kind:"informational",isTransaction:false,reason:"missing_completed_event"};
+ return {kind:"transaction",isTransaction:true,reason:"individual_completed_event"};
+}
+const USER_CREDIT_PHRASE=/has\s+sent\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+to\s+your\s+(?:bank\s+)?account|credited\s+(?:to|in|into)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|bank\s+account|card|[x*•]{1,}\s?\d{4})|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?credited\b|\b(?:received|credited)\s+(?:(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+)?(?:in|into)\s+your\b|\bdeposited\s+(?:in|into|to)\s+your\b|\b(?:money|payment|credit)\s+received\b|\b(?:sent|paid)\s+you\b|\b(?:refund(?:ed)?|reversed)\s+(?:to|in|into)\s+your\b|\bdeposit\s+of\s+(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?.*\b(?:in|into|to)\s+(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|acct|account)/i;
+const USER_DEBIT_PHRASE=/\bdebited\s+(?:from\s+)?(?:your\s+)?(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card|[x*•]{1,}\s?\d{4})|\bdebit\s+(?:of\s+)?(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+from\b|\bdebited\s+from\s+(?!\b[a-z]+'s\b)(?:your\s+)?(?:[x*•]{1,}\s?[\d]{4})|\bamount\s+debited\s+from\b|\b(?:your\s+)(?:[a-z]+\s+){0,3}(?:a\/c|ac\b|a\.c\.?|acct|account|card)(?:\s*(?:no\.?|number))?\s*(?:[x*•.\-\s]{0,14}\d{4})?\s+(?:has\s+been\s+|is\s+)?debited\b|\bwithdrawn\s+from\s+(?:your\s+)?(?:a\/c|ac\b|acct|account|atm|card)\b|\b(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s+sent\s+to\b/i;
+const IN_PHRASE=/has sent\s+(?:₹|rs\.?|inr)\s?[\d,]+(?:\.\d{1,2})?\s+to your bank account|credited (?:to|in|into|with)|credit received|money received|(?:you(?:'ve| have)? )?received|sent you|paid you|deposited|refund(?:ed)?|reversed|cashback (?:received|credited)/i;
 const OUT_PHRASE=/debited (?:from|by|with|for)|(?:you )?paid|you sent|sent to|payment (?:of|to) .* (?:successful|completed)|withdrawn|\b(?:atm|cash)\s+withdrawal\b|spent|purchase|deducted|transferred to/i;
 function detectDirection(all){
  if(NOT_A_PAYMENT.test(all)&&!/credited|debited|received|paid|sent/i.test(all))return "";
@@ -274,6 +398,7 @@ export function parsePaymentNotice(n={}) {
  let amount=null;for(const re of amountPatterns){const m=all.match(re);if(m){amount=Number(m[1].replace(/,/g,""));if(Number.isFinite(amount)&&amount>=0.01&&amount<=MAX_AMOUNT)break;amount=null}}if(!amount)return null;
  const ref=(all.match(refPattern)||[])[1]||"",upi=(all.match(upiPattern)||[])[0]||"";
  const accountHint=extractAccountSuffix(all);
+ const accountBankKey=extractBankKeyNearAccount(all,accountHint);
  const resolvedBankKey=resolveBankKey(all,pkg,title,accountHint);
  const knownSource=knownApps.test(pkg+" "+title)||GENERIC_BANK_PKG.test(pkg)||isSmsSenderHeader(title)||srcKind==="sms"||srcKind==="gmail";
  // Unknown/abbreviated app packages are accepted ONLY with strong structured bank transaction evidence.
@@ -290,7 +415,7 @@ export function parsePaymentNotice(n={}) {
  // Keep distinct account sides separate when a single UTR appears on both legs of an own-account transfer.
  const id=ref?("utr:"+ref.toLowerCase()+(accountHint?(":"+accountHint+":"+(incoming?"in":"out")):"")):(notificationId?("notification:"+notificationId):["notice",pkg,amount,incoming?"in":"out",timestamp,merchant.toLowerCase(),hashText(all)].join(":"));
  const atmMeta=atm?{...(extractAtmId(all)?{atmId:extractAtmId(all)}:{}),...((!isGenericParty(merchant)?{atmLocation:merchant}:(extractAtmLocation(all)?{atmLocation:extractAtmLocation(all)}:{})))}:{};
- return {id,accountHint,bankKey:resolvedBankKey,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),...(smsHeader?{sender:smsHeader}:{}),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification",...atmMeta};
+ return {id,accountHint,...(accountBankKey?{accountBankKey}:{}),bankKey:resolvedBankKey,amount,amountMinor:Math.round(amount*100),type,direction:incoming?"income":"expense",counterparty:merchant||title||source,bankName,upiId:upi,reference:ref,sourceApp:String(n.sourceApp||source),source:String(n.source||"notification"),...(smsHeader?{sender:smsHeader}:{}),status:"detected",confidence:ref?"high":"medium",category:atm?"Cash":charge?"Bank charges":categorize(all),timestamp,note:"Detected from a payment notification",...atmMeta};
 }
 export function normalizeManual(t={}) {
  const amount=Number(t.amount);if(!Number.isFinite(amount)||amount<=0)throw new Error("Enter a valid amount");
@@ -401,10 +526,28 @@ function fuseAtmChannels(rows,{windowMs=ATM_MATCH_WINDOW_MS,requireIncoming=fals
  for(let i=rows.length-1;i>=0;i--){if(dead.has(rows[i]))rows.splice(i,1)}
  return rows;
 }
+function fusionBankOf(r,accounts){
+ const resolved=resolveSavedAccount(r,accounts);
+ return String(r.accountBankKey||r.bankKey||bankKey(r.bankName||"")||(resolved&&resolved.bankKey)||"").toLowerCase();
+}
+function isCrossSourceFusionMatch(a,b,accounts){
+ if(!a||!b||a.direction!==b.direction||minorOf(a)!==minorOf(b))return false;
+ const refA=String(a.reference||"").trim().toLowerCase(),refB=String(b.reference||"").trim().toLowerCase();
+ if(refA&&refB&&refA!==refB)return false;
+ // Exact same resolved saved account -> fuse.
+ if(a._k&&a._k===b._k)return true;
+ const sA=last4(a.accountHint),sB=last4(b.accountHint);
+ const bA=fusionBankOf(a,accounts),bB=fusionBankOf(b,accounts);
+ if(bA&&bB&&bA!==bB)return false;
+ if(/^\d{4}$/.test(sA)&&/^\d{4}$/.test(sB))return sA===sB;
+ // One source has suffix/account and the other only has matching bankKey (e.g. UPI app notification + bank SMS).
+ if((/^\d{4}$/.test(sA)||/^\d{4}$/.test(sB))&&bA&&bB&&bA===bB)return true;
+ return false;
+}
 /**
  * One real payment can be reported by up to three channels (UPI app notification, bank SMS, bank e-mail).
- * Records are fused only when direction + amount match, the times are close, and BOTH resolve to the
- * same saved bank/card (or pass strict cross-source ATM withdrawal matching for SMS + Notification).
+ * Records are fused only when direction + amount match, the times are close, and accounts/banks agree
+ * (or pass strict cross-source ATM withdrawal matching for SMS + Notification).
  * A channel contributes at most one record, so identical repeated payments stay separate.
  */
 export function fuseChannels(rows,accounts,options={}){
@@ -414,14 +557,14 @@ export function fuseChannels(rows,accounts,options={}){
  rows.forEach(r=>{r._k=accountKeyOf(r,accounts);r.channels=r.channels||[channelOf(r)];r.sources=r.sources||[sourceLabel(r)]});
  for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
   const a=rows[i],b=rows[j];
+  if(hasIncomingFlag&&!a._incoming&&!b._incoming)continue;
   if(a.channels.some(c=>b.channels.includes(c)))continue;
   const d=Math.abs((Number(a.timestamp)||0)-(Number(b.timestamp)||0));
-  const accountMatch=!!(a._k&&a._k===b._k&&a.direction===b.direction&&minorOf(a)===minorOf(b));
-  if(accountMatch){
+  if(isCrossSourceFusionMatch(a,b,accounts)){
    const gm=a.channels.includes("gmail")||b.channels.includes("gmail"),win=(gm?10:3)*60000;
    if(d<=win){cand.push([d,a,b]);continue}
   }
-  if((!hasIncomingFlag||a._incoming||b._incoming)&&isAtmCrossSourceMatch(a,b,{windowMs:atmWindowMs})){
+  if(isAtmCrossSourceMatch(a,b,{windowMs:atmWindowMs})){
    cand.push([d,a,b]);
   }
  }

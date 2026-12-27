@@ -101,6 +101,9 @@ PY
 
 # Generate a safe-zone adaptive launcher icon. Keep the full X + CARDS artwork
 # inside Android's central adaptive-icon safe area so launcher masks cannot crop it.
+if [ -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ] && [ -f android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png ]; then
+  echo "Keeping existing committed XCard launcher icons."
+else
 PROJECT_DIR="$PROJECT_DIR" python3 - <<'PY'
 import struct, os, zlib, math
 W=H=512
@@ -172,6 +175,7 @@ cat > android/app/src/main/res/values/xcard_icon.xml <<'XML'
     <color name="xcard_icon_background">#000000</color>
 </resources>
 XML
+fi
 
 # Enable Google sign-in in the Firebase authentication plugin.
 if [ -f android/variables.gradle ] && ! grep -q 'rgcfaIncludeGoogle' android/variables.gradle; then
